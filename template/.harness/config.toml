@@ -1,0 +1,36 @@
+# .harness/config.toml — the ONLY project-specific machinery file.
+# Minimal skeleton. A full example is in examples/stacks/reference-monorepo/config.toml.
+
+[project]
+name           = "example"
+ticket_pattern = '[A-Z]+-\d+'
+default_branch = "main"
+language       = "en"        # language of generated PRDs, tickets and handoffs; skills are written in English
+
+[tracker]
+kind = "local"                    # local | github | linear-mcp | none  (state is the source of truth; the tracker mirrors it)
+dir  = "work/tickets"
+
+[areas.core]
+paths = ["src/**"]
+loop  = "tdd"                     # tdd | verify-only
+
+[paths]
+foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
+always_allow = ["work/handoffs/**", "work/retros/**"]
+test_globs   = ["**/tests/**", "**/*_test.*", "**/*.test.*"]
+
+[ac]
+tag = '@ac\({ticket}:(AC-\d{{2}})\)'
+run = "<test command> {files}"
+
+[gates]
+light       = ["pre-commit run --files {files}"]
+area        = "<test command> {area_dirs}"
+area_always = []
+full        = "<full local gate, the same as CI>"
+
+[caps]
+ac_iterations   = 3
+eval_iterations = 3
+amendments      = 3

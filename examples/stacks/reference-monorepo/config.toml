@@ -1,0 +1,92 @@
+# Reference config: a polyglot monorepo with a Python API (uv, ruff, mypy, pytest), a mobile app
+# (npm, eslint, tsc, jest) and an IaC infra area, orchestrated with `just`.
+# It mirrors the private project this harness was distilled from, minus any identifying detail.
+# Every build phase is tested against it.
+
+[project]
+name           = "refproj"
+ticket_pattern = 'REF-\d+'
+default_branch = "main"
+language       = "en"
+task_runner    = "just"              # h render allows Bash(just:*) instead of listing each recipe
+
+[tracker]
+kind = "linear-mcp"                  # mirror only: ticket state is the source of truth
+team = "<team key>"
+
+# ── Areas: handoff folders, G0b test dirs, and which loop a ticket follows ──────────────────
+[areas.api]
+paths     = ["backend/**"]
+loop      = "tdd"
+test_dirs = "backend/apps/{app}/tests"   # G0b runs the tests of every touched app
+
+[areas.mobile]
+paths = ["mobile/**"]
+loop  = "tdd"
+
+[areas.infra]
+paths  = ["infra/**"]
+loop   = "verify-only"               # skips ac-red / ac-green, G0 and G0b
+verify = ["just infra-preview staging", "cd infra && uv run pytest -m ac -q"]
+
+[paths]
+foundation   = ["AGENTS.md", "CLAUDE.md", "backend/pyproject.toml",
+                "docs/adr/**", "docs/design/**", "docs/context/**"]
+always_allow = ["work/handoffs/**", "work/retros/**"]
+test_globs   = ["backend/**/tests/**/*.py", "infra/tests/**/*.py", "mobile/**/*.test.ts"]
+extra_harness_paths = ["scripts/check.sh", ".semgrep/rules/**"]   # added to Tier B
+
+# ── G0: traceability. Tests carry @pytest.mark.ac("REF-12:AC-01"); one marker may list several ids ──
+[ac]
+tag = '''["']{ticket}:(AC-\d{{2}})["']'''
+run = "cd backend && uv run pytest -m ac -q -p no:cacheprovider {files}"
+no_tests_exit_codes = [5]
+
+[gates]
+light       = ["pre-commit run gitleaks --files {files}",
+               "pre-commit run ruff --files {files}",
+               "pre-commit run ruff-format --files {files}"]
+typecheck   = ["cd backend && uv run mypy ."]
+area        = "cd backend && uv run pytest {area_dirs} -q -p no:cacheprovider"
+area_always = ["backend/apps/shared/tests"]   # cross-cutting tests every ticket must keep green
+full        = "just check"
+security    = ["uv run --project backend semgrep --error --config .semgrep/rules/",
+               "cd backend && uv run bandit -r .", "cd backend && uv run pip-audit"]
+serial      = true                            # one shared test DB: never run two pytest at once
+
+[runtime]
+required = true                               # G1 must pass; N/A is not allowed for this project
+up       = "just backend-up"
+probe    = "uv run --project backend python scripts/probe.py"
+
+[preflight]
+checks = ["docker compose -f backend/docker-compose.yml ps --status running",
+          "gh auth status",
+          "test -f backend/.env.test"]
+
+[review]
+command  = "codex exec -m {model} --sandbox read-only --output-schema {schema} -"
+model    = "<cross-family model slug>"
+forge    = "github"
+always_escalate = ["security", "data_loss", "tenant_isolation"]   # + project-specific categories
+
+[review.shadow]
+enabled = true                                # pilot: six lenses, publishes nothing
+
+[signals]
+store    = "work/signals/signals.jsonl"
+delivery = "chore-pr"                         # chore-pr (default) | harness-data-branch
+
+[worktree]
+tool    = "treehouse"                         # falls back to git worktree if not installed
+include = ["backend/.env.test", "backend/.env.dev"]
+isolate = "scripts/isolate-slot.sh"           # project hook: per-slot test DB and cache db
+
+[caps]
+ac_iterations          = 3
+eval_iterations        = 3
+amendments             = 3
+amend_reason_min_chars = 40
+
+[permissions]
+deny = ["git push --force", "git reset --hard", "gh pr merge", "pulumi up"]

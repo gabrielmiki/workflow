@@ -1,0 +1,7 @@
+# Analysis derived from a private reference project. Never commit or publish.
+private/
+
+# Runtime state the harness writes in an installed project
+**/.harness/run/
+__pycache__/
+*.pyc

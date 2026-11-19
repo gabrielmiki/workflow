@@ -1,0 +1,395 @@
+"""Single writer for the ticket state at ``.harness/run/state/<ID>.json``.
+
+``allowed_paths`` and the AC list in machine-readable form: written once when the scope is
+approved, read by the guard on every write and by G0 when the loop decides it is finished.
+
+This is the *only* writer. ``.harness/**`` is Tier B, so no write tool can touch the state
+while a ticket is armed; the only way in is this module over Bash, which makes every field
+attributable to a validated code path rather than to a model editing its own constraints.
+
+A scope expansion (amendment) must be:
+
+* **justified**: a reason of real length (``caps.amend_reason_min_chars``);
+* **budgeted**: ``caps.amendments`` per run; globs fixing one break (``--break``) share a slot;
+* **unable to reach the denylist**: the glob is tested against samples of every denied path;
+* **mirrored into the handoff**: the state is gitignored scaffolding, the handoff is what a
+  human reads and reviews.
+
+``init`` also writes the active-ticket pointer, and ``release`` clears it, so the pointer has
+one writer too.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import re
+import sys
+from pathlib import Path
+
+import guard
+import signals
+
+VALID_STATUSES = frozenset({"in_progress", "paused", "aborted", "in_review", "done"})
+
+#: ``done`` is reachable only from ``in_review``, so nothing is finished without review.
+#: ``aborted`` resumes into ``in_review`` only when it was entered from there.
+TRANSITIONS: dict[str, frozenset[str]] = {
+    "in_progress": frozenset({"paused", "aborted", "in_review"}),
+    "paused": frozenset({"in_progress", "aborted"}),
+    "aborted": frozenset({"in_progress", "in_review"}),
+    "in_review": frozenset({"aborted", "done"}),
+    "done": frozenset(),
+}
+AMENDMENT_HEADING = "## allowed_paths amendments"
+_ROOT_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
+_BREAK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
+
+
+class StateError(ValueError):
+    """The operation would put the ticket state into an untrustworthy shape."""
+
+
+def _now() -> str:
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+
+
+def state_path(cfg, ticket: str) -> Path:
+    if not cfg.is_ticket(ticket):
+        raise StateError(f"{ticket!r} does not match project.ticket_pattern")
+    return cfg.state_dir / f"{ticket}.json"
+
+
+def read(cfg, ticket: str) -> dict | None:
+    path = state_path(cfg, ticket)
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write(cfg, state: dict) -> dict:
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    state_path(cfg, state["ticket"]).write_text(
+        json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return state
+
+
+def _require(cfg, ticket: str) -> dict:
+    state = read(cfg, ticket)
+    if state is None:
+        raise StateError(f"no state for {ticket}: run `h state init` first")
+    return state
+
+
+def _is_existing_root_file(cfg, pattern: str) -> bool:
+    """A bare name glob (``justfile``, ``.env.*.template``) that matches a file at the root."""
+    return bool(_ROOT_NAME.match(pattern)) and any(p.is_file() for p in cfg.root.glob(pattern))
+
+
+def _validate_glob(cfg, pattern: str, *, label: str) -> str:
+    pattern = (pattern or "").strip()
+    if not pattern:
+        raise StateError(f"{label} must not be empty")
+    reached = guard.reaches_deny(pattern, cfg.deny_all)
+    if reached is not None:
+        raise StateError(
+            f"{label} {pattern!r} reaches the denylist (e.g. {reached!r}). "
+            "Foundation and harness paths are never in scope for a ticket run."
+        )
+    if "/" not in pattern and not _is_existing_root_file(cfg, pattern):
+        raise StateError(
+            f"{label} {pattern!r} is not a concrete path glob "
+            "(globs such as 'src/auth/**', never 'the relevant files')"
+        )
+    return pattern
+
+
+def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], handoff: str | None = None) -> dict:
+    """Create the state file and point the active pointer at it. This arms the guard."""
+    if not allowed_paths:
+        raise StateError("allowed_paths must list at least one glob")
+    if not acs:
+        raise StateError("acceptance criteria must list at least one AC-NN")
+    for ac in acs:
+        if not re.fullmatch(r"AC-\d{2}", ac):
+            raise StateError(f"acceptance criterion id {ac!r} must look like AC-01")
+    if cfg.areas and area not in cfg.areas:
+        raise StateError(f"area {area!r} is not one of {sorted(cfg.areas)}")
+    paths = [_validate_glob(cfg, p, label="allowed_paths entry") for p in allowed_paths]
+
+    active = active_ticket(cfg)
+    if active and active != ticket:
+        other = read(cfg, active)
+        if other and other.get("status") in guard.ARMED_STATUSES:
+            raise StateError(f"{active} is still armed ({other['status']}); release it first")
+
+    loop = (cfg.areas.get(area) or {}).get("loop", "tdd")
+    state = _write(
+        cfg,
+        {
+            "ticket": ticket,
+            "area": area,
+            "loop": loop,
+            "status": "in_progress",
+            "phase": "normalize",
+            "created_at": _now(),
+            "status_changed_at": _now(),
+            "handoff": handoff,
+            "allowed_paths": paths,
+            "acceptance_criteria": list(acs),
+            "amendments": [],
+            "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}},
+        },
+    )
+    cfg.active_ptr.parent.mkdir(parents=True, exist_ok=True)
+    cfg.active_ptr.write_text(ticket + "\n", encoding="utf-8")
+    return state
+
+
+def active_ticket(cfg) -> str | None:
+    if not cfg.active_ptr.is_file():
+        return None
+    return cfg.find_ticket(cfg.active_ptr.read_text(encoding="utf-8"))
+
+
+def release(cfg, ticket: str) -> bool:
+    """Clear the active pointer if it names ``ticket``. Returns whether it did."""
+    if active_ticket(cfg) != ticket:
+        return False
+    cfg.active_ptr.unlink()
+    return True
+
+
+def _mirror_to_handoff(cfg, state: dict, entry: dict) -> bool:
+    handoff = state.get("handoff")
+    if not handoff:
+        return False
+    path = Path(handoff)
+    if not path.is_absolute():
+        path = cfg.root / path
+    if not path.is_file():
+        return False
+    brk = f" [break {entry['break']}]" if entry.get("break") else ""
+    row = (
+        f"- `{entry['glob']}`{brk} — {entry['reason']} "
+        f"_(requested by {entry.get('agent_id') or 'main session'} at {entry['at']})_\n"
+    )
+    body = path.read_text(encoding="utf-8")
+    if AMENDMENT_HEADING in body:
+        head, _, tail = body.partition(AMENDMENT_HEADING)
+        lines = tail.split("\n")
+        cut = next((i for i, line in enumerate(lines[1:], start=1) if line.startswith("## ")), len(lines))
+        rebuilt = "\n".join(lines[:cut]).rstrip("\n") + "\n" + row + "\n" + "\n".join(lines[cut:])
+        body = head + AMENDMENT_HEADING + rebuilt
+    else:
+        body = body.rstrip("\n") + "\n\n" + AMENDMENT_HEADING + "\n" + row
+    path.write_text(body, encoding="utf-8")
+    return True
+
+
+def _resolve_matching_block(cfg, ticket: str, pattern: str) -> None:
+    """Link this amendment back to the block that provoked it. Best effort."""
+    try:
+        compiled = guard.glob_to_re(pattern)
+        for record in reversed(signals.load(cfg)):
+            if (
+                record.get("type") == "scope_block"
+                and record.get("ticket") == ticket
+                and record.get("resolved") is None
+                and compiled.match(record.get("detail", {}).get("path", ""))
+            ):
+                signals.resolve(cfg, record["id"], "amended")
+                return
+    except Exception:
+        return
+
+
+def amend(cfg, ticket: str, glob: str, reason: str, agent_id: str | None = None, break_id: str | None = None) -> dict:
+    """Widen the ticket's scope, with justification, budget and an audit trail."""
+    state = _require(cfg, ticket)
+    if break_id is not None and not _BREAK_RE.match(break_id):
+        raise StateError(f"break id {break_id!r} must be a short token such as 'B1'")
+    reason = (reason or "").strip()
+    min_chars = cfg.caps["amend_reason_min_chars"]
+    if len(reason) < min_chars:
+        raise StateError(
+            f"reason must be at least {min_chars} characters: name the AC that needs this "
+            "path and why the original scope could not have known"
+        )
+    glob = _validate_glob(cfg, glob, label="amendment glob")
+
+    existing = next((a for a in state["amendments"] if a["glob"] == glob), None)
+    if existing is not None:
+        return {"amendment": existing, "mirrored": False, "duplicate": True}
+
+    cap = cfg.caps["amendments"]
+    paid = break_id is not None and any(a.get("break") == break_id for a in state["amendments"])
+    if not paid and state["counters"]["amendments"] >= cap:
+        raise StateError(
+            f"amendment budget exhausted ({cap}/{cap}). This many expansions means the "
+            "ticket was scoped wrong: stop and re-scope."
+        )
+
+    entry = {"glob": glob, "reason": reason, "agent_id": agent_id, "at": _now()}
+    if break_id is not None:
+        entry["break"] = break_id
+    state["amendments"].append(entry)
+    if not paid:
+        state["counters"]["amendments"] += 1
+    _write(cfg, state)
+
+    mirrored = _mirror_to_handoff(cfg, state, entry)
+    signals.emit(
+        cfg,
+        "scope_amendment",
+        ticket,
+        phase=state.get("phase"),
+        detail={
+            "glob": glob,
+            "reason": reason,
+            "agent_id": agent_id or "",
+            "mirrored": mirrored,
+            "used": state["counters"]["amendments"],
+            "break": break_id or "",
+        },
+    )
+    _resolve_matching_block(cfg, ticket, glob)
+    return {"amendment": entry, "mirrored": mirrored, "duplicate": False}
+
+
+def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict:
+    state = _require(cfg, ticket)
+    if status not in VALID_STATUSES:
+        raise StateError(f"unknown status {status!r}; expected one of {sorted(VALID_STATUSES)}")
+    current = state.get("status", "in_progress")
+    if status == current:
+        return state
+    if status not in TRANSITIONS.get(current, frozenset()):
+        hint = " (done is reachable only from in_review: run /ticket-pr-review)" if status == "done" else ""
+        raise StateError(f"{ticket}: {current} -> {status} is not an allowed transition{hint}")
+    if current == "aborted" and status == "in_review" and state.get("aborted_from") != "in_review":
+        raise StateError(
+            f"{ticket}: aborted -> in_review only resumes a blocked review; this abort "
+            "happened during implementation, so resume with in_progress"
+        )
+    if status == "aborted":
+        state["aborted_from"] = current
+    state["status"] = status
+    state["status_changed_at"] = _now()
+    if reason:
+        state["abort_reason" if status == "aborted" else "status_reason"] = reason
+    _write(cfg, state)
+    if status == "aborted":
+        signals.emit(cfg, "abort", ticket, phase=state.get("phase"), detail={"reason": reason or ""})
+    return state
+
+
+def set_phase(cfg, ticket: str, phase: str) -> dict:
+    state = _require(cfg, ticket)
+    state["phase"] = phase
+    return _write(cfg, state)
+
+
+def bump(cfg, ticket: str, counter: str, key: str | None = None, by: int = 1) -> dict:
+    state = _require(cfg, ticket)
+    counters = state["counters"]
+    if key is not None:
+        bucket = counters.setdefault(counter, {})
+        bucket[key] = bucket.get(key, 0) + by
+    else:
+        counters[counter] = counters.get(counter, 0) + by
+    return _write(cfg, state)
+
+
+def expect(cfg, ticket: str, status: str) -> bool:
+    state = read(cfg, ticket)
+    return state is not None and state.get("status") == status
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="h state", description="single writer of ticket state")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init", help="arm the guard for a ticket")
+    p.add_argument("ticket")
+    p.add_argument("--area", required=True)
+    p.add_argument("--allowed-path", action="append", default=[], required=True)
+    p.add_argument("--ac", action="append", default=[], required=True)
+    p.add_argument("--handoff", default=None)
+    p = sub.add_parser("show", help="print the state as JSON")
+    p.add_argument("ticket", nargs="?")
+    p = sub.add_parser("amend", help="widen scope, with justification")
+    p.add_argument("ticket")
+    p.add_argument("--glob", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--agent-id", dest="agent_id", default=None)
+    p.add_argument("--break", dest="break_id", default=None,
+                   help="group globs fixing one break: only the first uses budget")
+    p = sub.add_parser("set-status", help="in_progress | paused | aborted | in_review | done")
+    p.add_argument("ticket")
+    p.add_argument("--status", required=True)
+    p.add_argument("--reason", default=None)
+    p = sub.add_parser("set-phase")
+    p.add_argument("ticket")
+    p.add_argument("--phase", required=True)
+    p = sub.add_parser("bump", help="increment a run counter")
+    p.add_argument("ticket")
+    p.add_argument("--counter", required=True)
+    p.add_argument("--key", default=None)
+    p = sub.add_parser("expect", help="exit 0 only if the ticket is in --status")
+    p.add_argument("ticket")
+    p.add_argument("--status", required=True)
+    p = sub.add_parser("release", help="clear the active pointer (after finalize)")
+    p.add_argument("ticket")
+    sub.add_parser("active", help="print the armed ticket id, if any")
+    return parser
+
+
+def main(cfg, argv: list[str]) -> int:
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit:
+        return 2
+    try:
+        if args.cmd == "init":
+            st = init(cfg, args.ticket, args.area, args.allowed_path, args.ac, handoff=args.handoff)
+            print(f"armed {st['ticket']} ({st['loop']}): {len(st['allowed_paths'])} allowed_paths, "
+                  f"{len(st['acceptance_criteria'])} ACs")
+        elif args.cmd == "show":
+            ticket = args.ticket or active_ticket(cfg)
+            if not ticket:
+                print("no active ticket", file=sys.stderr)
+                return 1
+            print(json.dumps(read(cfg, ticket), indent=2, sort_keys=True))
+        elif args.cmd == "amend":
+            res = amend(cfg, args.ticket, args.glob, args.reason, agent_id=args.agent_id, break_id=args.break_id)
+            note = "already granted" if res["duplicate"] else "granted"
+            mirror = "mirrored to handoff" if res["mirrored"] else "NOT mirrored (no handoff)"
+            print(f"{note}: {res['amendment']['glob']} — {mirror}")
+        elif args.cmd == "set-status":
+            set_status(cfg, args.ticket, args.status, reason=args.reason)
+            print(f"{args.ticket} -> {args.status}")
+        elif args.cmd == "set-phase":
+            set_phase(cfg, args.ticket, args.phase)
+            print(f"{args.ticket} phase -> {args.phase}")
+        elif args.cmd == "bump":
+            print(json.dumps(bump(cfg, args.ticket, args.counter, key=args.key)["counters"], sort_keys=True))
+        elif args.cmd == "expect":
+            if not expect(cfg, args.ticket, args.status):
+                st = read(cfg, args.ticket)
+                print(f"{args.ticket}: expected {args.status}, found "
+                      f"{st.get('status') if st else 'no state'}", file=sys.stderr)
+                return 1
+            print(f"{args.ticket} is {args.status}")
+        elif args.cmd == "release":
+            print(f"released {args.ticket}" if release(cfg, args.ticket) else f"{args.ticket} was not active")
+        else:
+            ticket = active_ticket(cfg)
+            if not ticket:
+                return 1
+            print(ticket)
+    except (StateError, signals.SignalError, OSError, json.JSONDecodeError) as exc:
+        print(f"h state: {exc}", file=sys.stderr)
+        return 2
+    return 0
