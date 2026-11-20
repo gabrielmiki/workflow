@@ -28,6 +28,9 @@ def build(cfg) -> dict:
                     "hooks": [{"type": "command", "command": f'python3 {HOOK_DIR}/pretooluse.py"'}],
                 }
             ],
+            "SubagentStop": [
+                {"hooks": [{"type": "command", "command": f'python3 {HOOK_DIR}/subagent_stop.py"'}]}
+            ],
         },
     }
 

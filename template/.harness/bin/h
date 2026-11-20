@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The harness entry point: ``python3 .harness/bin/h <verb> …``. One entry point, one permission rule.
 
-Verbs (P1): config · state · signal · guard · render · selftest
-Later phases add: trace · commit · verdict · scopecheck · preflight · cycle · ticket · review
+Verbs: config · state · signal · guard · render · selftest
+       trace (G0) · commit · scopecheck (G0-scope) · verdict · preflight
+Later phases add: cycle · ticket · review
 """
 
 from __future__ import annotations
@@ -36,6 +37,10 @@ def main(argv: list[str]) -> int:
         import guard
 
         return guard.main()
+    if verb == "subagent-stop":  # the SubagentStop hook: always exits 0
+        import verdict
+
+        return verdict.hook_main()
     if verb == "selftest":
         import unittest
 
@@ -66,6 +71,12 @@ def main(argv: list[str]) -> int:
         import render
 
         return render.main(_cfg(), rest)
+    modules = {"trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
+               "verdict": "verdict", "preflight": "preflight"}
+    if verb in modules:
+        import importlib
+
+        return importlib.import_module(modules[verb]).main(_cfg(), rest)
 
     print(f"h: unknown verb {verb!r}\n\n{USAGE}", file=sys.stderr)
     return 2

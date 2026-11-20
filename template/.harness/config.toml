@@ -23,6 +23,9 @@ test_globs   = ["**/tests/**", "**/*_test.*", "**/*.test.*"]
 [ac]
 tag = '@ac\({ticket}:(AC-\d{{2}})\)'
 run = "<test command> {files}"
+# "No tests collected" is red, never green. Detect it by exit code and/or output:
+# no_tests_exit_codes = [5]                     # e.g. pytest
+# no_tests_patterns   = ['no test files']      # regex, for runners that exit 0 (e.g. go test)
 
 [gates]
 light       = ["pre-commit run --files {files}"]

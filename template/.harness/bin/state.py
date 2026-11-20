@@ -141,6 +141,8 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             "acceptance_criteria": list(acs),
             "amendments": [],
             "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}},
+            "gates": {},
+            "verdicts": [],
         },
     )
     cfg.active_ptr.parent.mkdir(parents=True, exist_ok=True)
@@ -301,6 +303,28 @@ def bump(cfg, ticket: str, counter: str, key: str | None = None, by: int = 1) ->
     else:
         counters[counter] = counters.get(counter, 0) + by
     return _write(cfg, state)
+
+
+def record_gate(cfg, ticket: str, gate: str, result: dict) -> dict:
+    """Latest outcome of a mechanical gate (G0, RED, G0-scope, …), written by the gate itself."""
+    state = _require(cfg, ticket)
+    state.setdefault("gates", {})[gate] = {**result, "phase": state.get("phase"), "at": _now()}
+    return _write(cfg, state)
+
+
+def record_verdict(cfg, ticket: str, agent: str, digest: str, verdict=None) -> bool:
+    """Record a filed review verdict. Idempotent on (agent, phase, hash). Returns whether it was new."""
+    state = _require(cfg, ticket)
+    verdicts = state.setdefault("verdicts", [])
+    phase = state.get("phase")
+    if any(v["agent"] == agent and v.get("phase") == phase and v["hash"] == digest for v in verdicts):
+        return False
+    entry = {"agent": agent, "phase": phase, "hash": digest, "at": _now()}
+    if isinstance(verdict, (str, int, float, bool)):
+        entry["verdict"] = verdict
+    verdicts.append(entry)
+    _write(cfg, state)
+    return True
 
 
 def expect(cfg, ticket: str, status: str) -> bool:

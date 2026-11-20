@@ -29,7 +29,7 @@ BUILTIN_HARNESS = (
 KNOWN_SECTIONS = frozenset(
     {
         "project", "tracker", "areas", "paths", "ac", "gates", "runtime", "preflight",
-        "review", "signals", "worktree", "caps", "permissions",
+        "review", "signals", "worktree", "caps", "permissions", "verdicts",
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
