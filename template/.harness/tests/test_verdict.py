@@ -140,7 +140,8 @@ class Hook(Filing):
         self.assertEqual(self.stop(entries=[assistant(handback=json.dumps(V1))]), "noop:no-ticket")
 
     def test_hook_main_never_raises_and_exits_0(self):
-        self.assertEqual(verdict.hook_main(io.StringIO("garbage")), 0)
+        with contextlib.chdir(self.root):  # garbage has no cwd: the hook falls back to the process cwd
+            self.assertEqual(verdict.hook_main(io.StringIO("garbage")), 0)
 
 
 class SettingsAndPreflight(GitRepoCase):
@@ -151,6 +152,7 @@ class SettingsAndPreflight(GitRepoCase):
     def test_preflight_reports_every_check(self):
         self.assertTrue(preflight.run(self.cfg)[0])
         self.write(".harness/config.toml", self.config_text.replace('checks = ["true"]', 'checks = ["true", "false", "exit 3"]'))
+        self.commit_all()
         import config
 
         ok, lines = preflight.run(config.load(self.root))
@@ -160,6 +162,7 @@ class SettingsAndPreflight(GitRepoCase):
     def test_preflight_warns_on_missing_optional_tools(self):
         self.write(".harness/config.toml", self.config_text
                    + '\n[worktree]\ntool = "no-such-tool-xyz"\n[review]\ncommand = "no-such-cli-xyz exec -"\n')
+        self.commit_all()
         import config
 
         ok, lines = preflight.run(config.load(self.root))

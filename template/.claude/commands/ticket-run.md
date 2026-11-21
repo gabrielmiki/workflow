@@ -130,7 +130,7 @@ Run `/ticket-close $1`. The PR body is evidence, not narrative:
 - **Scope amendments**: each one with its reason, or "none".
 - **Signals**: `python3 .harness/bin/h signal tail -n 20`.
 
-The handoff and `work/signals/` stay off the feature branch; they ship in the chore PR after the
+The ticket file, the handoff and `work/signals/` stay off the feature branch; they ship in the chore PR after the
 merge.
 
 Then, in the same run, `/ticket-pr-review $1`: the cross-family review and one correction batch.

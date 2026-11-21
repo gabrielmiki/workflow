@@ -52,9 +52,11 @@ Ask the human once, showing the ACs with their seam lines, `allowed_paths` with 
 sweep results. Change nothing outside the conversation until the answer.
 
 On approval:
-1. Mirror the approved ACs and `allowed_paths` to the tracker: `python3 .harness/bin/h ticket sync $1`
-   (for `linear-mcp`, update the issue through the MCP). Ticket state is the source of truth; the
-   tracker is a copy.
+1. Write the approved ACs and `allowed_paths` into the ticket's working copy,
+   `<[tracker] dir>/$1.md` (`allowed_paths` goes in its front-matter), then run
+   `python3 .harness/bin/h ticket sync $1`. It validates the file and mirrors it to the tracker
+   (for `linear-mcp` it prints the block to post through the MCP). Ticket state is the source of
+   truth; the tracker is a copy.
 2. Create the handoff skeleton with the **continuation** skill at
    `work/handoffs/<area>/$1-<slug>.md`, so every later step appends to one file.
 3. Arm the guard:

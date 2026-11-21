@@ -36,8 +36,8 @@ Done when: every section above is current and the queue lists every lesson.
    If the merge base is not the tip of `origin/<default_branch>`, the branch was built on another
    unmerged branch. Stop and say so: that base lands first, then this branch rebases.
 3. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
-   handoff and `work/signals/` stay off the feature branch: they ship in the chore PR after the
-   merge.
+   ticket file, the handoff and `work/signals/` stay off the feature branch: they ship in the
+   chore PR after the merge.
 4. **Move to `in_review`**, not `done`:
    ```bash
    python3 .harness/bin/h state set-status $1 --status in_review
@@ -46,8 +46,8 @@ Done when: every section above is current and the queue lists every lesson.
 5. **Run `/ticket-pr-review $1`.** It reviews the PR head once, applies one correction batch, then
    stops at "ready for your merge". The human merges; `gh pr merge` is denied.
 6. **After the merge**, run `/ticket-pr-review $1` again. It checks the merge, sets `done` and
-   releases the guard (`done` is reachable only from `in_review`). Then ship the handoff and
-   `work/signals/signals.jsonl` in a `chore($1): harness signals` PR cut from a fresh default
+   releases the guard (`done` is reachable only from `in_review`). Then ship the ticket file, the
+   handoff and `work/signals/signals.jsonl` in a `chore($1): harness signals` PR cut from a fresh default
    branch. They are the audit trail: amendments, gate failures, verdicts, dispositions.
    `/harness-retro` learns only from what was shipped.
 

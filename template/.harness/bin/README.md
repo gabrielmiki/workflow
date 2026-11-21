@@ -10,10 +10,11 @@
 | `actrace.py` | ADAPT | G0 (`h trace`; named to avoid shadowing the stdlib `trace`). A language-neutral `@ac(ID:AC-NN)` tag replaces a framework marker. "No tests collected" counts as red, detected by `ac.no_tests_exit_codes` or `ac.no_tests_patterns`. `--expect red` for /ac-red, `--ac AC-NN` for one criterion. A verify-only area runs its `verify` commands instead |
 | `commit.py` | KEEP (generalised) | The only commit path while armed. Runs the configured light and typecheck checks, then commits only the listed files |
 | `proc.py` | NEW | Shared helpers: `{name}` placeholder filling, quoting, shell runs with timeouts, gate entries (`"cmd"` or `{run, when, cold}`) |
-| `ticket.py` | NEW | `h ticket validate`: checks the ticket schema (`traces_to`, Gherkin, ids) in code, not in the prompt |
+| `ticket.py` | NEW | `h ticket show · validate · sync`. `validate` checks the ticket format (TOML front-matter, `traces_to`, Gherkin with one `Then` per AC, ids, dependencies) in code, not in the prompt. `sync` mirrors the approved ACs and `allowed_paths` to the tracker (`local`: no-op · `github`: one issue comment via `gh` · `linear-mcp`: prints the block for the MCP) |
+| `gate.py` | NEW | `h gate g0b · full · security`. G0b selects the touched areas' `test_dirs` plus `area_always` for `{area_dirs}`; G2 runs `gates.full`; `security` prints the scanner output for security-reviewer. Each records its gate in the state; G0b and G2 emit `gate_failure` per red command |
 | `render.py` | NEW | `h render` generates `.claude/settings.json` from config; `--check` reports drift |
 | `verdict.py` | NEW | `require <ID> <agents…> [--phase P]` exits 1 while a verdict from the current phase is missing. `file` is for agents without a SubagentStop hook. The review agents are listed in `[verdicts] agents` |
 | `scopecheck.py` | NEW | G0-scope: the branch diff must stay within allowed paths plus amendments |
-| `preflight.py`, `cycle.py` | KEEP | Environment check before spending tokens. Unattended wrapper with caps; success means the ticket reached `in_review` |
+| `preflight.py`, `cycle.py` | KEEP | Environment check before spending tokens: config, tools, a clean worktree (evidence and signals exempt), an armed ticket that resolves, `[preflight].checks`. `h cycle <ID>`: the unattended `claude -p /ticket-run` with wall-clock and turn caps, never `bypassPermissions`; success means the ticket reached `in_review` |
 | `tracker/` | ADAPT | `local.py`, `github.py`. Linear is reached through MCP as a prose adapter |
 | `review/` | ADAPT | Fail-closed core: clean worktree, schema check, secret/PII scan, markers; a moved head means blocked. The reviewer is a config command; shadow review is optional |

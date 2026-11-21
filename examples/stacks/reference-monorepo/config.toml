@@ -18,7 +18,7 @@ team = "<team key>"
 [areas.api]
 paths     = ["backend/**"]
 loop      = "tdd"
-test_dirs = "backend/apps/{app}/tests"   # G0b runs the tests of every touched app
+test_dirs = ["backend/apps/*/tests"]     # G0b runs the tests of every touched app
 
 [areas.mobile]
 paths = ["mobile/**"]
@@ -32,7 +32,7 @@ verify = ["just infra-preview staging", "cd infra && uv run pytest -m ac -q"]
 [paths]
 foundation   = ["AGENTS.md", "CLAUDE.md", "backend/pyproject.toml",
                 "docs/adr/**", "docs/design/**", "docs/context/**"]
-always_allow = ["work/handoffs/**", "work/retros/**"]
+always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**"]
 test_globs   = ["backend/**/tests/**/*.py", "infra/tests/**/*.py", "mobile/**/*.test.ts"]
 extra_harness_paths = ["scripts/check.sh", ".semgrep/rules/**"]   # added to Tier B
 

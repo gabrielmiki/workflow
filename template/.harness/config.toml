@@ -14,15 +14,17 @@ dir  = "work/tickets"
 [areas.core]
 paths = ["src/**"]
 loop  = "tdd"                     # tdd | verify-only
+# test_dirs = ["src/*/tests"]     # G0b runs each matching dir whose parent holds a changed file
 
 [paths]
 foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
-always_allow = ["work/handoffs/**", "work/retros/**"]
+always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**"]
 test_globs   = ["**/tests/**", "**/*_test.*", "**/*.test.*"]
 
 [ac]
 tag = '@ac\({ticket}:(AC-\d{{2}})\)'
 run = "<test command> {files}"
+# red = "all"                     # all: every AC RED first (default) · per-ac: one AC RED then GREEN (pilot)
 # "No tests collected" is red, never green. Detect it by exit code and/or output:
 # no_tests_exit_codes = [5]                     # e.g. pytest
 # no_tests_patterns   = ['no test files']      # regex, for runners that exit 0 (e.g. go test)

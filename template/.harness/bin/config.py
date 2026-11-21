@@ -33,6 +33,7 @@ KNOWN_SECTIONS = frozenset(
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
+RED_MODES = frozenset({"all", "per-ac"})  # all ACs RED first (default) | the per-AC pilot
 DEFAULT_CAPS = {
     "ac_iterations": 3,
     "eval_iterations": 3,
@@ -132,7 +133,7 @@ def load(root: Path | None = None) -> Config:
     if not isinstance(paths, dict):
         raise ConfigError("[paths] must be a table")
     foundation = _str_list(paths, "foundation", "paths")
-    always_allow = _str_list(paths, "always_allow", "paths", ("work/handoffs/**", "work/retros/**"))
+    always_allow = _str_list(paths, "always_allow", "paths", ("work/handoffs/**", "work/retros/**", "work/tickets/**"))
     harness = BUILTIN_HARNESS + _str_list(paths, "extra_harness_paths", "paths")
 
     from guard import glob_to_re, matches_any  # local import: guard imports nothing from here at load
@@ -159,6 +160,13 @@ def load(root: Path | None = None) -> Config:
             raise ConfigError(f"areas.{area_name}.loop must be one of {sorted(LOOPS)}, got {loop!r}")
         if loop == "verify-only" and not area.get("verify"):
             raise ConfigError(f"areas.{area_name} is verify-only, so it needs a 'verify' command list")
+        _str_list(area, "test_dirs", f"areas.{area_name}")
+
+    ac = raw.get("ac", {})
+    if not isinstance(ac, dict):
+        raise ConfigError("[ac] must be a table")
+    if ac.get("red", "all") not in RED_MODES:
+        raise ConfigError(f"ac.red must be one of {sorted(RED_MODES)}, got {ac.get('red')!r}")
 
     caps = dict(DEFAULT_CAPS)
     user_caps = raw.get("caps", {})
