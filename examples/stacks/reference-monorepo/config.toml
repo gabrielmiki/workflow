@@ -65,10 +65,10 @@ checks = ["docker compose -f backend/docker-compose.yml ps --status running",
           "test -f backend/.env.test"]
 
 [review]
-command  = "codex exec -m {model} --sandbox read-only --output-schema {schema} -"
+command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
 model    = "<cross-family model slug>"
 forge    = "github"
-always_escalate = ["security", "data_loss", "tenant_isolation"]   # + project-specific categories
+always_escalate = ["security", "data_loss", "isolation", "critical_path"]   # categories from .harness/review/review-schema.json
 
 [review.shadow]
 enabled = true                                # pilot: six lenses, publishes nothing

@@ -327,6 +327,15 @@ def record_verdict(cfg, ticket: str, agent: str, digest: str, verdict=None) -> b
     return True
 
 
+def record_review(cfg, ticket: str, receipt: dict) -> dict:
+    """Store the cross-family review receipt (written by ``h review`` only)."""
+    state = _require(cfg, ticket)
+    if not isinstance(receipt, dict):
+        raise StateError("review receipt must be a JSON object")
+    state["review"] = receipt
+    return _write(cfg, state)
+
+
 def expect(cfg, ticket: str, status: str) -> bool:
     state = read(cfg, ticket)
     return state is not None and state.get("status") == status

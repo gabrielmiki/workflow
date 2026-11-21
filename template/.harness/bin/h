@@ -4,7 +4,7 @@
 Verbs: config · state · signal · guard · render · selftest
        trace (G0) · commit · scopecheck (G0-scope) · verdict · preflight
        ticket · gate (G0b, G2, security) · cycle
-Later phases add: review
+       review (cross-family PR review)
 """
 
 from __future__ import annotations
@@ -74,7 +74,8 @@ def main(argv: list[str]) -> int:
         return render.main(_cfg(), rest)
     modules = {"trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
                "verdict": "verdict", "preflight": "preflight",
-               "ticket": "ticket", "gate": "gate", "cycle": "cycle"}
+               "ticket": "ticket", "gate": "gate", "cycle": "cycle",
+               "review": "review"}
     if verb in modules:
         import importlib
 

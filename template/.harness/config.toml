@@ -35,6 +35,14 @@ area        = "<test command> {area_dirs}"
 area_always = []
 full        = "<full local gate, the same as CI>"
 
+# [review]                        # cross-family PR review (/ticket-pr-review); absent = blocked, never skipped
+# command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
+# model    = "<a model from another family>"
+# forge    = "github"             # github (through gh) | none (local branch, printed, never posted)
+# always_escalate = ["security", "data_loss"]    # schema categories that always go to the human
+# scan_patterns   = { national_id = '<regex>' }  # personal data that must never reach a comment
+# timeout  = 1200                 # seconds per attempt; one technical retry
+
 [caps]
 ac_iterations   = 3
 eval_iterations = 3
