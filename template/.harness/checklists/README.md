@@ -7,6 +7,7 @@ being portable.
 | File | Read by | Fed by |
 |---|---|---|
 | `scope-sweep.md` | `/ticket-normalize`, before allowed_paths is approved | `/harness-retro` |
+| `elicitation.md` | the `prd-elicitation` skill, in its interview | `/harness-retro` |
 | `review-focus.md` | every reviewer agent + the cross-family reviewer prompt | ADRs, retros |
 
 Each item has an id (`S-01`). The spec step records a result per id (`hit → file (reason)` or `no hit`),
