@@ -8,5 +8,5 @@
 | `gate` | Matching reviewers (triggered by area and labels), then the full gate (`h gate full`) |
 | `ticket-close` | Handoff + post-mortem, `h scopecheck`, rebase + merge-base check, PR, then `in_review` |
 | `ticket-run` | The driver. Only G0 ∧ scope ∧ G0b ∧ G1 ∧ G2 leads to a PR. An area with `verify-only` runs its `verify` command instead of the test-first steps |
-| `ticket-pr-review` | One cross-family review and one correction batch, then a human merges. `finalize` runs after the merge |
+| `ticket-pr-review` | One cross-family review (plus the optional six-lens shadow, which posts nothing) and one correction batch, then a human merges. `finalize` runs after the merge |
 | `harness-retro` | Runs in a treehouse slot (git worktree as fallback). Produces proposals **and retirements**, applied only on approval |

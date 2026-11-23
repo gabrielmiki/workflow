@@ -7,6 +7,10 @@ A model from another family reviews the PR head once; the implementer judges eac
   (``[review] command``, read-only) against ``.harness/review/review-schema.json``, validate the
   output, scan it for secrets and configured personal-data patterns, publish ONE comment-only
   review. Never approves, never requests changes.
+* ``shadow``   optional (``[review.shadow] enabled``): the vendored six-lens ``pr-review`` skill over
+  the same frozen head, read-only, publishing nothing. Its findings go to the receipt under
+  ``shadow``; the implementer judges each one in the dispositions file. A blocked shadow is
+  recorded and never blocks the ticket.
 * ``dispose``  validate the per-finding dispositions (``fixed`` · ``rejected_with_evidence`` ·
   ``escalated``), enforce the escalation rules, post one summary comment.
 * ``finalize`` after the human merged: verify the merge, set ``done``, release the ticket.
@@ -51,6 +55,13 @@ MIN_REJECTION_CHARS = 40
 DEFAULTS = {"forge": "github", "model": "", "timeout": 1200, "attempts": 2,
             "always_escalate": ["security", "data_loss"], "scan_patterns": {}}
 FORGES = ("github", "none")
+LENSES = ("security", "requirements", "architecture", "test-coverage", "regression", "performance")
+SHADOW_SEVERITIES = ("critical", "security", "major", "minor")
+SHADOW_JUDGEMENTS = frozenset({"confirmed_new", "duplicate_of_primary", "not_reproduced"})
+SHADOW_RUNTIMES = ("codex", "claude")
+SHADOW_DEFAULTS = {"enabled": False, "command": "", "model": "", "runtime": "codex", "timeout": None,
+                   "attempts": None, "min_confidence": 80, "node": "node", "builder_timeout": 300,
+                   "lenses": {}, "sources": [], "layers": {}}
 
 MARKER_RE = re.compile(r"<!-- harness-review:([0-9a-f]{40}):([A-Za-z0-9-]+) -->")
 _COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -106,6 +117,44 @@ def settings(cfg) -> dict:
     if unknown:
         raise state_mod.StateError(f"review.always_escalate has categories the schema lacks: {unknown}")
     return raw
+
+
+def shadow_settings(cfg) -> dict:
+    """``[review.shadow]``: the six-lens read-only shadow review. Off unless enabled."""
+    base = settings(cfg)
+    raw = {**SHADOW_DEFAULTS, **((cfg.raw.get("review") or {}).get("shadow") or {})}
+    raw["model"] = raw["model"] or base["model"]
+    raw["timeout"] = raw["timeout"] or base["timeout"]
+    raw["attempts"] = raw["attempts"] or base["attempts"]
+    if raw["runtime"] not in SHADOW_RUNTIMES:
+        raise state_mod.StateError(f"review.shadow.runtime must be one of {SHADOW_RUNTIMES}")
+    if not 0 <= int(raw["min_confidence"]) <= 100:
+        raise state_mod.StateError("review.shadow.min_confidence must be 0..100")
+    lenses = raw["lenses"]
+    if not isinstance(lenses, dict) or set(lenses) - set(LENSES):
+        raise state_mod.StateError(f"review.shadow.lenses: unknown lens {sorted(set(lenses) - set(LENSES))}; "
+                                   f"lenses are {list(LENSES)}")
+    rules = [(f"lenses.{lens}.{kind}.{rid}", rx) for lens, extra in lenses.items()
+             for kind in ("paths", "hunks") for rid, rx in (extra.get(kind) or {}).items()]
+    rules += [(f"layers.{name}", rx) for name, rx in raw["layers"].items()]
+    for i, src in enumerate(raw["sources"]):
+        if src.get("lens") not in (*LENSES, "all") or not src.get("source"):
+            raise state_mod.StateError(f"review.shadow.sources[{i}] needs a lens (or 'all'), paths and source")
+        rules.append((f"sources[{i}].paths", src.get("paths")))
+    for where, rx in rules:
+        try:
+            re.compile(rx)
+        except (re.error, TypeError) as exc:
+            raise state_mod.StateError(f"review.shadow.{where}: invalid regex: {exc}") from None
+    return raw
+
+
+def lens_config(conf: dict) -> dict:
+    """The builder's ``--lens-config`` document, from ``[review.shadow]``."""
+    return {"lenses": {lens: {k: extra[k] for k in ("notes", "contract_sources", "paths", "hunks") if k in extra}
+                       for lens, extra in conf["lenses"].items()},
+            "sources": [{"lens": s["lens"], "paths": s["paths"], "source": s["source"]} for s in conf["sources"]],
+            "layers": dict(conf["layers"])}
 
 
 # ── pure helpers ──────────────────────────────────────────────────────────────────────
@@ -394,16 +443,18 @@ def render_prompt(cfg, pr: int, base: str, head: str) -> str:
     return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head)
 
 
-def run_reviewer(cfg, worktree: Path, prompt: str, head_sha: str) -> dict:
-    conf = settings(cfg)
+def run_reviewer(cfg, worktree: Path, prompt: str, head_sha: str, *, conf: dict | None = None,
+                 schema_name: str = "review-schema.json", validate=None, extra: dict | None = None) -> dict:
+    conf = conf or settings(cfg)
+    validate = validate or (lambda data, sha: validate_output(cfg, data, sha))
     if not conf.get("command"):
-        raise ReviewBlockedError("[review] command is not configured: the cross-family review cannot run")
+        raise ReviewBlockedError("the reviewer command is not configured: the review cannot run")
     errors: list[str] = []
     for attempt in range(1, int(conf["attempts"]) + 1):
         out = worktree.parent / f"review-out-{attempt}.json"
         command = proc.fill(conf["command"], model=conf["model"],
-                            schema=proc.quote([review_dir(cfg) / "review-schema.json"]),
-                            output=proc.quote([out]), worktree=proc.quote([worktree]))
+                            schema=proc.quote([review_dir(cfg) / schema_name]),
+                            output=proc.quote([out]), worktree=proc.quote([worktree]), **(extra or {}))
         try:
             res = subprocess.run(command, shell=True, input=prompt, capture_output=True, text=True,  # noqa: S602
                                  timeout=conf["timeout"], cwd=worktree, env=_reviewer_env(), check=False)
@@ -423,7 +474,7 @@ def run_reviewer(cfg, worktree: Path, prompt: str, head_sha: str) -> dict:
         except json.JSONDecodeError:
             errors.append(f"attempt {attempt}: output is not JSON")
             continue
-        problems = validate_output(cfg, data, head_sha)
+        problems = validate(data, head_sha)
         if problems:
             errors.append(f"attempt {attempt}: invalid output ({'; '.join(problems[:3])})")
             continue
@@ -572,6 +623,161 @@ def review(cfg, ticket: str, pr: int, ac_file: Path | None = None) -> int:
     return EXIT_OK
 
 
+# ── shadow: the six-lens read-only review ─────────────────────────────────────────────
+
+
+def validate_shadow(cfg, data, head_sha: str, min_confidence: int) -> list[str]:
+    """Every reason the shadow output cannot be trusted; empty when it can."""
+    problems: list[str] = []
+    check(data, json.loads((review_dir(cfg) / "shadow-schema.json").read_text(encoding="utf-8")), "$", problems)
+    if problems:
+        return problems
+    if data["reviewed_sha"] != head_sha:
+        problems.append(f"reviewed_sha {data['reviewed_sha'][:12]} is not {head_sha[:12]}")
+    if not data["review_complete"]:
+        problems.append(f"incomplete shadow review: {data['incomplete_reason'] or 'no reason'}")
+    lenses = sorted(entry["lens"] for entry in data["lenses"])
+    if lenses != sorted(LENSES):
+        problems.append(f"the six lenses must each report exactly once, got {lenses}")
+    ids = [f["id"] for f in data["findings"]]
+    if len(ids) != len(set(ids)):
+        problems.append("duplicate shadow finding ids")
+    low = [f["id"] for f in data["findings"] if f["confidence"] < min_confidence]
+    if low:
+        problems.append(f"findings below the {min_confidence}% floor: {', '.join(low)}")
+    return problems
+
+
+def skill_dir(cfg) -> Path:
+    return cfg.root / ".claude" / "skills" / "pr-review"
+
+
+def build_packets(cfg, conf: dict, workdir: Path, diff: str, base: str, head: str) -> Path:
+    """Run the builder from this checkout's guarded skill copy, never the PR head's, on the diff."""
+    import scopecheck
+
+    evidence = workdir / "evidence"
+    raw, lens_file = workdir / "pr.diff", workdir / "lens-config.json"
+    raw.write_text(diff, encoding="utf-8")
+    raw.chmod(0o600)
+    lens_file.write_text(json.dumps(lens_config(conf), sort_keys=True), encoding="utf-8")
+    argv = [conf["node"], str(skill_dir(cfg) / "scripts" / "build-evidence-packets.mjs"),
+            "--diff", str(raw), "--output", str(evidence), "--branch", "pr-head", "--base", base,
+            "--head", head, "--pr-body-sha256", "0" * 64, "--base-label", scopecheck.default_base(cfg),
+            "--lens-config", str(lens_file)]
+    focus = ".harness/checklists/review-focus.md"
+    if proc.git(cfg.root, "cat-file", "-e", f"{base}:{focus}")[0] == 0:
+        argv += ["--contract-source", f"all={focus}"]
+    try:
+        res = subprocess.run(argv, cwd=cfg.root, capture_output=True, text=True, check=False,
+                             timeout=conf["builder_timeout"], env=_reviewer_env())
+    except FileNotFoundError:
+        raise ReviewBlockedError(f"evidence builder needs node ({conf['node']!r} not found)") from None
+    except subprocess.TimeoutExpired:
+        raise ReviewBlockedError("evidence builder timed out") from None
+    finally:
+        raw.unlink(missing_ok=True)
+    if res.returncode != 0:
+        raise ReviewBlockedError(f"evidence builder failed: {(res.stderr or res.stdout or '').strip()[-300:]}")
+    return evidence
+
+
+def render_shadow_prompt(cfg, conf: dict, pr: int, base: str, head: str, evidence: Path) -> str:
+    text = (review_dir(cfg) / "shadow-prompt.md").read_text(encoding="utf-8")
+    return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head,
+                     evidence_root=str(evidence), skill_dir=str(skill_dir(cfg)), runtime=conf["runtime"],
+                     model=conf["model"] or "the runtime default", min_confidence=str(conf["min_confidence"]))
+
+
+def shadow(cfg, ticket: str) -> int:
+    """The six-lens ``pr-review`` skill over the cross-family-reviewed head. Publishes NOTHING.
+
+    It runs after the primary review is published and before the correction batch, on the same
+    frozen head. No forge write exists on this path, and the reviewer runs with every credential
+    stripped from its environment. Results go to the receipt under ``shadow``, apart from the
+    primary ``findings``; a blocked shadow never blocks the ticket.
+    """
+    st = _require_in_review(cfg, ticket)
+    receipt = st.get("review") or {}
+    if receipt.get("outcome") != "published":
+        raise state_mod.StateError(f"{ticket}: the shadow review runs only after the primary review is published")
+    conf = shadow_settings(cfg)
+    if not conf["enabled"]:
+        raise state_mod.StateError("the shadow review is off ([review.shadow] enabled = false)")
+    sha, pr = receipt["reviewed_sha"], receipt["pr"]
+    if (receipt.get("shadow") or {}).get("reviewed_sha") == sha:
+        print(f"shadow already recorded for {sha[:12]}")
+        return EXIT_OK
+    forge = forge_for(cfg)
+    try:
+        view = forge.view(pr)
+        if view["headRefOid"] != sha:
+            raise ReviewBlockedError(f"head is {view['headRefOid'][:12]}, not the reviewed {sha[:12]}: the shadow "
+                                     "review must run before any correction is pushed")
+        diff = forge.diff(pr, view)
+        worktree = _checkout(cfg, sha)
+        try:
+            evidence = build_packets(cfg, conf, worktree.parent, diff, view["baseRefOid"], sha)
+            data = run_reviewer(
+                cfg, worktree, render_shadow_prompt(cfg, conf, pr, view["baseRefOid"], sha, evidence), sha,
+                conf=conf, schema_name="shadow-schema.json", extra={"evidence": proc.quote([evidence])},
+                validate=lambda d, h: validate_shadow(cfg, d, h, int(conf["min_confidence"])))
+        finally:
+            _cleanup(cfg, worktree)
+        leaks = scan(cfg, "\n".join(_strings(data)))
+        if leaks:
+            raise ReviewBlockedError(f"shadow output failed the secret/personal-data scan: {', '.join(leaks)}")
+    except ReviewBlockedError as exc:
+        state_mod.record_review(cfg, ticket, {**receipt, "shadow_blocked": {"reviewed_sha": sha, "reason": str(exc),
+                                                                             "at": _now()}})
+        signals.emit(cfg, "review_verdict", ticket, phase="pr-review",
+                     detail={"outcome": "shadow_blocked", "pr": pr, "sha": sha, "reason": str(exc)})
+        print(f"BLOCKED (shadow): {exc}", file=sys.stderr)
+        return EXIT_BLOCKED
+
+    findings = data["findings"]
+    state_mod.record_review(cfg, ticket, {**receipt, "shadow": {
+        "reviewed_sha": sha, "model": conf["model"], "summary": data["summary"], "lenses": data["lenses"],
+        "findings": findings, "at": _now()}})
+    signals.emit(cfg, "review_verdict", ticket, phase="pr-review", detail={
+        "outcome": "shadow", "source": "pr-review-skill", "pr": pr, "sha": sha, "model": conf["model"],
+        "findings": len(findings),
+        "by_lens": {lens: sum(1 for f in findings if f["lens"] == lens) for lens in (*LENSES, "integration")},
+        "by_severity": {s: sum(1 for f in findings if f["severity"] == s) for s in SHADOW_SEVERITIES},
+        "dispatch": sorted({entry["dispatch"] for entry in data["lenses"]})})
+    print(f"shadow review of {sha[:12]}: {len(findings)} finding(s), published nowhere. "
+          "Judge each in the dispositions file under shadow_judgements.")
+    return EXIT_OK
+
+
+def validate_judgements(receipt: dict, items) -> list[dict]:
+    """The implementer's verdict on each shadow finding: the shadow's value is measured here."""
+    shadow_rec = receipt.get("shadow")
+    if shadow_rec is None:
+        if items:
+            raise state_mod.StateError("shadow_judgements given, but no shadow review was recorded")
+        return []
+    items = items if isinstance(items, list) else []
+    known = {f["id"] for f in shadow_rec["findings"]}
+    seen: dict[str, dict] = {}
+    for item in items:
+        sid = (item or {}).get("id") if isinstance(item, dict) else None
+        if sid not in known:
+            raise state_mod.StateError(f"shadow judgement for an unknown finding: {item!r}")
+        if sid in seen:
+            raise state_mod.StateError(f"two shadow judgements for {sid}")
+        if item.get("judgement") not in SHADOW_JUDGEMENTS:
+            raise state_mod.StateError(f"{sid}: judgement {item.get('judgement')!r} not in {sorted(SHADOW_JUDGEMENTS)}")
+        if not str(item.get("note") or "").strip():
+            raise state_mod.StateError(f"{sid}: a shadow judgement needs a note")
+        seen[sid] = {"id": sid, "judgement": item["judgement"], "note": str(item["note"]).strip()}
+    missing = sorted(known - set(seen))
+    if missing:
+        raise state_mod.StateError("every shadow finding needs a judgement (confirmed_new · duplicate_of_primary · "
+                                   f"not_reproduced); missing: {', '.join(missing)}")
+    return [seen[f["id"]] for f in shadow_rec["findings"]]
+
+
 # ── dispositions ──────────────────────────────────────────────────────────────────────
 
 
@@ -604,6 +810,18 @@ def validate_dispositions(receipt: dict, items) -> list[dict]:
     return [seen[f["id"]] for f in receipt["findings"]]
 
 
+def finding_records(receipt: dict, dispositions: list[dict], judgements: list[dict]) -> list[dict]:
+    """One row per finding, primary and shadow, so a retro sees severity, source and outcome."""
+    by_id = {f["id"]: f for f in receipt["findings"]}
+    rows = [{"id": d["id"], "severity": by_id[d["id"]]["severity"], "category": by_id[d["id"]]["category"],
+             "disposition": d["disposition"], "source": "primary"} for d in dispositions]
+    shadow_by_id = {f["id"]: f for f in (receipt.get("shadow") or {}).get("findings", [])}
+    rows += [{"id": j["id"], "severity": shadow_by_id[j["id"]]["severity"],
+              "category": shadow_by_id[j["id"]]["rule_id"], "disposition": j["judgement"],
+              "source": f"shadow:{shadow_by_id[j['id']]['lens']}"} for j in judgements]
+    return rows
+
+
 def dispose(cfg, ticket: str, path: Path) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = st.get("review") or {}
@@ -611,6 +829,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
         raise state_mod.StateError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     dispositions = validate_dispositions(receipt, data.get("dispositions"))
+    judgements = validate_judgements(receipt, data.get("shadow_judgements"))
     by_id = {f["id"]: f for f in receipt["findings"]}
     needs_user = [d["id"] for d in dispositions if d["disposition"] == "escalated"
                   or (d["disposition"] == "rejected_with_evidence" and by_id[d["id"]]["severity"] == "blocking")]
@@ -638,10 +857,9 @@ def dispose(cfg, ticket: str, path: Path) -> int:
             "pr": receipt["pr"], "reviewed_sha": sha, "final_head": head,
             "counts": {k: sum(1 for d in dispositions if d["disposition"] == k) for k in sorted(DISPOSITIONS)},
             "needs_user": needs_user,
-            "findings": [{"id": d["id"], "severity": by_id[d["id"]]["severity"],
-                          "category": by_id[d["id"]]["category"], "disposition": d["disposition"]}
-                         for d in dispositions]})
-    state_mod.record_review(cfg, ticket, {**receipt, "dispositions": dispositions, "final_head": head,
+            "findings": finding_records(receipt, dispositions, judgements)})
+    state_mod.record_review(cfg, ticket, {**receipt, "dispositions": dispositions,
+                                          "shadow_judgements": judgements, "final_head": head,
                                           "disposition_comment_id": comment_id, "needs_user": needs_user})
     if needs_user:
         print(f"PAUSED: a human must decide on {', '.join(needs_user)} before merge", file=sys.stderr)
@@ -688,6 +906,7 @@ def main(cfg, argv: list[str]) -> int:
     p.add_argument("ticket")
     p.add_argument("--pr", type=int, default=0, help="the PR number (forge github); omit for forge none")
     p.add_argument("--ac-file", type=Path, default=None)
+    sub.add_parser("shadow", help="six-lens read-only review of the reviewed head (posts nothing)").add_argument("ticket")
     p = sub.add_parser("dispose", help="validate and post the per-finding dispositions")
     p.add_argument("ticket")
     p.add_argument("--file", type=Path, required=True)
@@ -702,6 +921,8 @@ def main(cfg, argv: list[str]) -> int:
             if settings(cfg)["forge"] == "github" and args.pr <= 0:
                 raise state_mod.StateError("--pr <number> is required with forge github")
             return review(cfg, args.ticket, args.pr, args.ac_file)
+        if args.cmd == "shadow":
+            return shadow(cfg, args.ticket)
         if args.cmd == "dispose":
             return dispose(cfg, args.ticket, args.file)
         if args.cmd == "finalize":

@@ -42,6 +42,19 @@ full        = "<full local gate, the same as CI>"
 # always_escalate = ["security", "data_loss"]    # schema categories that always go to the human
 # scan_patterns   = { national_id = '<regex>' }  # personal data that must never reach a comment
 # timeout  = 1200                 # seconds per attempt; one technical retry
+#
+# [review.shadow]                 # optional six-lens read-only review (needs node); publishes nothing
+# enabled  = false
+# command  = "codex exec -m {model} -s read-only -c agents.max_threads=8 --output-schema {schema} -o {output} -C {worktree} -"
+# model    = ""                   # empty = [review] model; keep it a different family from the implementer
+# runtime  = "codex"              # codex | claude: which modes/<runtime>.md the coordinator follows
+# min_confidence = 80
+# [review.shadow.lenses.security] # per lens: paths / hunks = { rule-id = '<regex>' }, notes, contract_sources
+# paths = { payments = '^src/payments/' }
+# [[review.shadow.sources]]       # a contract source attached when a changed path matches
+# lens = "architecture"
+# paths = '^src/payments/'
+# source = "docs/adr/0003-payments.md"
 
 [caps]
 ac_iterations   = 3

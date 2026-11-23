@@ -32,7 +32,9 @@ gh pr view --json number,state,headRefOid,url      # forge github
 ```
 - `status` must be `in_review`. Anything else: stop and say why; never set it by hand.
 - PR merged: go to §4. PR closed: stop and ask.
-- Review `published` with dispositions recorded: go to §3. Published without dispositions: go to §2.
+- Review `published` with dispositions recorded: go to §3.
+- Published without dispositions: with `[review.shadow] enabled` and neither `shadow` nor
+  `shadow_blocked` in the receipt, go to §1b; otherwise go to §2.
 
 ## 1. Review
 `python3 .harness/bin/h state set-phase $1 --phase pr-review`
@@ -52,6 +54,24 @@ Push nothing while it runs: a moved head means nothing is published (exit 3).
 - Exit `0`: read the findings with `h review show $1`.
 
 Done when: the review is published, or the run stopped on a blocked review.
+
+## 1b. Shadow review (optional, read-only)
+Only with `[review.shadow] enabled`. Run it **before any correction is pushed**: it reviews the
+same frozen head, and it refuses a head that has moved. Run it in the background; it can take as
+long as §1:
+```bash
+python3 .harness/bin/h review shadow $1
+```
+It runs the vendored six-lens `pr-review` skill (`.claude/skills/pr-review/`, in
+`modes/shadow.md`) through `[review.shadow] command`, read-only and with no forge credential.
+The project's lens rules come from `[review.shadow.lenses.*]`; `review-focus.md` goes to every
+lens. It **publishes nothing and makes no edits**: findings go to the receipt under `shadow`,
+apart from the primary review's.
+- Exit `0`: `h review show $1` lists them under `shadow.findings`.
+- Exit `3`: note the reason in the handoff and go on to §2 without it. The shadow never blocks
+  the ticket.
+
+Done when: the shadow is recorded, or its block is noted in the handoff.
 
 ## 2. Judge and correct: one batch
 For **every** finding, verify the claim before deciding. Read the cited code; where the evidence
@@ -78,11 +98,20 @@ Rules you keep:
   an AC truly needs the path (same rules and budget as `/ticket-run`).
 - Push once, at the end of the batch.
 
+When §1b recorded a shadow, **every** shadow finding needs a judgement: `confirmed_new` (real
+and missed by the primary review, shown by a probe or packet evidence on the PR head),
+`duplicate_of_primary`, or `not_reproduced`, each with a note. This is how the shadow's value is
+measured. A `confirmed_new` defect is also fixed or escalated in the same batch, under the same
+rules as a primary finding, and noted in the handoff. Shadow findings are never posted.
+
 Then write the dispositions to your scratchpad and record them:
 ```json
 {"dispositions": [
   {"id": "F-01", "disposition": "fixed", "note": "offset is now (page - 1) * size", "commit": "<sha>"},
   {"id": "F-02", "disposition": "escalated", "note": "security: needs a human decision", "commit": null}
+],
+ "shadow_judgements": [
+  {"id": "S-01", "judgement": "duplicate_of_primary", "note": "same defect as F-01"}
 ]}
 ```
 ```bash
