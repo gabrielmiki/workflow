@@ -76,6 +76,64 @@ class Signals(RepoCase):
         self.assertEqual(self.cli("frobnicate")[0], 2)
 
 
+class Summary(RepoCase):
+    def seed(self):
+        """Three tickets: an amended block and a drifted one, a repeated gate failure, review rows."""
+        ids = {}
+        ids["b1"] = signals.emit(self.cfg, "scope_block", "T-1", detail={"path": "db/migrations/1.sql"})["id"]
+        signals.resolve(self.cfg, ids["b1"], "amended")
+        ids["b2"] = signals.emit(self.cfg, "scope_block", "T-1", detail={"path": "README.md"})["id"]
+        signals.emit(self.cfg, "scope_amendment", "T-1", detail={"glob": "db/migrations/*"})
+        for ticket in ("T-1", "T-2", "T-3"):
+            signals.emit(self.cfg, "gate_failure", ticket, detail={"check": "full:full[0]"})
+        for attempt in (1, 2, 3):
+            signals.emit(self.cfg, "ac_iteration", "T-2", detail={"ac": "AC-02", "attempt": str(attempt)})
+        signals.emit(self.cfg, "hook_noop", "-", detail={"reason": "no verdict"})
+        signals.emit(self.cfg, "test_escape", "T-3", detail={"ac": "AC-01", "finding": "header missing"})
+        signals.emit(self.cfg, "review_disposition", "T-3", detail={"findings": [
+            {"id": "F-01", "disposition": "fixed", "source": "primary"},
+            {"id": "S-01", "disposition": "not_reproduced", "source": "shadow:security"}]})
+        return ids
+
+    def test_counts_pairings_and_ids(self):
+        ids = self.seed()
+        out = signals.summarize(signals.load(self.cfg))
+        self.assertEqual(out["window"]["tickets"], ["T-1", "T-2", "T-3"])
+        self.assertEqual(out["window"]["records"], 12)  # resolutions are folded, not counted
+        self.assertTrue(out["window"]["thin"])
+        self.assertEqual(out["scope_blocks"]["amended"]["db/migrations/1.sql"]["ids"], [ids["b1"]])
+        self.assertEqual(out["scope_blocks"]["unresolved"]["README.md"]["ids"], [ids["b2"]])
+        self.assertEqual(out["gate_failures"]["full:full[0]"]["tickets"], ["T-1", "T-2", "T-3"])
+        self.assertEqual(out["ac_iterations"]["T-2 AC-02"]["count"], 3)
+        self.assertEqual(out["hook_noops"]["no verdict"]["count"], 1)
+        self.assertEqual(out["test_escapes"][0]["finding"], "header missing")
+        self.assertEqual(out["reviews"]["dispositions"],
+                         {"primary": {"fixed": 1}, "shadow:security": {"not_reproduced": 1}})
+
+    def test_window_selectors(self):
+        self.seed()
+        records = signals.load(self.cfg)
+        self.assertEqual(signals.summarize(records, last=2)["window"]["tickets"], ["T-2", "T-3"])
+        self.assertEqual(signals.summarize(records, tickets=["T-1"])["by_type"],
+                         {"gate_failure": 1, "scope_amendment": 1, "scope_block": 2})
+        self.assertEqual(signals.summarize(records, since="2999-01-01")["window"]["records"], 0)
+
+    def test_cli_reads_several_stores_and_dedupes(self):
+        self.seed()
+        other = self.root / "elsewhere.jsonl"
+        lines = self.cfg.signals_store.read_text().splitlines()
+        other.write_text("\n".join(lines[:3]) + "\n" + json.dumps({"id": "x1", "at": "9999", "type": "abort",
+                                                                     "ticket": "T-9", "detail": {}}) + "\n")
+        code, out, err = Signals.cli(self, "summary", "--store", str(self.cfg.signals_store), "--store", str(other))
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["window"]["tickets"], ["T-1", "T-2", "T-3", "T-9"])
+        self.assertEqual(data["by_type"]["abort"], 1)
+        self.assertEqual(data["by_type"]["scope_block"], 2)
+        self.assertEqual(Signals.cli(self, "summary", "--store", "nope.jsonl")[0], 2)
+        self.assertEqual(Signals.cli(self, "summary", "--last", "2", "--tickets", "T-1")[0], 2)
+
+
 class Render(RepoCase):
     def test_settings_route_writes_and_bash_through_the_guard(self):
         settings = render.build(self.cfg)

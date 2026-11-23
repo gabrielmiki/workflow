@@ -6,7 +6,7 @@
 | `config.py` | NEW | Loads and validates `config.toml`. Preflight fails on an invalid config and warns when `[runtime]` is missing for a runnable app |
 | `state.py` | KEEP (generalised) | Single writer of the armed scope. Amendments need a reason, have a budget, and are grouped with `--break` |
 | `guard.py` | KEEP (generalised) | Two tiers, deny wins, fail closed. Also blocks raw `git commit` while armed. The patterns come from config |
-| `signals.py` | KEEP | Append-only store with a closed vocabulary. The store is denied to write tools (Tier B) |
+| `signals.py` | KEEP | Append-only store with a closed vocabulary. The store is denied to write tools (Tier B). `summary` gives `/harness-retro` the window's counts and pairings (amended vs unresolved blocks, gate failures per check, AC iterations, review dispositions per source) with their record ids, across several stores, deduplicated |
 | `actrace.py` | ADAPT | G0 (`h trace`; named to avoid shadowing the stdlib `trace`). A language-neutral `@ac(ID:AC-NN)` tag replaces a framework marker. "No tests collected" counts as red, detected by `ac.no_tests_exit_codes` or `ac.no_tests_patterns`. `--expect red` for /ac-red, `--ac AC-NN` for one criterion. A verify-only area runs its `verify` commands instead |
 | `commit.py` | KEEP (generalised) | The only commit path while armed. Runs the configured light and typecheck checks, then commits only the listed files |
 | `proc.py` | NEW | Shared helpers: `{name}` placeholder filling, quoting, shell runs with timeouts, gate entries (`"cmd"` or `{run, when, cold}`) |

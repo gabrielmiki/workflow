@@ -11,6 +11,11 @@ only way in is this module, and it only appends.
   folds the pair. A block that was amended means the scope was too narrow; a block that was
   never amended means the agent drifted. Same event, opposite lessons.
 * **Never raises into a CLI caller.** :func:`main` turns every failure into exit 2.
+* **The retro counts in code.** ``summary`` folds resolutions, selects a window (the last N
+  tickets, a start date or a ticket list) and returns the counts and pairings
+  harness-analyst reads, each with the record ids behind it, so a count in a retro note is never
+  a model's estimate. ``--store`` reads other stores too (a main checkout's in-flight ticket, a
+  ``git show`` of the default branch); records are deduplicated by id.
 
 (The file is ``signals.py``, not ``signal.py``, so it never shadows the stdlib module.)
 """
@@ -22,6 +27,7 @@ import datetime
 import json
 import sys
 import uuid
+from pathlib import Path
 
 VALID_TYPES = frozenset(
     {
@@ -94,9 +100,20 @@ def resolve(cfg, ref: str, resolution: str) -> dict:
     return emit(cfg, "resolution", "-", detail={"ref": ref, "resolution": resolution})
 
 
-def _raw(cfg) -> list[dict]:
+def _raw(cfg, stores=None) -> list[dict]:
     """Every parseable record, in write order. Corrupt lines are skipped, not fatal."""
-    store = cfg.signals_store
+    records, seen = [], set()
+    for store in stores or [cfg.signals_store]:
+        for rec in _read(Path(store)):
+            if rec["id"] not in seen:
+                seen.add(rec["id"])
+                records.append(rec)
+    if stores:
+        records.sort(key=lambda r: r.get("at", ""))
+    return records
+
+
+def _read(store: Path) -> list[dict]:
     if not store.is_file():
         return []
     records = []
@@ -113,9 +130,9 @@ def _raw(cfg) -> list[dict]:
     return records
 
 
-def load(cfg) -> list[dict]:
+def load(cfg, stores=None) -> list[dict]:
     """Records with resolutions folded in: each carries ``resolved`` (a string or ``None``)."""
-    records = _raw(cfg)
+    records = _raw(cfg, stores)
     by_id = {rec["id"]: rec for rec in records}
     folded = []
     for rec in records:
@@ -127,6 +144,96 @@ def load(cfg) -> list[dict]:
         rec.setdefault("resolved", None)
         folded.append(rec)
     return folded
+
+
+THIN_RECORDS, THIN_TICKETS = 30, 3
+
+
+def _group(rows: dict, key: str, rec: dict) -> None:
+    entry = rows.setdefault(key, {"count": 0, "tickets": [], "ids": []})
+    entry["count"] += 1
+    entry["ids"].append(rec["id"])
+    if rec["ticket"] not in entry["tickets"]:
+        entry["tickets"].append(rec["ticket"])
+
+
+def window(records: list[dict], *, last: int | None = None, since: str | None = None,
+           tickets: list[str] | None = None) -> tuple[list[str], list[dict]]:
+    """``(tickets, records)`` in the window. Harness-level records (ticket ``-``) count when they were
+    written between the window's first and last record (store order: timestamps are per second)."""
+    order = []
+    for rec in records:
+        if rec["ticket"] != "-" and rec["ticket"] not in order and (not since or rec.get("at", "") >= since):
+            order.append(rec["ticket"])
+    if tickets:
+        chosen = [t for t in order if t in tickets]
+    elif last:
+        chosen = order[-last:]
+    else:
+        chosen = order
+    keep = [i for i, r in enumerate(records)
+            if r["ticket"] in chosen and (not since or r.get("at", "") >= since)]
+    if not keep:
+        return chosen, []
+    first, last_i = keep[0], keep[-1]
+    keep_set = set(keep)
+    return chosen, [r for i, r in enumerate(records)
+                    if i in keep_set or (r["ticket"] == "-" and first <= i <= last_i)]
+
+
+def summarize(records: list[dict], **selector) -> dict:
+    """The counts and pairings a retro reads first; every group carries its record ids."""
+    tickets, picked = window(records, **selector)
+    by_type: dict[str, int] = {}
+    by_ticket: dict[str, dict[str, int]] = {}
+    blocks = {"amended": {}, "unresolved": {}, "other": {}}
+    amendments, gates, aborts, noops, escapes, iterations = {}, {}, {}, {}, [], {}
+    verdicts: dict[str, int] = {}
+    dispositions: dict[str, dict[str, int]] = {}
+    for rec in picked:
+        kind, detail = rec["type"], rec.get("detail") or {}
+        by_type[kind] = by_type.get(kind, 0) + 1
+        per = by_ticket.setdefault(rec["ticket"], {})
+        per[kind] = per.get(kind, 0) + 1
+        if kind == "scope_block":
+            bucket = {"amended": "amended", None: "unresolved"}.get(rec.get("resolved"), "other")
+            _group(blocks[bucket], detail.get("path", "?"), rec)
+        elif kind == "scope_amendment":
+            _group(amendments, detail.get("glob", "?"), rec)
+        elif kind == "gate_failure":
+            _group(gates, detail.get("check", "?"), rec)
+        elif kind == "abort":
+            _group(aborts, detail.get("reason", "") or "?", rec)
+        elif kind == "hook_noop":
+            _group(noops, detail.get("reason", "") or "?", rec)
+        elif kind == "ac_iteration":
+            _group(iterations, f"{rec['ticket']} {detail.get('ac', '?')}", rec)
+        elif kind == "test_escape":
+            escapes.append({"id": rec["id"], "ticket": rec["ticket"], "ac": detail.get("ac"),
+                            "finding": detail.get("finding")})
+        elif kind == "review_verdict":
+            outcome = detail.get("outcome", "?")
+            verdicts[outcome] = verdicts.get(outcome, 0) + 1
+        elif kind == "review_disposition":
+            for row in detail.get("findings", []):
+                source = row.get("source", "primary")
+                cell = dispositions.setdefault(source, {})
+                cell[row.get("disposition", "?")] = cell.get(row.get("disposition", "?"), 0) + 1
+    return {
+        "window": {"tickets": tickets, "records": len(picked),
+                   "from": picked[0]["at"] if picked else None, "to": picked[-1]["at"] if picked else None,
+                   "thin": len(picked) < THIN_RECORDS or len(tickets) < THIN_TICKETS},
+        "by_type": dict(sorted(by_type.items())),
+        "by_ticket": by_ticket,
+        "scope_blocks": blocks,
+        "amendment_globs": amendments,
+        "gate_failures": gates,
+        "ac_iterations": {k: v for k, v in sorted(iterations.items(), key=lambda kv: -kv[1]["count"])},
+        "test_escapes": escapes,
+        "aborts": aborts,
+        "hook_noops": noops,
+        "reviews": {"verdicts": verdicts, "dispositions": dispositions},
+    }
 
 
 def _parse_kv(pairs: list[str]) -> dict:
@@ -153,6 +260,13 @@ def _parser() -> argparse.ArgumentParser:
     res_p.add_argument("--as", dest="resolution", required=True)
     tail_p = sub.add_parser("tail", help="print the most recent records")
     tail_p.add_argument("-n", type=int, default=20)
+    sum_p = sub.add_parser("summary", help="counts and pairings for /harness-retro, as JSON")
+    pick = sum_p.add_mutually_exclusive_group()
+    pick.add_argument("--last", type=int, default=None, metavar="N", help="the last N tickets in the store")
+    pick.add_argument("--tickets", default=None, help="comma-separated ticket ids")
+    sum_p.add_argument("--since", default=None, metavar="YYYY-MM-DD")
+    sum_p.add_argument("--store", action="append", default=[], metavar="PATH",
+                       help="read these stores instead of the configured one (repeatable)")
     return parser
 
 
@@ -178,6 +292,14 @@ def main(cfg, argv: list[str]) -> int:
             print(emit(cfg, args.event_type, args.ticket, phase=args.phase, detail=detail)["id"])
         elif args.cmd == "resolve":
             print(resolve(cfg, args.ref, args.resolution)["id"])
+        elif args.cmd == "summary":
+            stores = [Path(p) for p in args.store] or None
+            for store in stores or []:
+                if not store.is_file():
+                    raise SignalError(f"--store {store}: no such file")
+            selector = {"last": args.last, "since": args.since,
+                        "tickets": args.tickets.split(",") if args.tickets else None}
+            print(json.dumps(summarize(load(cfg, stores), **selector), indent=2, ensure_ascii=False))
         else:
             for rec in load(cfg)[-args.n :]:
                 print(json.dumps(rec, ensure_ascii=False, sort_keys=True))

@@ -64,7 +64,7 @@ The next steps, in order:
 | Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
 | Close: handoff, post-mortem, PR | `/ticket-close <ID>` | `h scopecheck`; merge-base check |
 | Cross-family review, one correction batch, human merge | `/ticket-pr-review <ID>` | `h review`: fails closed |
-| Learn from the signals | `/harness-retro` | the human approves each change |
+| Learn from the signals | `/harness-retro` (+ `/harness-triage`) | `h signal summary`; the human approves each change |
 
 `/ticket-run <ID>` drives the per-ticket steps unattended and stops before the merge.
 `h cycle <ID>` runs that headless, with wall-clock and turn caps.
@@ -117,7 +117,7 @@ The installed harness's tests live in `template/.harness/tests/` and run with
 | Cross-family review | done |
 | Shadow review | done |
 | Installer | done |
-| `/harness-retro` and `/harness-triage` | in progress |
+| `/harness-retro` and `/harness-triage` | done |
 
 **Third-party code.** `template/.claude/skills/pr-review/` is a third-party skill. It was
 supplied by the maintainer, vendored and generalised for the shadow review. It carries no
