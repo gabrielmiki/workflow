@@ -34,6 +34,7 @@ light       = ["pre-commit run --files {files}"]
 area        = "<test command> {area_dirs}"
 area_always = []
 full        = "<full local gate, the same as CI>"
+# selftest  = true                 # G2 runs `h selftest` first (default); false only if CI already runs it
 
 # [review]                        # cross-family PR review (/ticket-pr-review); absent = blocked, never skipped
 # command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"

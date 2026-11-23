@@ -1,0 +1,172 @@
+"""install.py: copies the template into a git repo, never overwrites, and leaves a working harness.
+
+Run from the repository root: ``python3 -m unittest discover -s tests``.
+"""
+
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import install  # noqa: E402
+
+GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+
+class InstallCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.target = Path(tmp.name) / "acme-api"
+        self.target.mkdir()
+        empty = Path(tmp.name) / "gitconfig"
+        empty.write_text("")
+        self.env = {**os.environ, **GIT_ENV, "GIT_CONFIG_GLOBAL": str(empty)}
+        self._saved = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        self.addCleanup(self._restore)
+        self.git("init", "-q", "-b", "trunk")
+
+    def _restore(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.target), *args], capture_output=True, text=True, check=True)
+
+    def run_install(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = install.main([str(self.target), *argv])
+        return code, out.getvalue()
+
+    def h(self, *args):
+        return subprocess.run([sys.executable, ".harness/bin/h", *args], cwd=self.target, capture_output=True,
+                              text=True, check=False)
+
+
+class FreshInstall(InstallCase):
+    def test_installs_a_working_harness(self):
+        code, out = self.run_install("--ci", "github")
+        self.assertEqual(code, 0, out)
+        self.assertIn("h config: ok", out)
+        self.assertTrue(os.access(self.target / ".harness/bin/h", os.X_OK))
+        self.assertTrue((self.target / "work/signals/.gitkeep").is_file())
+        self.assertFalse((self.target / "README.md").exists(), "template/README.md describes the template")
+        self.assertFalse(list(self.target.rglob("__pycache__")))
+        config = (self.target / ".harness/config.toml").read_text()
+        self.assertIn('name           = "acme-api"', config)
+        self.assertIn('default_branch = "trunk"', config)
+        self.assertIn("branches: [trunk]", (self.target / install.CI_TARGET).read_text())
+        self.assertEqual(self.h("render", "--check").returncode, 0)
+
+    def test_the_installed_selftest_passes(self):
+        self.run_install("--ci", "none")
+        res = self.h("selftest", "-q")
+        self.assertEqual(res.returncode, 0, res.stderr[-2000:])
+
+    def test_gitignore_keeps_runtime_state_out_and_signals_in(self):
+        (self.target / ".gitignore").write_text("node_modules/")
+        self.run_install("--ci", "none")
+        text = (self.target / ".gitignore").read_text()
+        self.assertTrue(text.startswith("node_modules/\n"))
+        self.assertIn(".harness/run/\n", text)
+        (self.target / ".harness/run").mkdir(exist_ok=True)
+        (self.target / ".harness/run/active").write_text("T-1")
+        (self.target / "work/signals/signals.jsonl").write_text("{}\n")
+        ignored = subprocess.run(["git", "-C", str(self.target), "check-ignore", "-q", ".harness/run/active"])
+        self.assertEqual(ignored.returncode, 0)
+        tracked = subprocess.run(["git", "-C", str(self.target), "check-ignore", "-q",
+                                  "work/signals/signals.jsonl"])
+        self.assertEqual(tracked.returncode, 1)
+
+    def test_rerun_is_a_no_op(self):
+        self.run_install("--ci", "github")
+        before = (self.target / ".gitignore").read_text()
+        code, out = self.run_install("--ci", "github")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Nothing to do", out)
+        self.assertEqual((self.target / ".gitignore").read_text(), before)
+
+    def test_dry_run_writes_nothing(self):
+        code, out = self.run_install("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("would add .harness/bin/h", out)
+        self.assertEqual(sorted(p.name for p in self.target.iterdir()), [".git"])
+
+    def test_own_config_is_installed_verbatim(self):
+        mine = self.target.parent / "mine.toml"
+        mine.write_text((install.TEMPLATE / ".harness/config.toml").read_text().replace('"example"', '"mine"'))
+        self.run_install("--config", str(mine), "--ci", "none")
+        self.assertEqual((self.target / ".harness/config.toml").read_text(), mine.read_text())
+
+
+class Conflicts(InstallCase):
+    def setUp(self):
+        super().setUp()
+        (self.target / "AGENTS.md").write_text("# ours\n")
+
+    def test_a_conflict_writes_nothing(self):
+        code, out = self.run_install()
+        self.assertEqual(code, 1)
+        self.assertIn("conflict AGENTS.md", out)
+        self.assertFalse((self.target / ".harness").exists())
+        self.assertFalse((self.target / ".gitignore").exists())
+
+    def test_skip_existing_keeps_ours_and_installs_the_rest(self):
+        code, out = self.run_install("--skip-existing", "--ci", "none")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.target / "AGENTS.md").read_text(), "# ours\n")
+        self.assertTrue((self.target / ".harness/bin/h").is_file())
+        self.assertIn("Reconcile the kept files with the template: AGENTS.md", out)
+
+    def test_settings_json_conflict_explains_the_local_file(self):
+        (self.target / ".claude").mkdir()
+        (self.target / ".claude/settings.json").write_text("{}")
+        code, out = self.run_install()
+        self.assertEqual(code, 1)
+        self.assertIn("settings.local.json", out)
+
+
+class Targets(InstallCase):
+    def test_refuses_what_is_not_a_repo_root(self):
+        sub = self.target / "sub"
+        sub.mkdir()
+        not_git = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(not_git))
+        for name, path in {"subdirectory": sub, "not git": not_git, "missing": self.target / "nope",
+                           "the source repo": ROOT}.items():
+            with self.subTest(name):
+                code, _ = self.run_install_at(path)
+                self.assertEqual(code, 2)
+
+    def run_install_at(self, path):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return install.main([str(path)]), out.getvalue()
+
+    def test_ci_auto_follows_the_forge(self):
+        code, out = self.run_install()
+        self.assertFalse((self.target / install.CI_TARGET).exists())
+        self.assertIn("Add to your CI", out)
+        other = self.target.parent / "gh"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        subprocess.run(["git", "-C", str(other), "remote", "add", "origin", "git@github.com:o/r.git"], check=True)
+        self.assertEqual(self.run_install_at(other)[0], 0)
+        self.assertTrue((other / install.CI_TARGET).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

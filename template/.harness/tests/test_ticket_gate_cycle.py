@@ -196,6 +196,37 @@ class Gates(GitRepoCase):
         self.assertEqual(failures[-1]["detail"]["check"], "full:full[1]")
         self.assertFalse(state.read(self.cfg, "T-1")["gates"]["G2"]["ok"])
 
+    def test_full_runs_the_harness_selftest_first(self):
+        from unittest import mock
+
+        cases = {"green": ("true", 0), "red": ("false", 1)}
+        for name, (command, expected) in cases.items():
+            with self.subTest(name), mock.patch.dict(os.environ), \
+                    mock.patch.object(gate, "selftest_command", return_value=command):
+                os.environ.pop(gate.SELFTEST_ENV, None)
+                code, out, _ = run_quiet(gate.main, self.cfg, ["full", "T-1"])
+                self.assertEqual(code, expected, out)
+                self.assertLess(out.index("selftest: rc="), out.index("full[0]: rc="))
+        failures = [r for r in signals.load(self.cfg) if r["type"] == "gate_failure"]
+        self.assertEqual(failures[-1]["detail"]["check"], "full:selftest")
+
+    def test_selftest_step_is_skipped_inside_selftest_and_when_switched_off(self):
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {gate.SELFTEST_ENV: "1"}):
+            self.assertNotIn("selftest", [n for n, _ in gate.commands(self.cfg, "full", "T-1", None)[0]])
+        with mock.patch.dict(os.environ):
+            os.environ.pop(gate.SELFTEST_ENV, None)
+            self.assertEqual(gate.commands(self.cfg, "full", "T-1", None)[0][0][0], "selftest")
+            for value, expected in (("false", None), ('"yes"', ValueError)):
+                self.write(".harness/config.toml", self.config_text.replace("[gates]", f"[gates]\nselftest = {value}"))
+                cfg = config.load(self.root)
+                if expected is ValueError:
+                    with self.assertRaises(ValueError):
+                        gate.commands(cfg, "full", "T-1", None)
+                else:
+                    self.assertNotIn("selftest", [n for n, _ in gate.commands(cfg, "full", "T-1", None)[0]])
+
     def test_security_prints_scanner_output_without_a_signal(self):
         code, out, _ = run_quiet(gate.main, self.cfg, ["security", "T-1"])
         self.assertEqual(code, 1)

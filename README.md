@@ -1,17 +1,126 @@
-# workflow — a portable agentic harness
+# workflow: a portable agentic harness
 
-A per-ticket loop for coding agents: spec, then armed scope, then test-first implementation, then gates
-ordered cheapest first, then a PR, an independent review, and a human merge. A retro loop improves the
-harness from what each run recorded. It is technology- and project-agnostic: every project fact lives in
-`.harness/config.toml` and `.harness/checklists/`.
+A per-ticket loop for coding agents, backed by machinery that does not depend on the agent
+following instructions. The loop runs: spec, then an armed scope, then test-first
+implementation, then gates ordered cheapest first, then a PR, one cross-family review and a human
+merge. A retro loop changes the harness from what each run recorded, and it can retire parts as
+well as add them.
+
+It is technology- and project-agnostic. Every project fact lives in `.harness/config.toml` and
+`.harness/checklists/`. The machinery is stdlib Python 3.11+ behind one entry point,
+`python3 .harness/bin/h <verb>`, so Claude Code, Codex, Cursor or CI can all call it. `.claude/`
+holds the thin Claude Code bindings: commands, agents, skills and hooks.
+
+## Install
+
+```bash
+python3 install.py /path/to/your/repo              # --dry-run first to see the plan
+```
+
+- **Never overwrites.** A file that already exists with other content is a conflict, and then
+  nothing is written. `--skip-existing` keeps your files and installs the rest. Running it again
+  over an install changes nothing.
+- **`.gitignore`:** it adds a marked block. Runtime state (`.harness/run/`) stays out of git, and
+  the signal store stays in.
+- **CI:** with `--ci github`, the default when the repo uses GitHub, it adds
+  `.github/workflows/harness.yml`. That workflow runs `h config`, `h render --check` and
+  `h selftest` on every PR. With `--ci none`, it prints those commands for your CI.
+- **Config:** it fills `[project] name` and `default_branch` from the repo. `--config <file>`
+  installs a filled config instead.
+- It then validates the result with the installed `h config` and prints the next steps.
+
+The next steps, in order:
+
+1. **Fill `.harness/config.toml`:**
+   - the ticket pattern;
+   - the areas, with their paths and test dirs;
+   - the gates (`[gates] full` is required);
+   - `[review]`;
+   - `[runtime]`. Without it, G1 is recorded as N/A and nothing catches a test escape.
+
+   [`examples/stacks/reference-monorepo/config.toml`](examples/stacks/reference-monorepo/config.toml)
+   is a fully filled example.
+2. **Fill `.harness/checklists/`** with the scope sweep, the reviewer invariants and the
+   elicitation prompts, and fill the *project* sections of `AGENTS.md`.
+3. **Check the install:**
+   ```bash
+   python3 .harness/bin/h config
+   python3 .harness/bin/h render
+   python3 .harness/bin/h selftest
+   python3 .harness/bin/h preflight
+   ```
+   `h render` regenerates `.claude/settings.json` from the config. Project-local extras go in
+   `settings.local.json`.
+4. Commit the install through a reviewed PR.
+
+## The loop
+
+| Step | Command | Mechanical exit check |
+|---|---|---|
+| Requirements | `prd-elicitation`, `ticket-generator` skills | `h ticket validate` |
+| Load the ticket and its dependencies | `/ticket-load <ID>` | dependency manifest; ask-once gate |
+| Spec: Gherkin ACs, `allowed_paths`, approval, armed guard | `/ticket-normalize <ID>` | `h verdict require` |
+| RED, then GREEN one AC at a time | `/ac-red`, `/ac-green` | `h trace --expect red`; `h commit` |
+| Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
+| Close: handoff, post-mortem, PR | `/ticket-close <ID>` | `h scopecheck`; merge-base check |
+| Cross-family review, one correction batch, human merge | `/ticket-pr-review <ID>` | `h review`: fails closed |
+| Learn from the signals | `/harness-retro` | the human approves each change |
+
+`/ticket-run <ID>` drives the per-ticket steps unattended and stops before the merge.
+`h cycle <ID>` runs that headless, with wall-clock and turn caps.
+
+What makes it hold:
+- **Mechanism over prose.** A rule that has to hold is code:
+  - the guard refuses out-of-scope writes and raw `git commit`;
+  - the gates record their outcome in the ticket state;
+  - the reviewer adapter fails closed.
+- **Scope is armed.** After the human approves the ACs and `allowed_paths`, a PreToolUse guard
+  denies writes outside them. Widening the scope needs a recorded reason and has a budget.
+- **The harness can't change mid-run.** `.harness/**`, `.claude/**`, CI workflows and the signal
+  store are denied to write tools while a ticket is armed.
+- **Evidence.** Every gate failure, scope change, verdict and abort is appended to
+  `work/signals/signals.jsonl`. That store is the retro's input.
+- **The human merges.** `gh pr merge` is denied, and no agent sets a ticket `done`.
+- **The harness tests itself.** G2 runs `h selftest` before `gates.full`, and so does CI.
+
+## Layout
 
 | Path | What it is |
 |---|---|
-| `template/` | what gets installed into a project |
-| `examples/stacks/` | filled `config.toml` files, one per stack |
-| `examples/extras/` | optional, domain-specific add-ons |
+| `install.py` | installs `template/` into a repo |
+| `template/` | what gets installed. Its README explains each folder |
+| `template/.harness/` | the agent-neutral machinery: `bin/` (scripts), `review/`, `schemas/`, `tests/`, and the two project-fact places, `config.toml` and `checklists/` |
+| `template/.claude/` | Claude Code bindings: commands, read-only reviewer agents, skills, hooks |
+| `template/work/` | what the loop produces, tracked: tickets, handoffs, retros, signals |
+| `ci/` | the CI workflow `install.py` adds |
+| `examples/stacks/` | filled configs, one per stack (not installed) |
+| `examples/extras/` | optional, domain-specific add-ons (not installed) |
+| `tests/` | this repo's own tests (`python3 -m unittest discover -s tests`) |
 
-Status: design and skeleton. The scripts are not implemented yet.
+The installed harness's tests live in `template/.harness/tests/` and run with
+`h selftest`.
 
-`private/` is gitignored. It holds analysis of the private project this harness was distilled from, and
-must never be committed or published.
+## Optional parts
+
+- **Shadow review** (`[review.shadow]`, off by default): a six-lens review of the same head,
+  read-only, that publishes nothing. Its findings are judged alongside the primary review's, and
+  each one is tagged with its source, so a retro can tell whether the shadow review earns its
+  cost. It needs node.
+- **Parallel harness work** (`[worktree]`): retro work runs in its own worktree beside an armed
+  ticket. treehouse is supported, with `git worktree` as the fallback.
+
+## Status
+
+| Part | State |
+|---|---|
+| Per-ticket loop and gates | done |
+| Cross-family review | done |
+| Shadow review | done |
+| Installer | done |
+| `/harness-retro` and `/harness-triage` | in progress |
+
+**Third-party code.** `template/.claude/skills/pr-review/` is a third-party skill. It was
+supplied by the maintainer, vendored and generalised for the shadow review. It carries no
+upstream licence file.
+
+`private/` is gitignored and must never be committed or published.

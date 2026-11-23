@@ -2,13 +2,17 @@
 local gate) and the security scanners that feed security-reviewer.
 
     h gate g0b <ID> [--base REF]   [gates] area over the touched areas' test dirs + area_always
-    h gate full <ID>               [gates] full: the same gate CI runs
+    h gate full <ID>               ``h selftest``, then [gates] full: the same gate CI runs
     h gate security <ID>           [gates] security: every scanner, all output printed
 
 Each gate records its outcome in the ticket state (``G0b``, ``G2``, ``security-scan``), so a later
 step can check it instead of trusting a sentence. G0b and G2 emit one ``gate_failure`` per red
 command. Scanner output is evidence for the reviewer, which triages it, so a red scanner records
 the gate but emits no signal.
+
+**G2** runs the harness's own tests first (``[gates] selftest``, default on), so a broken guard or
+gate fails the ticket that is about to rely on it. Inside ``h selftest`` that step is skipped
+(``HARNESS_SELFTEST`` is set), so the gate tests do not recurse.
 
 **G0b** exists because G0 runs only this ticket's own tests and can never see a break in another
 ticket's tests. Its directories: for each area a changed file belongs to, every directory matching
@@ -23,7 +27,9 @@ Exit 0 green, 1 red, 2 usage or config error.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+from pathlib import Path
 
 import guard
 import proc
@@ -34,6 +40,19 @@ import state as state_mod
 SCOPES = ("g0b", "full", "security")
 RECORD = {"g0b": "G0b", "full": "G2", "security": "security-scan"}
 TAIL = 2000
+SELFTEST_ENV = "HARNESS_SELFTEST"
+
+
+def selftest_command() -> str:
+    """The harness's own tests, run by the same interpreter and entry point as this gate."""
+    return proc.quote([sys.executable, Path(__file__).resolve().parent / "h", "selftest", "-q"])
+
+
+def _selftest_on(gates: dict) -> bool:
+    value = gates.get("selftest", True)
+    if not isinstance(value, bool):
+        raise ValueError("[gates] selftest must be true or false")
+    return value and not os.environ.get(SELFTEST_ENV)
 
 
 def _area_of(cfg, path: str) -> str | None:
@@ -96,7 +115,10 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
     entries = proc.entries(gates.get(key), f"gates.{key}")
     if not entries:
         return [], [f"[gates] {key} is not configured"]
-    return [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)) for i, e in enumerate(entries)], []
+    checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)) for i, e in enumerate(entries)]
+    if key == "full" and _selftest_on(gates):
+        checks.insert(0, ("selftest", selftest_command()))
+    return checks, []
 
 
 def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:

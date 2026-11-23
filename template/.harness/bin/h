@@ -43,8 +43,10 @@ def main(argv: list[str]) -> int:
 
         return verdict.hook_main()
     if verb == "selftest":
+        import os
         import unittest
 
+        os.environ["HARNESS_SELFTEST"] = "1"  # G2 skips its own selftest step inside the suite
         root = BIN.parent / "tests"
         suite = unittest.defaultTestLoader.discover(str(root), top_level_dir=str(root))
         result = unittest.TextTestRunner(verbosity=1 if "-q" in rest else 2).run(suite)

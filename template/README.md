@@ -10,3 +10,6 @@ Everything under here is installed into a target repository. Only two places hol
 | `.claude/` | thin Claude Code bindings: commands, agents, skills, hooks | yes |
 | `work/` | human-readable artefacts the loop produces | no |
 | `docs/adr/` | why the harness is shaped this way | no |
+
+Install it with `python3 install.py <repo>` from the harness repository root (see the root README).
+This file describes the template and is not installed.
