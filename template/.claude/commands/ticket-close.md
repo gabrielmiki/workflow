@@ -3,9 +3,11 @@ description: "Steps 11–12: close the handoff and its post-mortem, check scope,
 argument-hint: "<ticket-id>"
 ---
 
-Close **$1**.
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below.
 
-`python3 .harness/bin/h state set-phase $1 --phase close`
+Close **<ID>**.
+
+`python3 .harness/bin/h state set-phase <ID> --phase close`
 
 ## Step 11: Close the handoff (continuation skill)
 Use the **continuation** skill on the ticket's handoff:
@@ -23,7 +25,7 @@ Done when: every section above is current and the queue lists every lesson.
 ## Step 12: Scope check, rebase, PR
 1. **Scope check (G0-scope):**
    ```bash
-   python3 .harness/bin/h scopecheck $1
+   python3 .harness/bin/h scopecheck <ID>
    ```
    Every file the branch changes must be inside `allowed_paths`, an amendment or `always_allow`.
    A violation is usually a shell write outside scope. Revert it, or amend with the reason if the
@@ -40,16 +42,16 @@ Done when: every section above is current and the queue lists every lesson.
    chore PR after the merge.
 4. **Move to `in_review`**, not `done`:
    ```bash
-   python3 .harness/bin/h state set-status $1 --status in_review
+   python3 .harness/bin/h state set-status <ID> --status in_review
    ```
    The guard stays armed and the ticket stays active for the cross-family review.
-5. **Run `/ticket-pr-review $1`.** It reviews the PR head once, applies one correction batch, then
+5. **Run `/ticket-pr-review <ID>`.** It reviews the PR head once, applies one correction batch, then
    stops at "ready for your merge". The human merges; `gh pr merge` is denied.
-6. **After the merge**, run `/ticket-pr-review $1` again. It checks the merge, sets `done` and
+6. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and
    releases the guard (`done` is reachable only from `in_review`). Then ship the ticket file, the
-   handoff and `work/signals/signals.jsonl` in a `chore($1): harness signals` PR cut from a fresh default
+   handoff and `work/signals/signals.jsonl` in a `chore(<ID>): harness signals` PR cut from a fresh default
    branch. They are the audit trail: amendments, gate failures, verdicts, dispositions.
    `/harness-retro` learns only from what was shipped.
 
-Done when: the PR is open, `h state show $1` reports `in_review`, and `/ticket-pr-review` has
+Done when: the PR is open, `h state show <ID>` reports `in_review`, and `/ticket-pr-review` has
 stopped for the human.

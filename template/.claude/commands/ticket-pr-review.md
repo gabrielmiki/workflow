@@ -3,7 +3,9 @@ description: "Cross-family PR review: a model from another family reviews the PR
 argument-hint: "<ticket-id>"
 ---
 
-Cross-family review of **$1**'s open PR. Run it after `/ticket-run $1` or `/ticket-close $1` has
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below.
+
+Cross-family review of **<ID>**'s open PR. Run it after `/ticket-run <ID>` or `/ticket-close <ID>` has
 left the ticket in `in_review`. You implemented the PR; the reviewer (`[review] command`, a model
 from another family) reviews it once; you judge.
 
@@ -26,8 +28,8 @@ Exit codes: `0` ok · `2` state or usage error · `3` review blocked · `4` paus
 
 ## 0. Where are we?
 ```bash
-python3 .harness/bin/h state show $1
-python3 .harness/bin/h review show $1
+python3 .harness/bin/h state show <ID>
+python3 .harness/bin/h review show <ID>
 gh pr view --json number,state,headRefOid,url      # forge github
 ```
 - `status` must be `in_review`. Anything else: stop and say why; never set it by hand.
@@ -37,21 +39,24 @@ gh pr view --json number,state,headRefOid,url      # forge github
   `shadow_blocked` in the receipt, go to §1b; otherwise go to §2.
 
 ## 1. Review
-`python3 .harness/bin/h state set-phase $1 --phase pr-review`
+`python3 .harness/bin/h state set-phase <ID> --phase pr-review`
 
-Write the ticket's acceptance criteria, in **full Gherkin**, to a file in your scratchpad (from the
-ticket file or the handoff). Run the review **in the background**; one attempt can take up to
-`[review] timeout` seconds (default 20 minutes):
+Pass the ticket's acceptance criteria, in **full Gherkin** (from the ticket file or the handoff),
+on stdin. Write no file for them: the guard refuses `.harness/**` and paths outside the repo during
+a run. Run the review **in the background**; one attempt can take up to `[review] timeout` seconds
+(default 20 minutes):
 ```bash
-python3 .harness/bin/h review review $1 --pr <N> --ac-file <scratchpad>/ac.md
+python3 .harness/bin/h review review <ID> --pr <N> --ac-file - <<'AC'
+<the ACs, verbatim>
+AC
 ```
 With `forge = "none"` there is no PR: omit `--pr`; the local branch is reviewed against the
 default branch and the review is printed instead of posted.
 
 Push nothing while it runs: a moved head means nothing is published (exit 3).
-- Exit `3`, **blocked**: stop and report the reason from `h review show $1`. Re-running is safe
+- Exit `3`, **blocked**: stop and report the reason from `h review show <ID>`. Re-running is safe
   (markers prevent duplicates), but a second technical failure is the human's call, not a loop.
-- Exit `0`: read the findings with `h review show $1`.
+- Exit `0`: read the findings with `h review show <ID>`.
 
 Done when: the review is published, or the run stopped on a blocked review.
 
@@ -60,14 +65,14 @@ Only with `[review.shadow] enabled`. Run it **before any correction is pushed**:
 same frozen head, and it refuses a head that has moved. Run it in the background; it can take as
 long as §1:
 ```bash
-python3 .harness/bin/h review shadow $1
+python3 .harness/bin/h review shadow <ID>
 ```
 It runs the vendored six-lens `pr-review` skill (`.claude/skills/pr-review/`, in
 `modes/shadow.md`) through `[review.shadow] command`, read-only and with no forge credential.
 The project's lens rules come from `[review.shadow.lenses.*]`; `review-focus.md` goes to every
 lens. It **publishes nothing and makes no edits**: findings go to the receipt under `shadow`,
 apart from the primary review's.
-- Exit `0`: `h review show $1` lists them under `shadow.findings`.
+- Exit `0`: `h review show <ID>` lists them under `shadow.findings`.
 - Exit `3`: note the reason in the handoff and go on to §2 without it. The shadow never blocks
   the ticket.
 
@@ -90,10 +95,10 @@ Rules the adapter enforces:
 Rules you keep:
 - A `fixed` is a fix you would have made had you found the defect yourself; never accept a
   suggestion mechanically.
-- A behaviour fix starts with a failing test (tagged `@ac($1:AC-NN)` when it touches an AC), then
+- A behaviour fix starts with a failing test (tagged `@ac(<ID>:AC-NN)` when it touches an AC), then
   the fix.
 - One commit per finding, through the gated commit:
-  `python3 .harness/bin/h commit $1 -m 'fix($1): <what> (review F-NN)' -- <files>`.
+  `python3 .harness/bin/h commit <ID> -m 'fix(<ID>): <what> (review F-NN)' -- <files>`.
 - A fix that needs a path outside `allowed_paths` is `escalated`, not an amendment. Amend only if
   an AC truly needs the path (same rules and budget as `/ticket-run`).
 - Push once, at the end of the batch.
@@ -104,7 +109,7 @@ and missed by the primary review, shown by a probe or packet evidence on the PR 
 measured. A `confirmed_new` defect is also fixed or escalated in the same batch, under the same
 rules as a primary finding, and noted in the handoff. Shadow findings are never posted.
 
-Then write the dispositions to your scratchpad and record them:
+Then record the dispositions, passed on stdin in the same way:
 ```json
 {"dispositions": [
   {"id": "F-01", "disposition": "fixed", "note": "offset is now (page - 1) * size", "commit": "<sha>"},
@@ -115,7 +120,9 @@ Then write the dispositions to your scratchpad and record them:
 ]}
 ```
 ```bash
-python3 .harness/bin/h review dispose $1 --file <scratchpad>/dispositions.json
+python3 .harness/bin/h review dispose <ID> --file - <<'JSON'
+<the JSON above>
+JSON
 ```
 - Exit `2`: the file is incomplete or breaks a rule. Fix the file, not the rule.
 - Exit `4`: **stop and ask the human** about each listed finding, with the evidence on both sides.
@@ -131,10 +138,10 @@ Run it in the background (about 30 minutes). A PR that is only behind the defaul
 conflict: `gh pr update-branch <N>`. At most **two** repair cycles, each a commit through
 `h commit` plus a `gate_failure` signal. Past that, stop as blocked:
 ```bash
-python3 .harness/bin/h state set-status $1 --status aborted \
+python3 .harness/bin/h state set-status <ID> --status aborted \
   --reason 'pr-review: CI red after 2 repair cycles: <check>: human decides'
 ```
-With `forge = "none"`, run `python3 .harness/bin/h gate full $1` on the final head instead.
+With `forge = "none"`, run `python3 .harness/bin/h gate full <ID>` on the final head instead.
 
 Green: **stop** and report "ready for your merge":
 - the reviewed SHA and the current head SHA (they differ when there were fixes; say so);
@@ -147,7 +154,7 @@ Never merge, never enable auto-merge.
 
 ## 4. After the human merged
 ```bash
-python3 .harness/bin/h review finalize $1
+python3 .harness/bin/h review finalize <ID>
 ```
 It verifies the merge, sets `done` and releases the guard. If the tracker closes issues from the
 PR, check the ticket closed.
@@ -156,7 +163,7 @@ Then, with the guard released:
 1. Apply the handoff's `### Memory queue`: for each line, update the memory file or create it,
    after checking that no existing file already covers the lesson.
 2. Ship the ticket file, the handoff and `work/signals/signals.jsonl` in a
-   `chore($1): harness signals` PR cut from a fresh default branch, as `/ticket-close` Step 12
+   `chore(<ID>): harness signals` PR cut from a fresh default branch, as `/ticket-close` Step 12
    describes.
 
-Done when: `h state show $1` reports `done` and the chore PR is open.
+Done when: `h state show <ID>` reports `done` and the chore PR is open.

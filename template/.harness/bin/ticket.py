@@ -12,7 +12,8 @@ and mirrored by ``h ticket sync``.
 Verbs::
 
     h ticket show <ID>            local: print the file · github: gh issue view · otherwise: say how
-    h ticket validate [path…]     every *.md under tracker.dir when no path is given
+    h ticket validate [path|ID…]  every *.md under tracker.dir when nothing is given; an ID is
+                                  <tracker.dir>/<ID>.md
     h ticket sync <ID>            validate the working copy (it must carry allowed_paths), then
                                   mirror its ACs and allowed_paths (github: one issue comment)
 
@@ -266,7 +267,7 @@ def main(cfg, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="h ticket", description="read, validate and mirror tickets")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show").add_argument("ticket")
-    sub.add_parser("validate").add_argument("paths", nargs="*")
+    sub.add_parser("validate").add_argument("paths", nargs="*", metavar="path|ID")
     sub.add_parser("sync").add_argument("ticket")
     try:
         args = parser.parse_args(argv)
@@ -281,6 +282,8 @@ def main(cfg, argv: list[str]) -> int:
             paths = []
             for raw in args.paths:
                 p = Path(raw) if Path(raw).is_absolute() else cfg.root / raw
+                if not p.exists() and cfg.is_ticket(raw):
+                    p = ticket_path(cfg, raw)
                 paths += sorted(p.glob("*.md")) if p.is_dir() else [p]
         else:
             folder = cfg.root / tracker(cfg)["dir"]

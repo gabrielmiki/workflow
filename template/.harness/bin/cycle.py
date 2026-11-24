@@ -17,6 +17,11 @@ safe.
 Exit 0 only when the ticket reached ``in_review``: an in-run abort also ends the agent with 0, so
 the agent's exit code is not success. 124 = the timeout fired, 3 = ended without ``in_review``,
 1 = preflight failed, 2 = usage, anything else = the agent's own exit code.
+
+The project's ``.claude/settings.json`` is passed explicitly with ``--settings``. A headless
+``claude -p`` ignores a project's ``permissions.allow`` until the workspace has been trusted in an
+interactive session, and then every allowed command, ``h`` itself included, waits for an approval
+nobody can give. The hooks run either way; only the allow rules depend on it.
 """
 
 from __future__ import annotations
@@ -35,8 +40,9 @@ AGENT = "claude"
 REFUSED_MODES = frozenset({"bypassPermissions"})
 
 
-def invocation(ticket: str, max_turns: int, mode: str) -> list[str]:
-    return [AGENT, "-p", f"/ticket-run {ticket}", "--permission-mode", mode, "--max-turns", str(max_turns)]
+def invocation(ticket: str, max_turns: int, mode: str, settings: str) -> list[str]:
+    return [AGENT, "-p", f"/ticket-run {ticket}", "--permission-mode", mode, "--max-turns", str(max_turns),
+            "--settings", settings]
 
 
 def _show(cfg, ticket: str) -> None:
@@ -77,7 +83,8 @@ def main(cfg, argv: list[str]) -> int:
     if args.preflight_only:
         return 0
 
-    command = invocation(args.ticket, args.max_turns, args.permission_mode)
+    command = invocation(args.ticket, args.max_turns, args.permission_mode,
+                         str(cfg.root / ".claude" / "settings.json"))
     if args.dry_run:
         print(shlex.join(command))
         return 0

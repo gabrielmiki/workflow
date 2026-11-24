@@ -3,10 +3,12 @@ description: "Step 0: load a ticket, read its dependencies' Consumer Summaries, 
 argument-hint: "<ticket-id>"
 ---
 
-Load **$1**. One ticket per session, in dependency order.
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below.
+
+Load **<ID>**. One ticket per session, in dependency order.
 
 ## 1. Read the ticket
-Run `python3 .harness/bin/h ticket show $1`. It reads the ticket through the configured tracker
+Run `python3 .harness/bin/h ticket show <ID>`. It reads the ticket through the configured tracker
 (`[tracker] kind`); for `linear-mcp`, fetch it with the tracker's MCP instead. Collect the
 description, labels, branch name and dependency links (blocked-by, related).
 
@@ -54,7 +56,7 @@ Done when: every dependency has a row, and any open gate has been asked.
 ## 4. Area and loop
 The **area** is the `[areas.<name>]` whose `paths` match the ticket's scope (or the ticket's
 `area:<name>` label, when it has one). The handoff path is
-`work/handoffs/<area>/$1-<slug>.md`, with the slug taken from the title. It is created in
+`work/handoffs/<area>/<ID>-<slug>.md`, with the slug taken from the title. It is created in
 `/ticket-normalize`.
 
 The area's `loop` decides the rest of the run:

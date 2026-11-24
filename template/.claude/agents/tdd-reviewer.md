@@ -63,6 +63,8 @@ attempts:
 - whole-table counts that fail on rows left by other tests (not hermetic);
 - a test whose outcome depends on file order or on another test's committed state;
 - a test that fails for a reason other than the missing behaviour (import, fixture, collection).
+- one test file carrying the tags of two or more ACs of this ticket. `[ac] run` runs whole files,
+  so the per-AC GREEN trace of one AC would also run the others' still-red tests.
 
 Report each as a `coverage_gaps` entry with `"missing": "RED helper defect: …"`, set `verdict` to
 `NEEDS_REVISION` when any is present, and leave `ac_validation` empty. The ACs were judged at the

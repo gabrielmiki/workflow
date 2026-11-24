@@ -482,6 +482,11 @@ def run_reviewer(cfg, worktree: Path, prompt: str, head_sha: str, *, conf: dict 
     raise ReviewBlockedError("reviewer unavailable or untrustworthy: " + " | ".join(errors))
 
 
+def read_input(path: Path) -> str:
+    """A ``--file``/``--ac-file`` value; ``-`` is stdin, so an armed run needs no file to write."""
+    return sys.stdin.read() if str(path) == "-" else Path(path).read_text(encoding="utf-8")
+
+
 def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     head, base = view["headRefOid"], view["baseRefOid"]
     diff = forge.diff(pr, view)
@@ -490,7 +495,7 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
         inputs = worktree / ".review"
         inputs.mkdir(exist_ok=True)
         (inputs / "diff.patch").write_text(diff, encoding="utf-8")
-        ac_text = (ac_file.read_text(encoding="utf-8") if ac_file is not None
+        ac_text = (read_input(ac_file) if ac_file is not None
                    else "Acceptance criteria were not provided. Review for correctness against the diff.\n")
         (inputs / "ac.md").write_text(ac_text, encoding="utf-8")
         focus = cfg.root / ".harness" / "checklists" / "review-focus.md"
@@ -827,7 +832,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     receipt = st.get("review") or {}
     if receipt.get("outcome") != "published":
         raise state_mod.StateError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(read_input(path))
     dispositions = validate_dispositions(receipt, data.get("dispositions"))
     judgements = validate_judgements(receipt, data.get("shadow_judgements"))
     by_id = {f["id"]: f for f in receipt["findings"]}
@@ -905,11 +910,11 @@ def main(cfg, argv: list[str]) -> int:
     p = sub.add_parser("review", help="review the PR head once and publish it")
     p.add_argument("ticket")
     p.add_argument("--pr", type=int, default=0, help="the PR number (forge github); omit for forge none")
-    p.add_argument("--ac-file", type=Path, default=None)
+    p.add_argument("--ac-file", type=Path, default=None, help="the ACs in Gherkin; - reads stdin")
     sub.add_parser("shadow", help="six-lens read-only review of the reviewed head (posts nothing)").add_argument("ticket")
     p = sub.add_parser("dispose", help="validate and post the per-finding dispositions")
     p.add_argument("ticket")
-    p.add_argument("--file", type=Path, required=True)
+    p.add_argument("--file", type=Path, required=True, help="the dispositions JSON; - reads stdin")
     for name in ("finalize", "show"):
         sub.add_parser(name).add_argument("ticket")
     try:

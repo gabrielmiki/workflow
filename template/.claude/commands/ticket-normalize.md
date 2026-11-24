@@ -3,7 +3,9 @@ description: "Steps 1–5: Gherkin ACs, allowed_paths and the scope sweep, human
 argument-hint: "<ticket-id>"
 ---
 
-Spec gate for **$1**. Steps run in order. The only pause is the approval in Step 1.
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below.
+
+Spec gate for **<ID>**. Steps run in order. The only pause is the approval in Step 1.
 
 ## Step 1: Acceptance criteria and scope
 
@@ -53,31 +55,31 @@ sweep results. Change nothing outside the conversation until the answer.
 
 On approval:
 1. Write the approved ACs and `allowed_paths` into the ticket's working copy,
-   `<[tracker] dir>/$1.md` (`allowed_paths` goes in its front-matter), then run
-   `python3 .harness/bin/h ticket sync $1`. It validates the file and mirrors it to the tracker
+   `<[tracker] dir>/<ID>.md` (`allowed_paths` goes in its front-matter), then run
+   `python3 .harness/bin/h ticket sync <ID>`. It validates the file and mirrors it to the tracker
    (for `linear-mcp` it prints the block to post through the MCP). Ticket state is the source of
    truth; the tracker is a copy.
 2. Create the handoff skeleton with the **continuation** skill at
-   `work/handoffs/<area>/$1-<slug>.md`, so every later step appends to one file.
+   `work/handoffs/<area>/<ID>-<slug>.md`, so every later step appends to one file.
 3. Arm the guard:
    ```bash
-   python3 .harness/bin/h state init $1 --area <area> \
+   python3 .harness/bin/h state init <ID> --area <area> \
      --allowed-path '<glob>' [--allowed-path '<glob>' …] \
-     --ac AC-01 [--ac AC-02 …] --handoff work/handoffs/<area>/$1-<slug>.md
+     --ac AC-01 [--ac AC-02 …] --handoff work/handoffs/<area>/<ID>-<slug>.md
    ```
    It refuses a non-glob entry and any glob that reaches a foundation path.
 
 If the human rejects the draft, revise it and ask again; nothing is armed until approval.
 
-Done when: `h state show $1` reports `in_progress` with the approved paths and ACs.
+Done when: `h state show <ID>` reports `in_progress` with the approved paths and ACs.
 
 ## Step 2: Validate the test plan (tdd-reviewer)
-`python3 .harness/bin/h state set-phase $1 --phase normalize` (already set by `init`).
+`python3 .harness/bin/h state set-phase <ID> --phase normalize` (already set by `init`).
 Invoke **tdd-reviewer** in `plan` mode with the full ticket text, the ACs with their seam lines,
 and the sweep results. The SubagentStop hook files its verdict. Then:
 
 ```bash
-python3 .harness/bin/h verdict require $1 tdd-reviewer --phase normalize
+python3 .harness/bin/h verdict require <ID> tdd-reviewer --phase normalize
 ```
 
 Fix every `NEEDS_REVISION` finding in the AC wording. If a fix changes an AC's meaning, ask the
@@ -96,7 +98,7 @@ one to the manifest with its kind and action (same table as `/ticket-load`). A n
 Done when: the section is written and the manifest is complete.
 
 ## Step 4: Plan, ordered by AC
-`python3 .harness/bin/h state set-phase $1 --phase plan`
+`python3 .harness/bin/h state set-phase <ID> --phase plan`
 
 Write the plan AC by AC (AC-01 first): the production change and the test that proves it, at the
 approved seam. Every file must be inside `allowed_paths`; a file outside it is a scope question to
@@ -107,7 +109,7 @@ an ADR governs), invoke **architecture-reviewer** with the plan, the dependency 
 ADR ids, then:
 
 ```bash
-python3 .harness/bin/h verdict require $1 architecture-reviewer --phase plan
+python3 .harness/bin/h verdict require <ID> architecture-reviewer --phase plan
 ```
 
 Resolve every `REVISE` or `BLOCK` finding before code.

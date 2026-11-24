@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+from unittest import mock
 from pathlib import Path
 
 from support import GitRepoCase
@@ -143,6 +144,14 @@ class Dispositions(ReviewCase):
     def dispose(self, items):
         path = self.write("disp.json", json.dumps({"dispositions": items}))
         return quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])
+
+    def test_reads_stdin_when_the_file_is_a_dash(self):
+        # an armed run has nowhere to write the file: the guard refuses .harness/** and outside paths
+        items = [{"id": "F-02", "disposition": "escalated", "note": "security: human"}]
+        with mock.patch.object(review.sys, "stdin", io.StringIO(json.dumps({"dispositions": items}))):
+            code, out = quiet(review.main, self.cfg, ["dispose", "T-1", "--file", "-"])
+        self.assertEqual(code, 2)
+        self.assertIn("no disposition for F-01", out)
 
     def test_rules(self):
         base = [{"id": "F-02", "disposition": "escalated", "note": "security: human"},

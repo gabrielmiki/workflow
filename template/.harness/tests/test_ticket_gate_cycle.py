@@ -99,6 +99,8 @@ class Validate(RepoCase):
         self.assertIn("2/2 valid", out)
         self.write("work/tickets/T-3.md", GOOD.replace('"T-1"', '"T-3"').replace("### AC-02", "### AC-05"))
         self.assertEqual(run_quiet(ticket.main, self.cfg, ["validate"])[0], 1)
+        self.assertEqual(run_quiet(ticket.main, self.cfg, ["validate", "T-1"])[0], 0)  # an id, not only a path
+        self.assertEqual(run_quiet(ticket.main, self.cfg, ["validate", "T-3"])[0], 1)
 
 
 class ShowAndSync(RepoCase):
@@ -283,6 +285,11 @@ class Cycle(GitRepoCase):
         code, out, _ = run_quiet(cycle.main, self.cfg, ["T-1", "--dry-run", "--max-turns", "9"])
         self.assertEqual(code, 0, out)
         self.assertIn("claude -p '/ticket-run T-1' --permission-mode acceptEdits --max-turns 9", out)
+
+    def test_passes_the_project_settings_explicitly(self):
+        # an untrusted workspace drops .claude/settings.json allow rules in `claude -p`
+        _, out, _ = run_quiet(cycle.main, self.cfg, ["T-1", "--dry-run"])
+        self.assertIn(f"--settings {self.root / '.claude' / 'settings.json'}", out)
 
     def test_exit_0_without_in_review_is_failure(self):
         self.fake_agent("exit 0\n")

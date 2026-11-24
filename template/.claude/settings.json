@@ -1,7 +1,17 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python3 .harness/bin/h:*)"
+      "Bash(python3 .harness/bin/h:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git fetch:*)",
+      "Bash(git switch:*)",
+      "Bash(git pull --ff-only:*)",
+      "Bash(git merge-base:*)",
+      "Bash(git worktree:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",

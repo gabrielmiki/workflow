@@ -9,12 +9,20 @@ All checks run and are all reported; the exit is non-zero if any failed.
 
 Optional tools degrade loudly, never silently: a configured worktree tool or reviewer CLI that is
 not installed is reported as a warning naming the fallback.
+
+The workspace trust check is a warning too, and read-only: until a human has accepted Claude
+Code's trust dialog for this checkout, a headless ``claude -p`` ignores the project's
+``permissions.allow``. ``h cycle`` works around it with ``--settings``; any other headless
+invocation needs the same flag or a one-time interactive ``claude`` in the checkout.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import shlex
 import shutil
+from pathlib import Path
 
 import config
 import guard
@@ -30,6 +38,27 @@ def _first_word(command: str) -> str | None:
     except ValueError:
         return None
     return words[0] if words else None
+
+
+def claude_state_file() -> Path:
+    """Where Claude Code keeps per-project trust: ``$CLAUDE_CONFIG_DIR/.claude.json`` or ``~/.claude.json``."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(base) / ".claude.json" if base else Path.home() / ".claude.json"
+
+
+def _trust(cfg, lines: list[str]) -> None:
+    """Warn, never fail: an untrusted workspace drops the project's allow rules in headless runs."""
+    if shutil.which("claude") is None:
+        return
+    try:
+        projects = json.loads(claude_state_file().read_text(encoding="utf-8")).get("projects") or {}
+    except (OSError, ValueError, AttributeError):
+        projects = {}
+    entry = projects.get(str(cfg.root.resolve())) or projects.get(str(cfg.root)) or {}
+    if not (isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True):
+        lines.append("  warn this checkout is not a trusted Claude Code workspace: headless `claude -p` "
+                     "ignores .claude/settings.json allow rules (h cycle passes --settings; "
+                     "otherwise run `claude` here once and accept the trust dialog)")
 
 
 def _worktree(cfg, lines: list[str]) -> bool:
@@ -91,6 +120,7 @@ def run(cfg) -> tuple[bool, list[str]]:
         if exe and shutil.which(exe) is None:
             lines.append(f"  warn review CLI {exe!r} is not installed: the cross-family review will be blocked")
 
+    _trust(cfg, lines)
     ok = _worktree(cfg, lines) and ok
     ok = _active(cfg, lines) and ok
 

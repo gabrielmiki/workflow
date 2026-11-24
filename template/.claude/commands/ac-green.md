@@ -3,28 +3,31 @@ description: "Steps 7–8 (GREEN): implement ONE AC, commit it through the gated
 argument-hint: "<ticket-id> <AC-NN>"
 ---
 
-GREEN for **$1**, **$2** only.
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below. The second
+word, required, is one AC id (`AC-NN`), written `<AC>` below.
 
-`python3 .harness/bin/h state set-phase $1 --phase green`
+GREEN for **<ID>**, **<AC>** only.
 
-## Step 7: Implement $2
-Write the **minimum** production code, inside `allowed_paths`, that makes $2's tests pass. Leave the
+`python3 .harness/bin/h state set-phase <ID> --phase green`
+
+## Step 7: Implement <AC>
+Write the **minimum** production code, inside `allowed_paths`, that makes <AC>'s tests pass. Leave the
 other ACs alone.
 
-Check it: `python3 .harness/bin/h trace $1 --ac $2` (exit 0 = $2's tagged tests pass).
+Check it: `python3 .harness/bin/h trace <ID> --ac <AC>` (exit 0 = <AC>'s tagged tests pass).
 
 **Each red run is one attempt.** Record it before the next one:
 ```bash
-python3 .harness/bin/h state bump $1 --counter ac_iterations --key $2
-python3 .harness/bin/h signal emit --type ac_iteration --ticket $1 --phase green \
-  --kv ac=$2 --kv attempt=<n> --kv failure='<one line: what failed>'
+python3 .harness/bin/h state bump <ID> --counter ac_iterations --key <AC>
+python3 .harness/bin/h signal emit --type ac_iteration --ticket <ID> --phase green \
+  --kv ac=<AC> --kv attempt=<n> --kv failure='<one line: what failed>'
 ```
 The cap is `[caps] ac_iterations` (3). At the cap, stop and abort the run (`/ticket-run` §6): three
 attempts mean the AC was specified or planned wrong, and a fourth will not fix that.
 
 When it is green, commit through the gated commit, the only commit path while a ticket is armed:
 ```bash
-python3 .harness/bin/h commit $1 -m '<type>(<area>): <what> ($2)' [--cold] -- <every file you changed>
+python3 .harness/bin/h commit <ID> -m '<type>(<area>): <what> (<AC>)' [--cold] -- <every file you changed>
 ```
 It runs every `[gates] light` and `typecheck` check on the listed files and commits exactly those
 files only if all are green. A red check creates no commit and records a `gate_failure`: fix the
@@ -32,13 +35,13 @@ cause and run it again. Add `--cold` after a change that invalidates the type ch
 (dependencies, registered modules). Name files explicitly; `-a`, harness paths, evidence files and
 files outside scope are refused.
 
-Done when: $2's tests pass and the commit exists.
+Done when: <AC>'s tests pass and the commit exists.
 
 ## Step 8: Inline review (clear-review skill)
 Use the **clear-review** skill on the commit's diff, with the ticket's ACs and `allowed_paths`
 loaded so the Context dimension runs. A changed file outside `allowed_paths` is a finding.
 
-Then **stop** so the human can review before the next AC. The next AC is `/ac-green $1 AC-NN`.
+Then **stop** so the human can review before the next AC. The next AC is `/ac-green <ID> AC-NN`.
 
 Under `/ticket-run`, do not stop here: continue with the next AC. The gates (G0, G0-scope, G0b, G1,
 G2) review the whole ticket before the PR opens.

@@ -3,17 +3,20 @@ description: "Step 6 (RED): failing tests tagged @ac(<ID>:AC-NN), proven red for
 argument-hint: "<ticket-id> [AC-NN]"
 ---
 
-RED for **$1**. `tdd` areas only; a `verify-only` area skips this step.
+**Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below. The optional
+second word is one AC id (`AC-NN`), written `<AC>` below.
 
-`python3 .harness/bin/h state set-phase $1 --phase red`
+RED for **<ID>**. `tdd` areas only; a `verify-only` area skips this step.
 
-**Scope of this run:** with `$2` set, only that AC (the per-AC pilot: one AC RED, then its GREEN,
+`python3 .harness/bin/h state set-phase <ID> --phase red`
+
+**Scope of this run:** with `<AC>` set, only that AC (the per-AC pilot: one AC RED, then its GREEN,
 then the next AC). Without it, every AC.
 
 ## 1. Write the tests
 Each test proves one AC and carries its tag, matching `[ac] tag`, namespaced with the ticket id:
-`@ac($1:AC-NN)`. Put the tag wherever the language allows: a marker, the test name, a docstring or
-a comment. G0 credits only `$1:`-prefixed tags; a bare `AC-NN` counts for no ticket, and other
+`@ac(<ID>:AC-NN)`. Put the tag wherever the language allows: a marker, the test name, a docstring or
+a comment. G0 credits only `<ID>:`-prefixed tags; a bare `AC-NN` counts for no ticket, and other
 tickets' tags in a shared file are ignored.
 
 How the tests are written:
@@ -21,10 +24,15 @@ How the tests are written:
 - **Mock only at external boundaries**: the network, the clock, third-party services. When the AC
   is about stored state, test against the real store, so the test sees what the store actually does.
 - Tests stay inside the test globs of `allowed_paths`.
+- **At most one of this ticket's ACs per test file.** `[ac] run` runs whole files (`{files}`), so
+  the per-AC trace also runs every other test in the file. Under `red = "all"` the other ACs are
+  still red at that point, and a correct GREEN would trace red and cost an attempt. Name the file
+  after the AC (for example `test_<feature>_ac01.<ext>`). Helpers shared by several ACs go in a
+  support module. Other tickets' tests already in a file are green and do no harm.
 
 ## 2. Prove RED
 ```bash
-python3 .harness/bin/h trace $1 --expect red [--ac $2]
+python3 .harness/bin/h trace <ID> --expect red [--ac <AC>]
 ```
 Exit 0 means every AC in scope has a tagged test and those tests fail. Then read the failures:
 each must be an **assertion** about the behaviour. An import error, a collection error or a missing
@@ -35,7 +43,7 @@ Invoke **tdd-reviewer** in `RED` mode with the ACs and the diff of the new tests
 It looks for helper bugs that would cost GREEN attempts. Then:
 
 ```bash
-python3 .harness/bin/h verdict require $1 tdd-reviewer --phase red
+python3 .harness/bin/h verdict require <ID> tdd-reviewer --phase red
 ```
 
 Fix every defect it reports in the tests and re-run step 2. Reviewing test code costs no AC

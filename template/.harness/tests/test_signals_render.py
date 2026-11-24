@@ -1,8 +1,11 @@
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
+import unittest
+from pathlib import Path
 
 from support import BIN, RepoCase
 
@@ -185,3 +188,21 @@ class EntryPoint(RepoCase):
         res = self.h("state", "active")
         self.assertEqual(res.returncode, 2)
         self.assertIn("invalid config", res.stderr)
+
+
+class CommandArguments(unittest.TestCase):
+    """Positional `$1`/`$2` are counted differently across Claude Code versions (2.1.330 counts
+    from 0), so a command reads `$ARGUMENTS` and names its parts instead."""
+
+    COMMANDS = Path(__file__).resolve().parents[2] / ".claude" / "commands"
+
+    def test_no_command_uses_positional_arguments(self):
+        files = sorted(self.COMMANDS.glob("*.md"))
+        self.assertTrue(files)
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(command=path.name):
+                self.assertIsNone(re.search(r"\$\{?\d", text))
+                if "<ID>" in text:
+                    self.assertIn("$ARGUMENTS", text)
+

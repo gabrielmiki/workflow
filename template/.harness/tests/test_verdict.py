@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import os
+import shutil
 import sys
 
 from support import GitRepoCase, RepoCase
@@ -170,3 +172,18 @@ class SettingsAndPreflight(GitRepoCase):
         text = "\n".join(lines)
         self.assertIn("falls back to `git worktree`", text)
         self.assertIn("review CLI 'no-such-cli-xyz'", text)
+
+    def test_preflight_warns_when_the_workspace_is_untrusted(self):
+        from unittest import mock
+
+        state_file = self.root.parent / f"{self.root.name}-claude-config" / ".claude.json"
+        state_file.parent.mkdir()
+        self.addCleanup(shutil.rmtree, state_file.parent, True)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(state_file.parent)}), \
+             mock.patch.object(preflight.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
+            ok, lines = preflight.run(self.cfg)
+            self.assertTrue(ok)  # a warning, never a failure
+            self.assertIn("not a trusted Claude Code workspace", "\n".join(lines))
+            state_file.write_text(json.dumps(
+                {"projects": {str(self.root.resolve()): {"hasTrustDialogAccepted": True}}}))
+            self.assertNotIn("trusted", "\n".join(preflight.run(self.cfg)[1]))

@@ -57,6 +57,14 @@ full        = "<full local gate, the same as CI>"
 # paths = '^src/payments/'
 # source = "docs/adr/0003-payments.md"
 
+[permissions]                     # `h render` writes these into .claude/settings.json as Bash(<prefix>:*)
+# deny = ["git push --force", "git reset --hard", "gh pr merge"]   # the default; setting deny replaces it
+allow = [                         # run without a prompt. The guard still refuses a raw `git commit`
+  "git status", "git diff", "git log", "git add", "git commit",   # while a ticket is armed
+  "git fetch", "git switch", "git pull --ff-only", "git merge-base", "git worktree",
+  # "git push", "gh pr create",   # outward-facing: needed for an unattended run (h cycle) to open its PR
+]
+
 [caps]
 ac_iterations   = 3
 eval_iterations = 3

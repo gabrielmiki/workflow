@@ -69,6 +69,13 @@ The next steps, in order:
 `/ticket-run <ID>` drives the per-ticket steps unattended and stops before the merge.
 `h cycle <ID>` runs that headless, with wall-clock and turn caps.
 
+**Headless runs and trust.** Until someone has run `claude` in the checkout and accepted the trust
+dialog, `claude -p` ignores the project's `permissions.allow`, so every allowed command waits for an
+approval nobody can give. `h cycle` passes `--settings .claude/settings.json` to avoid that, and
+`h preflight` warns while the workspace is untrusted. A headless call you make yourself needs the
+same flag. The template's `[permissions] allow` covers local git only; add `git push` and
+`gh pr create` when an unattended run should open its own PR.
+
 What makes it hold:
 - **Mechanism over prose.** A rule that has to hold is code:
   - the guard refuses out-of-scope writes and raw `git commit`;
