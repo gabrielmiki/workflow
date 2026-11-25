@@ -245,7 +245,7 @@ def load(root: Path | None = None) -> Config:
     if not isinstance(drafts, str) or not drafts or drafts.startswith("/") or ".." in drafts.split("/"):
         raise ConfigError("fleet.drafts must be a repo-relative folder")
 
-    return Config(
+    cfg = Config(
         root=root,
         raw=raw,
         name=name.strip(),
@@ -259,6 +259,15 @@ def load(root: Path | None = None) -> Config:
         allow=allow,
         signals_store=root / store,
     )
+    if "lenses" in (raw.get("review") or {}):
+        # The review's own check, so a bad [review.lenses] fails here and not at the lens step.
+        import review
+        import state as state_mod
+        try:
+            review.lens_settings(cfg)
+        except state_mod.StateError as exc:
+            raise ConfigError(str(exc)) from None
+    return cfg
 
 
 def check(cfg: Config) -> list[str]:

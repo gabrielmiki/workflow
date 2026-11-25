@@ -77,6 +77,12 @@ class ConfigRejects(RepoCase):
             "overlaps the denylist",
         )
 
+    def test_review_lens_rules_are_checked_at_load(self):
+        self.assertRejected(CONFIG + '\n[review.lenses.lenses.security]\npaths = { p = "^src/" }\n',
+                            "unknown lens ['lenses']")
+        self.assertRejected(CONFIG + '\n[review.lenses.security]\npaths = { p = "(" }\n', "invalid regex")
+        self.reload(CONFIG + '\n[review.lenses.security]\npaths = { p = "^src/" }\n')
+
     def test_signal_store_must_be_tier_b(self):
         self.assertRejected(CONFIG + '\n[signals]\nstore = "logs/signals.jsonl"\n', "Tier B")
 

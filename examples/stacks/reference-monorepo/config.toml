@@ -82,23 +82,23 @@ min_confidence  = 60
 [review.arbiter]
 enabled = false                               # turn on to attach a second opinion to each question
 
-[review.lenses.lenses.security]
+[review.lenses.security]
 paths = { refproj-security-path = '^(?:backend/[^/]+/settings/|backend/apps/(?:accounts|critical)/|backend/apps/[^/]+/(?:permissions|authentication|middleware|tenancy|encryption|crypto)[^/]*\.py$|infra/|Dockerfile)' }
 contract_sources = ["docs/best-practices/security-guidelines.md"]
 
-[review.lenses.lenses.requirements]
+[review.lenses.requirements]
 paths = { refproj-api-contract-path = '^(?:backend/apps/[^/]+/(?:views|urls|serializers|schema)\.py$|docs/requirements/)' }
 
-[review.lenses.lenses.architecture]
+[review.lenses.architecture]
 hunks = { refproj-tenancy-or-orm = '\b(?:search_path|tenant_context|TenantContext|schema_context|INSTALLED_APPS|TENANT_APPS|SHARED_APPS|migrations\.|RunSQL|cursor\(\)|raw\()\b' }
 notes = ["Check layering (views -> services -> managers), tenant schema routing, ORM-only data access, migrations and settings.",
          "Check the ADRs in docs/adr/ that govern a selected path; an ADR exception overrides a general rule except for the AGENTS.md non-negotiables."]
 contract_sources = ["docs/best-practices/coding-standards.md", "docs/context/architecture.md"]
 
-[review.lenses.lenses.test-coverage]
+[review.lenses.test-coverage]
 contract_sources = ["docs/context/testing-strategy.md", "docs/best-practices/test-infrastructure.md"]
 
-[review.lenses.lenses.performance]
+[review.lenses.performance]
 hunks = { refproj-orm-query = '\.objects\.|\b(?:select_related|prefetch_related|annotate|aggregate|bulk_create|iterator|values_list)\s*\(' }
 contract_sources = ["docs/context/database-patterns.md"]
 

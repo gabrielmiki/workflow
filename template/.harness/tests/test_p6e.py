@@ -253,8 +253,9 @@ class Settings(LensCase):
             "bad source": "[[review.lenses.sources]]\nlens = 'nope'\npaths = 'x'\nsource = 'a.md'\n",
         }.items():
             with self.subTest(name):
-                with self.assertRaises(state.StateError):
-                    review.lens_settings(self.reload(self.config_text + extra))
+                # h config refuses it first, with the review's own message
+                with self.assertRaises(config.ConfigError):
+                    self.reload(self.config_text + extra)
 
     def test_shadow_judgements_are_refused(self):
         self.assertEqual(self.run_review()[0], 0)
