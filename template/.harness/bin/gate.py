@@ -140,10 +140,13 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
     red = []
     for name, command in checks:
         rc, out = proc.sh(command, cfg.root)
-        print(f"==> {name}: rc={rc}  ({command})")
-        if rc != 0 or scope == "security":
+        if scope == "security":
+            # Scanner output is evidence for security-reviewer: printed, not summarised.
+            print(f"==> {name}: rc={rc}  ({command})")
             if out.strip():
                 print(out.rstrip()[-TAIL:])
+        else:
+            print(proc.report(cfg, name, rc, out, command))
         if rc != 0:
             red.append(name)
             if scope != "security":

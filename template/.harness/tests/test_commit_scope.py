@@ -93,6 +93,12 @@ class ScopeCheck(CommitCase):
         text = out.getvalue()
         return code, json.loads(text[: text.rindex("}") + 1])
 
+    def commit_all(self, message="wip"):
+        # `h state init` already wrote a phase record to the store: a real run never commits it
+        # on the branch (h commit names its files), so neither does this helper.
+        self.git("add", "-A", "--", ".", ":(exclude)work/signals")
+        self.git("commit", "-qm", message)
+
     def test_in_scope_branch_passes(self):
         self.write("src/app/a.py", "x")
         self.commit_all()
@@ -126,7 +132,8 @@ class ScopeCheck(CommitCase):
 
     def test_committing_the_signal_store_on_the_branch_is_denied(self):
         state.amend(self.cfg, "T-1", "src/shared/*.py", REASON)  # writes work/signals/
-        self.commit_all()
+        self.git("add", "-A")
+        self.git("commit", "-qm", "wip")
         code, result = self.check()
         self.assertEqual(code, 1)
         self.assertEqual(result["violations"][0]["path"], "work/signals/signals.jsonl")

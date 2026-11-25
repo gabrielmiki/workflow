@@ -43,9 +43,11 @@ run = "cd backend && uv run pytest -m ac -q -p no:cacheprovider {files}"
 no_tests_exit_codes = [5]
 
 [gates]
-light       = ["pre-commit run gitleaks --files {files}",
+light       = [{ run = "pre-commit run gitleaks --files {files}", cause = "secret" },
                "pre-commit run ruff --files {files}",
                "pre-commit run ruff-format --files {files}"]
+fix         = [{ run = "pre-commit run ruff-format --files {files}", when = ["backend/**/*.py"] },
+               { run = "pre-commit run ruff --files {files}", when = ["backend/**/*.py"] }]
 typecheck   = ["cd backend && uv run mypy ."]
 area        = "cd backend && uv run pytest {area_dirs} -q -p no:cacheprovider"
 area_always = ["backend/apps/shared/tests"]   # cross-cutting tests every ticket must keep green
@@ -116,6 +118,12 @@ delivery = "chore-pr"                         # chore-pr (default) | harness-dat
 tool    = "treehouse"                         # falls back to git worktree if not installed
 include = ["backend/.env.test", "backend/.env.dev"]
 isolate = "scripts/isolate-slot.sh"           # project hook: per-slot test DB and cache db
+
+[context]
+autocompact_pct = 50                          # Claude Code compacts at half the window
+
+[quiet]
+cause_patterns = ['^error: recipe']           # just's own failure line
 
 [caps]
 ac_iterations          = 3

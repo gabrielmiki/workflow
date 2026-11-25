@@ -29,7 +29,7 @@ BUILTIN_HARNESS = (
 KNOWN_SECTIONS = frozenset(
     {
         "project", "tracker", "areas", "paths", "ac", "gates", "runtime", "preflight",
-        "review", "signals", "worktree", "caps", "permissions", "verdicts",
+        "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet",
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
@@ -194,6 +194,22 @@ def load(root: Path | None = None) -> Config:
             f"signals.store {store!r} must sit under a Tier B path (e.g. work/signals/), "
             "or write tools could rewrite the store"
         )
+
+    context = raw.get("context", {})
+    if not isinstance(context, dict):
+        raise ConfigError("[context] must be a table")
+    pct = context.get("autocompact_pct", 50)
+    if not isinstance(pct, int) or isinstance(pct, bool) or not 0 <= pct <= 100:
+        raise ConfigError("context.autocompact_pct must be an integer from 0 (Claude Code's default) to 100")
+
+    quiet = raw.get("quiet", {})
+    if not isinstance(quiet, dict):
+        raise ConfigError("[quiet] must be a table")
+    for pattern_ in _str_list(quiet, "cause_patterns", "quiet"):
+        try:
+            re.compile(pattern_)
+        except re.error as exc:
+            raise ConfigError(f"quiet.cause_patterns entry {pattern_!r} is not a valid regex: {exc}") from exc
 
     return Config(
         root=root,

@@ -37,8 +37,13 @@ One ticket per session, in dependency order. Every step is a slash command in `.
 Rules every agent follows while a ticket is armed:
 - **Scope.** Write only inside the ticket's `allowed_paths`. A refused write is a scope question:
   the refusal message gives the `h state amend` command; use it only with a real reason.
-- **Commits** go through `python3 .harness/bin/h commit`. Name every file; the harness, the
-  foundation paths and the evidence files are refused.
+- **Commits** go through `python3 .harness/bin/h commit` (with `--ac AC-NN` in GREEN: it counts
+  the attempts). Name every file; the harness, the foundation paths and the evidence files are
+  refused.
+- **Quiet output.** Run noisy commands through `h quiet --name <label> -- <cmd>`; never pipe a
+  check into `| tail`, which hides its exit code.
+- **Questions to the human** are recorded first (`h signal emit --type human_pause`) and resolved
+  with the answer (`h signal resolve`).
 - **Evidence over assertion.** Report the command, its exit code and the lines that matter.
 - **The human merges.** Agents never merge, enable auto-merge or set a ticket `done`.
 - **Caps.** 3 attempts per AC, 3 evaluator iterations, 3 scope amendments per run. At a cap the

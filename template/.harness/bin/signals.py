@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -43,8 +44,26 @@ VALID_TYPES = frozenset(
         "review_disposition",  # the per-finding judgement of that review
         "hook_noop",           # a hook fired but filed nothing (the hook's health signal)
         "resolution",          # links a later outcome back to an earlier record
+        # What the harness could not measure before (minutes per phase, waits on the human,
+        # follow-ups left unfiled, context pressure, reviewer verdicts by mode):
+        "phase",               # h state init / set-phase: {from, to}
+        "human_pause",         # a question to the human: {class, question}; resolved with the answer
+        "follow_up",           # one row of /ticket-close's Follow-ups table and where it went
+        "compaction",          # the context hook, before a compaction: {trigger, phase, tokens, unsafe?}
+        "compaction_resumed",  # the context hook, after a compaction: {phase}
+        "context_size",        # the context hook, at each phase change: {phase, tokens}
+        "agent_verdict",       # the SubagentStop hook: every reviewer verdict, BLOCKED included
     }
 )
+
+#: ``human_pause`` classes. The first five are always the human's to decide; the rest may later
+#: get a second opinion attached (the arbiter), but the human still decides.
+PAUSE_CLASSES = frozenset(
+    {"merge", "foundation", "compliance", "adr", "ac_approval", "technical", "routing", "mechanical"}
+)
+
+#: ``follow_up`` decisions: where a leftover item went.
+FOLLOW_UP_DECISIONS = frozenset({"new_ticket", "comment_on", "bundle_into", "drop"})
 
 #: Types with one mechanical emitter. The CLI refuses them, so a hand emit cannot
 #: double-count what the owning script already recorded.
@@ -52,6 +71,11 @@ OWNED_TYPES = {
     "scope_amendment": "h state amend",
     "scope_block": "the PreToolUse guard",
     "scope_escape": "h scopecheck",
+    "phase": "h state set-phase",
+    "compaction": "the context hook",
+    "compaction_resumed": "the context hook",
+    "context_size": "the context hook",
+    "agent_verdict": "the SubagentStop hook",
 }
 
 
@@ -63,21 +87,44 @@ def _now() -> str:
     return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
-def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: dict | None = None) -> dict:
-    """Validate and append one record. Returns the record as written."""
+def _check_detail(event_type: str, detail: dict) -> None:
+    """Required fields for the types whose analysis depends on them."""
+    if event_type == "human_pause":
+        if detail.get("class") not in PAUSE_CLASSES:
+            raise SignalError(f"human_pause class {detail.get('class')!r} not in {sorted(PAUSE_CLASSES)}")
+        if not str(detail.get("question") or "").strip():
+            raise SignalError("human_pause needs the question that was asked (--kv question=…)")
+    if event_type == "follow_up" and detail.get("decision") not in FOLLOW_UP_DECISIONS:
+        raise SignalError(
+            f"follow_up decision {detail.get('decision')!r} not in {sorted(FOLLOW_UP_DECISIONS)}"
+        )
+
+
+def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: dict | None = None, *,
+         session_id: str | None = None, at: str | None = None, store: Path | None = None) -> dict:
+    """Validate and append one record. Returns the record as written.
+
+    Every record carries ``checkout`` (the folder that wrote it, which tells parallel checkouts
+    apart) and ``session_id``: hooks pass the one in their payload, everything else runs in the
+    session's own shell and falls back to ``CLAUDE_CODE_SESSION_ID``. ``store`` overrides the
+    configured store (the context hook's log for records that belong to no ticket).
+    """
     if event_type not in VALID_TYPES:
         raise SignalError(f"unknown signal type {event_type!r}; expected one of {sorted(VALID_TYPES)}")
     if ticket != "-" and not cfg.is_ticket(ticket):
         raise SignalError(f"ticket {ticket!r} must match project.ticket_pattern or be '-'")
     if detail is not None and not isinstance(detail, dict):
         raise SignalError(f"detail must be a dict, got {type(detail).__name__}")
+    _check_detail(event_type, detail or {})
 
     record = {
         "id": uuid.uuid4().hex[:12],
-        "at": _now(),
+        "at": at or _now(),
         "type": event_type,
         "ticket": ticket,
         "phase": phase,
+        "checkout": cfg.root.name,
+        "session_id": session_id or os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
         "detail": detail or {},
     }
     try:
@@ -85,7 +132,7 @@ def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: di
     except (TypeError, ValueError) as exc:
         raise SignalError(f"detail is not JSON-serialisable: {exc}") from exc
 
-    store = cfg.signals_store
+    store = Path(store) if store is not None else cfg.signals_store
     store.parent.mkdir(parents=True, exist_ok=True)
     # json.dumps escapes embedded newlines, so one record is always one physical line.
     with store.open("a", encoding="utf-8") as fh:
@@ -94,10 +141,19 @@ def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: di
 
 
 def resolve(cfg, ref: str, resolution: str) -> dict:
-    """Append a record stating how an earlier signal turned out. The referent is never touched."""
-    if ref not in {rec["id"] for rec in _raw(cfg)}:
+    """Append a record stating how an earlier signal turned out. The referent is never touched.
+
+    Resolving a ``human_pause`` is how the human's answer is recorded; ``answered_at`` makes
+    the wait computable.
+    """
+    by_id = {rec["id"]: rec for rec in _raw(cfg)}
+    if ref not in by_id:
         raise SignalError(f"unknown signal id {ref!r}: nothing to resolve")
-    return emit(cfg, "resolution", "-", detail={"ref": ref, "resolution": resolution})
+    now = _now()
+    detail = {"ref": ref, "resolution": resolution}
+    if by_id[ref].get("type") == "human_pause":
+        detail["answered_at"] = now
+    return emit(cfg, "resolution", "-", detail=detail, at=now)
 
 
 def _raw(cfg, stores=None) -> list[dict]:
@@ -140,13 +196,48 @@ def load(cfg, stores=None) -> list[dict]:
             target = by_id.get(rec.get("detail", {}).get("ref"))
             if target is not None:
                 target["resolved"] = rec.get("detail", {}).get("resolution")
+                target["resolved_at"] = rec.get("at")
             continue
         rec.setdefault("resolved", None)
+        rec.setdefault("resolved_at", None)
         folded.append(rec)
     return folded
 
 
 THIN_RECORDS, THIN_TICKETS = 30, 3
+
+
+def _ts(value: str | None) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _minutes(start: str | None, end: str | None) -> float | None:
+    a, b = _ts(start), _ts(end)
+    return round((b - a).total_seconds() / 60, 1) if a and b else None
+
+
+def phase_minutes(records: list[dict]) -> dict:
+    """Minutes per phase, from consecutive ``phase`` records of one ticket. The phase still
+    running at the last record has no end, so it is not counted."""
+    last: dict[str, tuple[str, str]] = {}
+    out: dict[str, dict] = {}
+    for rec in records:
+        if rec["type"] != "phase":
+            continue
+        ticket = rec["ticket"]
+        if ticket in last:
+            phase, start = last[ticket]
+            spent = _minutes(start, rec.get("at"))
+            if spent is not None:
+                cell = out.setdefault(phase, {"minutes": 0.0, "tickets": []})
+                cell["minutes"] = round(cell["minutes"] + spent, 1)
+                if ticket not in cell["tickets"]:
+                    cell["tickets"].append(ticket)
+        last[ticket] = ((rec.get("detail") or {}).get("to") or rec.get("phase") or "?", rec.get("at"))
+    return out
 
 
 def _group(rows: dict, key: str, rec: dict) -> None:
@@ -190,6 +281,12 @@ def summarize(records: list[dict], **selector) -> dict:
     amendments, gates, aborts, noops, escapes, iterations = {}, {}, {}, {}, [], {}
     verdicts: dict[str, int] = {}
     dispositions: dict[str, dict[str, int]] = {}
+    causes: dict[str, dict] = {}
+    pauses: dict[str, dict] = {}
+    follow_ups: dict[str, dict] = {}
+    compactions = {"count": 0, "unsafe": 0, "by_phase": {}, "ids": []}
+    context_max: dict[str, int] = {}
+    agents: dict[str, dict[str, int]] = {}
     for rec in picked:
         kind, detail = rec["type"], rec.get("detail") or {}
         by_type[kind] = by_type.get(kind, 0) + 1
@@ -202,6 +299,34 @@ def summarize(records: list[dict], **selector) -> dict:
             _group(amendments, detail.get("glob", "?"), rec)
         elif kind == "gate_failure":
             _group(gates, detail.get("check", "?"), rec)
+            _group(causes, detail.get("cause") or "?", rec)
+        elif kind == "human_pause":
+            _group(pauses, detail.get("class", "?"), rec)
+            cell = pauses[detail.get("class", "?")]
+            cell.setdefault("open", [])
+            cell.setdefault("wait_minutes", [])
+            if rec.get("resolved") is None:
+                cell["open"].append(rec["id"])
+            else:
+                waited = _minutes(rec.get("at"), rec.get("resolved_at"))
+                if waited is not None:
+                    cell["wait_minutes"].append(waited)
+        elif kind == "follow_up":
+            _group(follow_ups, detail.get("decision", "?"), rec)
+        elif kind == "compaction":
+            compactions["count"] += 1
+            compactions["unsafe"] += 1 if detail.get("unsafe") else 0
+            ph = detail.get("phase") or "?"
+            compactions["by_phase"][ph] = compactions["by_phase"].get(ph, 0) + 1
+            compactions["ids"].append(rec["id"])
+        elif kind == "context_size":
+            tokens = detail.get("tokens")
+            if isinstance(tokens, int):
+                ph = detail.get("phase") or "?"
+                context_max[ph] = max(context_max.get(ph, 0), tokens)
+        elif kind == "agent_verdict":
+            cell = agents.setdefault(detail.get("agent_type", "?"), {})
+            cell[str(detail.get("verdict", "?"))] = cell.get(str(detail.get("verdict", "?")), 0) + 1
         elif kind == "abort":
             _group(aborts, detail.get("reason", "") or "?", rec)
         elif kind == "hook_noop":
@@ -233,6 +358,13 @@ def summarize(records: list[dict], **selector) -> dict:
         "aborts": aborts,
         "hook_noops": noops,
         "reviews": {"verdicts": verdicts, "dispositions": dispositions},
+        "gate_failure_causes": causes,
+        "phase_minutes": phase_minutes(picked),
+        "human_pauses": pauses,
+        "follow_ups": follow_ups,
+        "compactions": compactions,
+        "context_max_tokens": context_max,
+        "agent_verdicts": agents,
     }
 
 

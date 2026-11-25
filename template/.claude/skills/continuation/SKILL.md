@@ -46,9 +46,11 @@ handoff points here.
    `/ticket-run <ID>` from the aborted phase, `git diff origin/<default_branch>...HEAD`).
 9. **Environment and constraints**: how to run and test it, env vars, `allowed_paths`, and
    non-negotiables.
-10. **Agent Outputs**: the reviewers' JSON verdicts, appended by the SubagentStop hook, newest last.
+10. **Follow-ups**: one row per leftover item and where it went, filled at `/ticket-close`
+    Step 11 (each row also emits a `follow_up` signal).
+11. **Agent Outputs**: the reviewers' JSON verdicts, appended by the SubagentStop hook, newest last.
     The agents themselves never write files.
-11. **Post-mortem**: a TODO until `/ticket-close`, then filled under the fixed headings below.
+12. **Post-mortem**: a TODO until `/ticket-close`, then filled under the fixed headings below.
 
 ### Template
 
@@ -85,6 +87,11 @@ handoff points here.
 
 ## Environment & constraints
 - Test: `<command>` · allowed_paths: <globs> · constraints: <…>
+
+## Follow-ups
+| id | source | decision | tracker_id |
+|---|---|---|---|
+<!-- filled at /ticket-close Step 11: new_ticket · comment_on <ID> · bundle_into FU-n · drop: reason -->
 
 ## Agent Outputs
 <!-- appended by the SubagentStop hook -->
@@ -126,9 +133,14 @@ A new session has no memory of the diffs. Recover the state from git instead of 
 `git diff --name-only`. Put the ones that matter under **Resume with**.
 
 ## Context management
-Write the handoff at about 60% of the context window, not at 90%: a handoff written at 90% is as
-muddled as the context that produced it. When in doubt, hand off; a clean restart costs less than a
-decision made on exhausted context.
+**Refresh the handoff at each checkpoint, not at 90%.** The model cannot run `/compact`: the user
+does, or autocompact does (`[context] autocompact_pct` in `.harness/config.toml`, 50% by default).
+So at every `/ticket-run` checkpoint (C1 after the approval, C2 between ACs, C3 after G2 green, C4
+after the merge), refresh **Progress**, **Current state** and **Next steps** while you still have
+the clarity to distil them. After a compaction the context hook re-injects exactly **Current
+state** and **Next steps**, plus the ticket's phase and status, so those two sections must stand
+on their own. When in doubt, hand off; a clean restart costs less than a decision made on
+exhausted context.
 
 Done when: the handoff exists at its path, every section is current, and **Resume with** names a
 command that works.

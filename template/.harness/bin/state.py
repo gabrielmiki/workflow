@@ -126,6 +126,13 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             raise StateError(f"{active} is still armed ({other['status']}); release it first")
 
     loop = (cfg.areas.get(area) or {}).get("loop", "tdd")
+    # A re-init (re-scope, an added AC) rewrites the state, but the run did not restart: keep
+    # when it began and its phase history, or run duration is lost.
+    prior = read(cfg, ticket) or {}
+    started_at = prior.get("started_at") or prior.get("created_at") or _now()
+    history = list(prior.get("phase_history") or [])
+    if not history or history[-1].get("phase") != "normalize":
+        history.append({"phase": "normalize", "at": _now()})
     state = _write(
         cfg,
         {
@@ -135,19 +142,30 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             "status": "in_progress",
             "phase": "normalize",
             "created_at": _now(),
+            "started_at": started_at,
+            "phase_history": history,
             "status_changed_at": _now(),
             "handoff": handoff,
             "allowed_paths": paths,
             "acceptance_criteria": list(acs),
             "amendments": [],
-            "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}},
+            "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}, "commit_refusals": {}},
             "gates": {},
             "verdicts": [],
         },
     )
     cfg.active_ptr.parent.mkdir(parents=True, exist_ok=True)
     cfg.active_ptr.write_text(ticket + "\n", encoding="utf-8")
+    if prior.get("phase") != "normalize":
+        _phase_signal(cfg, ticket, prior.get("phase"), "normalize")
     return state
+
+
+def _phase_signal(cfg, ticket: str, previous: str | None, phase: str) -> None:
+    try:
+        signals.emit(cfg, "phase", ticket, phase=phase, detail={"from": previous, "to": phase})
+    except Exception as exc:  # telemetry never blocks the run
+        print(f"h state: could not record phase signal ({exc})", file=sys.stderr)
 
 
 def active_ticket(cfg) -> str | None:
@@ -289,9 +307,20 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict
 
 
 def set_phase(cfg, ticket: str, phase: str) -> dict:
+    """Record the running phase, with a timestamped history and a ``phase`` signal.
+
+    The history makes minutes per phase computable; the signal carries the same transition
+    into the store the retro reads. Setting the phase it already has changes nothing.
+    """
     state = _require(cfg, ticket)
+    previous = state.get("phase")
+    if previous == phase:
+        return state
     state["phase"] = phase
-    return _write(cfg, state)
+    state.setdefault("phase_history", []).append({"phase": phase, "at": _now()})
+    _write(cfg, state)
+    _phase_signal(cfg, ticket, previous, phase)
+    return state
 
 
 def bump(cfg, ticket: str, counter: str, key: str | None = None, by: int = 1) -> dict:

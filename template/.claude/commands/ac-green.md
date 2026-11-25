@@ -14,26 +14,27 @@ GREEN for **<ID>**, **<AC>** only.
 Write the **minimum** production code, inside `allowed_paths`, that makes <AC>'s tests pass. Leave the
 other ACs alone.
 
-Check it: `python3 .harness/bin/h trace <ID> --ac <AC>` (exit 0 = <AC>'s tagged tests pass).
-
-**Each red run is one attempt.** Record it before the next one:
-```bash
-python3 .harness/bin/h state bump <ID> --counter ac_iterations --key <AC>
-python3 .harness/bin/h signal emit --type ac_iteration --ticket <ID> --phase green \
-  --kv ac=<AC> --kv attempt=<n> --kv failure='<one line: what failed>'
-```
-The cap is `[caps] ac_iterations` (3). At the cap, stop and abort the run (`/ticket-run` §6): three
-attempts mean the AC was specified or planned wrong, and a fourth will not fix that.
+Check it while you work: `python3 .harness/bin/h trace <ID> --ac <AC>` (exit 0 = <AC>'s tagged
+tests pass). Trace runs are free; only the gated commit counts.
 
 When it is green, commit through the gated commit, the only commit path while a ticket is armed:
 ```bash
-python3 .harness/bin/h commit <ID> -m '<type>(<area>): <what> (<AC>)' [--cold] -- <every file you changed>
+python3 .harness/bin/h commit <ID> --ac <AC> -m '<type>(<area>): <what> (<AC>)' [--cold] -- <every file you changed>
 ```
-It runs every `[gates] light` and `typecheck` check on the listed files and commits exactly those
-files only if all are green. A red check creates no commit and records a `gate_failure`: fix the
-cause and run it again. Add `--cold` after a change that invalidates the type checker's cache
-(dependencies, registered modules). Name files explicitly; `-a`, harness paths, evidence files and
-files outside scope are refused.
+**One call is one attempt, and `h commit` keeps the count:**
+1. It runs the `[gates] fix` commands (formatters, safe autofixes) on the listed files, if any.
+2. It runs <AC>'s tagged tests. **Red tests spend one of <AC>'s attempts** (`[caps] ac_iterations`,
+   3): it records an `ac_iteration` signal with `cause=test`. At the cap it exits `3`: stop and
+   abort the run (`/ticket-run` §6). Three attempts mean the AC was specified or planned wrong,
+   and a fourth will not fix that.
+3. It runs every `[gates] light` and `typecheck` check on the listed files. A red check with green
+   tests is **not** an attempt: it records a `gate_failure` with its cause (lint, type, secret)
+   and creates no commit. Fix the cause and call again.
+4. All green: it commits exactly the listed files.
+
+Never bump `ac_iterations` by hand. Add `--cold` after a change that invalidates the type checker's
+cache (dependencies, registered modules). Name files explicitly; `-a`, harness paths, evidence
+files and files outside scope are refused.
 
 Done when: <AC>'s tests pass and the commit exists.
 

@@ -30,7 +30,10 @@ Extraction (ported from the original hook, behaviour kept):
 
 The hook always exits 0 and never raises into the session. Every invocation logs why it filed
 or no-op'd to ``.harness/run/subagent-hook.log``; the last raw payload is mirrored beside it.
-A review agent whose verdict could not be extracted emits a ``hook_noop`` signal.
+A review agent whose verdict could not be extracted emits a ``hook_noop`` signal. A verdict that
+is filed for the first time emits an ``agent_verdict`` signal (agent, verdict, hash, the running
+phase), and so does an agent that answered ``BLOCKED — missing: […]``: a refusal for missing
+input is a verdict, not a dropped one, and it is counted, never filed.
 """
 
 from __future__ import annotations
@@ -197,6 +200,19 @@ def verdict_from_transcript(path):
     return None
 
 
+def final_text(path) -> str:
+    """The agent's last word: its newest handback, else its newest assistant text."""
+    entries = list(iter_jsonl(path))
+    handbacks = [m for m in (handback_of(e) for e in entries) if m is not None]
+    if handbacks:
+        return handbacks[-1]
+    texts = [t for t in (text_of(e) for e in entries) if t]
+    return texts[-1] if texts else ""
+
+
+_BLOCKED_RE = re.compile(r"^\s*\**BLOCKED\b")
+
+
 def has_handback(path) -> bool:
     return any(handback_of(e) is not None for e in iter_jsonl(path))
 
@@ -304,12 +320,23 @@ class _HookLog:
             pass
 
 
-def _noop_signal(cfg, ticket, reason, agent_type, agent_id) -> None:
+def _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id="") -> None:
     try:
         import signals
 
         signals.emit(cfg, "hook_noop", ticket or "-", phase="subagent-stop",
-                     detail={"reason": reason, "agent_type": agent_type or "", "agent_id": agent_id or ""})
+                     detail={"reason": reason, "agent_type": agent_type or "", "agent_id": agent_id or ""},
+                     session_id=session_id or None)
+    except Exception:
+        pass
+
+
+def _verdict_signal(cfg, ticket, phase, agent_type, agent_id, verdict, extra=None, session_id="") -> None:
+    try:
+        import signals
+
+        detail = {"agent_type": agent_type, "agent_id": agent_id or "", "verdict": verdict, **(extra or {})}
+        signals.emit(cfg, "agent_verdict", ticket, phase=phase, detail=detail, session_id=session_id or None)
     except Exception:
         pass
 
@@ -326,6 +353,7 @@ def hook(cfg, raw: str) -> str:
         pass
     payload = try_load(raw) or {}
     agent_id = payload.get("agent_id") or ""
+    session_id = str(payload.get("session_id") or "")
     transcript = payload.get("agent_transcript_path")
     if not transcript or not os.path.exists(transcript):
         log(f"stop agent_id={agent_id!r}: no agent transcript on disk ({transcript!r}); noop")
@@ -343,14 +371,23 @@ def hook(cfg, raw: str) -> str:
     handoff = _handoff_path(cfg, st)
     already = set(existing_hashes(handoff.read_text(encoding="utf-8"))) if handoff else set()
     obj = verdict_with_retry(transcript, frozenset(already))
+    if obj is None and _BLOCKED_RE.match(final_text(transcript)):
+        missing_ = final_text(transcript).strip()[:300]
+        log(f"{agent_type} answered BLOCKED; counted, not filed")
+        _verdict_signal(cfg, ticket, st.get("phase"), agent_type, agent_id, "BLOCKED",
+                        {"missing": missing_}, session_id)
+        return "blocked"
     if obj is None:
         what = "newest handback carries no parseable verdict" if has_handback(transcript) else "no verdict object"
         reason = f"{what} in {agent_type} output ({os.path.basename(transcript)}) after {RETRY_WINDOW}s; noop"
         log(reason)
-        _noop_signal(cfg, ticket, reason, agent_type, agent_id)
+        _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id)
         return "noop:no-verdict"
     result = file_verdict(cfg, ticket, agent_type, obj)
     log(f"filed {agent_type} {result['hash']} -> state; handoff: {result['handoff']}")
+    if result["state"]:
+        _verdict_signal(cfg, ticket, st.get("phase"), agent_type, agent_id, str(obj.get("verdict") or ""),
+                        {"hash": result["hash"]}, session_id)
     return "filed"
 
 

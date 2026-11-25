@@ -78,6 +78,21 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
   - `duplicate_of_primary` and `not_reproduced` are cost;
   - after enough tickets, propose keeping it, tuning a lens (`[review.shadow.lenses.*]`) or
     switching it off.
+- **`gate_failure` causes** (`summary.gate_failure_causes`): lint and type refusals at
+  `h commit` cost no AC attempt, but many of them on one check mean a `[gates] fix` command is
+  missing.
+- **Where the time goes** (`summary.phase_minutes`): a phase that takes most of every ticket is
+  the place to look for a missing tool or an over-long prompt.
+- **Waiting on the human** (`summary.human_pauses`): pauses by class, the open ones, and the
+  minutes to an answer. Many `mechanical` or `routing` pauses are questions the harness could
+  answer itself; an open pause is a question nobody resolved.
+- **Follow-ups** (`summary.follow_ups`): mostly `drop` means the reviewers raise noise; mostly
+  `new_ticket` from one source means a gate is deferring work it should block on.
+- **Context pressure** (`summary.compactions`, `summary.context_max_tokens`): compactions per
+  phase, and any marked `unsafe` (work that was not on disk yet). A phase that always compacts
+  needs quieter output or a checkpoint before it.
+- **Reviewer verdicts by mode** (`summary.agent_verdicts`): a reviewer that answers `BLOCKED`
+  repeatedly is missing an input the command should hand it.
 - **Post-mortem *Instructions that changed nothing***: a retirement candidate whenever the same
   text appears in two or more tickets.
 

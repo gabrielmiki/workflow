@@ -20,7 +20,25 @@ Use the **continuation** skill on the ticket's handoff:
   `### Memory queue` in the post-mortem, list one line per lesson: the memory file (new or
   existing) and a one-line gist. `/ticket-pr-review` applies the queue after the merge.
 
-Done when: every section above is current and the queue lists every lesson.
+- **route every follow-up.** Fill the handoff's `## Follow-ups` table, one row per leftover item,
+  collected from Next steps, plan revisions, reviewer minors, and review findings that were
+  escalated or left unfixed:
+
+  | id | source | decision | tracker_id |
+  |---|---|---|---|
+  | FU-1 | `<signal id, F-NN or section>` | `new_ticket` · `comment_on <ID>` · `bundle_into FU-n` · `drop: <reason>` | `<ID>` or — |
+
+  Search the tracker first for an issue that already owns the item: `comment_on` beats a new
+  ticket. Ask the human to confirm the routing in **one** question, recorded as a pause of class
+  `routing` (`/ticket-run` "Every question to the human"). File the confirmed rows, then emit one
+  signal per row:
+  `python3 .harness/bin/h signal emit --type follow_up --ticket <ID> --phase close --kv id=FU-1
+  --kv source=<…> --kv decision=<new_ticket|comment_on|bundle_into|drop> --kv tracker_id=<…>`.
+  **Do not go on to Step 12 while Next steps lists open items and the table is empty.** Link the
+  filed ids from the Consumer Summary.
+
+Done when: every section above is current, the queue lists every lesson, and every follow-up has a
+row and a signal.
 
 ## Step 12: Scope check, rebase, PR
 1. **Scope check (G0-scope):**

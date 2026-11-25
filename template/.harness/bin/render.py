@@ -15,8 +15,15 @@ WRITE_MATCHER = "Edit|Write|MultiEdit|NotebookEdit|Bash"
 HOOK_DIR = '"$CLAUDE_PROJECT_DIR/.claude/hooks'
 
 
+def autocompact_pct(cfg) -> int:
+    """``[context] autocompact_pct``: when Claude Code compacts on its own. 0 keeps its default."""
+    value = (cfg.raw.get("context") or {}).get("autocompact_pct", 50)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 50
+
+
 def build(cfg) -> dict:
-    return {
+    context_hook = [{"type": "command", "command": f'python3 {HOOK_DIR}/context.py"'}]
+    settings = {
         "permissions": {
             "allow": [ENTRY_ALLOW, *[f"Bash({a}:*)" for a in cfg.allow]],
             "deny": [f"Bash({d}:*)" for d in cfg.deny],
@@ -31,8 +38,15 @@ def build(cfg) -> dict:
             "SubagentStop": [
                 {"hooks": [{"type": "command", "command": f'python3 {HOOK_DIR}/subagent_stop.py"'}]}
             ],
+            "PreCompact": [{"hooks": context_hook}],
+            "SessionStart": [{"matcher": "compact", "hooks": context_hook}],
+            "PostToolUse": [{"matcher": "Bash", "hooks": context_hook}],
         },
     }
+    pct = autocompact_pct(cfg)
+    if pct:
+        settings["env"] = {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": str(pct)}
+    return settings
 
 
 def render_text(cfg) -> str:

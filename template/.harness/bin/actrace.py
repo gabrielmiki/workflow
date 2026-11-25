@@ -102,7 +102,7 @@ def scan(cfg, ticket: str, scope: list[str]) -> tuple[dict[str, list[dict]], lis
 
 
 def run_tagged(cfg, ticket: str, files: list[str]) -> tuple[int | None, bool, str]:
-    """``(rc, no_tests, tail)``. No files to run is "no tests", never green."""
+    """``(rc, no_tests, output)``. No files to run is "no tests", never green."""
     if not files:
         return None, True, "no AC-tagged test files to run"
     command = (cfg.raw.get("ac") or {}).get("run")
@@ -114,7 +114,7 @@ def run_tagged(cfg, ticket: str, files: list[str]) -> tuple[int | None, bool, st
     no_tests = rc in set(ac.get("no_tests_exit_codes", [])) or any(
         re.search(pattern, out, re.MULTILINE) for pattern in ac.get("no_tests_patterns", [])
     )
-    return rc, no_tests, out.strip()[-TAIL_CHARS:]
+    return rc, no_tests, out
 
 
 def run_verify(cfg, area: str) -> dict:
@@ -149,7 +149,8 @@ def evaluate(cfg, ticket: str, expect: str = "green", only_ac: str | None = None
     untested = [ac for ac in declared if ac not in found]
     undeclared = [ac for ac in sorted(found) if ac not in st.get("acceptance_criteria", [])]
     files = [entry["file"] for ac in declared for entry in found.get(ac, [])]
-    rc, no_tests, tail = run_tagged(cfg, ticket, files)
+    rc, no_tests, output = run_tagged(cfg, ticket, files)
+    tail = output.strip()[-TAIL_CHARS:]
 
     if expect == "red":
         ok = not untested and not undeclared and rc not in (0, None) and not no_tests
@@ -167,6 +168,7 @@ def evaluate(cfg, ticket: str, expect: str = "green", only_ac: str | None = None
         "run_exit": rc,
         "no_tests": no_tests,
         "run_tail": tail,
+        "run_output": output,
         "ac_map": {ac: found.get(ac, []) for ac in sorted(set(declared) | set(found))},
         "unnamespaced": unnamespaced,  # warning only, never affects ok
     }
@@ -187,6 +189,12 @@ def main(cfg, argv: list[str]) -> int:
             raise TraceError("no ticket given and no active ticket")
         result = evaluate(cfg, ticket, args.expect, args.only_ac)
         state_mod.record_gate(cfg, ticket, result["gate"], {"ok": result["ok"]})
+        output = result.pop("run_output", None)
+        if output is not None and result.get("run_exit") is not None:
+            # The full run goes to a log; the JSON keeps the failure lines and the tail.
+            summary = proc.report(cfg, result["gate"], result["run_exit"], output)
+            result["run_log"] = summary.splitlines()[0].split("full log: ")[-1]
+            result["run_tail"] = "\n".join(summary.splitlines()[1:])
     except (TraceError, state_mod.StateError, ValueError) as exc:
         print(json.dumps({"ok": False, "gate": "G0", "error": str(exc)}))
         return 2

@@ -126,7 +126,10 @@ JSON
 ```
 - Exit `2`: the file is incomplete or breaks a rule. Fix the file, not the rule.
 - Exit `4`: **stop and ask the human** about each listed finding, with the evidence on both sides.
-  Record their decision in the handoff before going on to §3.
+  First record the pause: `h signal emit --type human_pause --ticket <ID> --kv class=technical
+  --kv question='<the findings>'` (class `compliance` for a legal, privacy or regulatory call).
+  After the answer, `h signal resolve --ref <pause id> --as '<the answer>'`. Record their
+  decision in the handoff before going on to §3.
 
 Done when: `dispose` exits 0, or the human has answered every paused finding.
 
@@ -143,7 +146,12 @@ python3 .harness/bin/h state set-status <ID> --status aborted \
 ```
 With `forge = "none"`, run `python3 .harness/bin/h gate full <ID>` on the final head instead.
 
-Green: **stop** and report "ready for your merge":
+Green: record the merge pause, write its id under the handoff's `Current state` (the session that
+runs §4 may be a new one), then **stop** and report "ready for your merge":
+```bash
+python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=merge \
+  --kv question='PR #<N> is ready for your merge'
+```
 - the reviewed SHA and the current head SHA (they differ when there were fixes; say so);
 - the disposition table (id · severity · category · disposition · commit or note);
 - the CI state on the current head;
@@ -157,7 +165,8 @@ Never merge, never enable auto-merge.
 python3 .harness/bin/h review finalize <ID>
 ```
 It verifies the merge, sets `done` and releases the guard. If the tracker closes issues from the
-PR, check the ticket closed.
+PR, check the ticket closed. Resolve the merge pause:
+`python3 .harness/bin/h signal resolve --ref <merge pause id> --as merged`.
 
 Then, with the guard released:
 1. Apply the handoff's `### Memory queue`: for each line, update the memory file or create it,

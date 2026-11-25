@@ -14,6 +14,23 @@ condition in §4 ends the loop successfully.
 Report evidence, not assertions: the command you ran, its exit code and the lines that matter, the
 agent's verdict. "Done" on its own is never a status.
 
+Run any noisy command that is not an `h` verb (a test runner, a build, a linter) through
+`python3 .harness/bin/h quiet --name <label> -- <command>`. It keeps the full log under
+`.harness/run/logs/`, prints the exit code, the failure lines and the tail, and returns the
+command's own exit code. Never pipe a check into `| tail`: the pipe reports `tail`'s exit code and
+hides a red run. The `h` verbs already print this way.
+
+### Every question to the human: record, ask, resolve
+Before **every** stop that waits on the human (the dependency go/no-go, the AC approval, a review
+finding that needs them, the merge), record the pause, then ask:
+```bash
+python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=<class> \
+  --kv question='<the question, one line>'
+```
+`<class>` is one of `ac_approval`, `technical`, `routing`, `mechanical`, `merge`, `foundation`,
+`compliance`, `adr`. It prints the pause id. After the answer:
+`python3 .harness/bin/h signal resolve --ref <pause id> --as '<the answer>'`.
+
 ## 0. Preflight
 ```bash
 python3 .harness/bin/h preflight
@@ -36,7 +53,9 @@ python3 .harness/bin/h state show <ID>
 `status` must be `in_progress`, with non-empty `allowed_paths` and `acceptance_criteria`. Anything
 else means the guard is inert and the run has no scope: a hard stop.
 
-Record each phase with `h state set-phase` as you go; the commands do it at their start.
+Record each phase with `h state set-phase` as you go; the commands do it at their start (`normalize`,
+`plan`, `red`, `green`, `g1`, `g2`, `close`, `pr-review`). It keeps a timestamped history and a
+`phase` signal, and the context hook records the context size at each change, so never skip it.
 
 ## 2. RED and GREEN (`tdd` areas)
 A `verify-only` area skips this section; its G0 runs the area's `verify` commands.
@@ -47,8 +66,10 @@ The order depends on `[ac] red`:
 
 Under this driver `/ac-green` continues to the next AC instead of stopping.
 
-**Caps.** Each red attempt on an AC is bumped and signalled (`/ac-green` Step 7). At
-`[caps] ac_iterations`, abort (§6).
+**Caps.** `h commit --ac` keeps the per-AC count: each call whose AC tests are red is one attempt
+(an `ac_iteration` signal with `cause=test`); a lint, type or secret refusal with green tests is
+not. When `h commit` exits `3` (the cap, `[caps] ac_iterations`), abort (§6): the AC was specified
+or planned wrong. Never count by hand.
 
 **Guard refusals.** Read the message. If the AC truly needs the path, run the `h state amend` it
 gives, with a real reason. If not, it was scope drift: change the code. The budget is
@@ -139,6 +160,22 @@ Then, in the same run, `/ticket-pr-review <ID>`: the cross-family review and one
 The run ends when it stops for the human. Never merge, never enable auto-merge, never set `done`.
 A blocked review (exit 3) is a stop with its reason, not a retry. Exit 4 (a finding needs the
 human) stops and asks.
+
+### Checkpoints: where a compaction is safe
+The model cannot run `/compact`; the user does, or autocompact does (`[context] autocompact_pct`,
+50% by default). The context hook records every compaction and, afterwards, re-injects the
+ticket's phase and the handoff's `Current state` and `Next steps`. So refresh those two sections
+(continuation skill) at each checkpoint:
+
+| Checkpoint | Why it is safe |
+|---|---|
+| **C1**: after the normalize approval, before RED | ACs, plan and scope are on disk; the guard is armed |
+| **C2**: between two ACs | each AC is committed by `h commit`; acceptable, not ideal |
+| **C3**: G2 green, before `/ticket-close` (the best one) | every gate verdict is in the state and the handoff |
+| **C4**: after the merge | prefer a fresh session for `finalize` and the chore PR |
+
+Never inside G1 (the evaluator iteration is not on disk yet), and never between `h review review`
+and `dispose` (the judgements are not recorded yet). The hook warns if a compaction lands there.
 
 ## 6. Abort: loudly, with the resume command
 On a cap, a failed preflight or anything you cannot resolve:

@@ -51,7 +51,11 @@ only what the change needs; a path you merely expect the guard to block is handl
 
 ### 1c. Approval
 Ask the human once, showing the ACs with their seam lines, `allowed_paths` with reasons, and the
-sweep results. Change nothing outside the conversation until the answer.
+sweep results. Change nothing outside the conversation until the answer. Record the pause before
+asking, `python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=ac_approval
+--kv question='Approve <n> ACs and <m> allowed_paths?'`, and resolve it with the answer
+(`h signal resolve --ref <pause id> --as '<approved | the changes asked>'`). A re-ask after a
+rejection is a new pause.
 
 On approval:
 1. Write the approved ACs and `allowed_paths` into the ticket's working copy,

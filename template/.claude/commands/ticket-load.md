@@ -48,7 +48,10 @@ only from: `proceed` · `proceed + note` · `dep PR first` · `wait on <ID>` · 
 `human-confirm infra`. The manifest seeds the handoff's `## Impact Analysis`.
 
 **Ask-once gate.** If any row is `dep PR first`, `stub + track` or `human-confirm infra`, ask the
-human once for go/no-go, with your recommendation. The manifest classifies and asks; it never acts
+human once for go/no-go, with your recommendation. Record the pause first,
+`python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=technical --kv
+question='<the rows and your recommendation>'`, and resolve it with the answer
+(`h signal resolve --ref <pause id> --as '<the answer>'`). The manifest classifies and asks; it never acts
 on anything outward-facing (no dependency PR, no assumption that infra exists).
 
 Done when: every dependency has a row, and any open gate has been asked.

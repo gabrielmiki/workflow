@@ -325,6 +325,7 @@ def _emit_block(cfg, state: dict, payload: dict, path: str, reason: str) -> None
                 "agent_type": payload.get("agent_type", ""),
                 "amendments_used": state.get("counters", {}).get("amendments", 0),
             },
+            session_id=payload.get("session_id") or None,
         )
     except Exception:
         return

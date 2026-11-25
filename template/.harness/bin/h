@@ -4,7 +4,7 @@
 Verbs: config · state · signal · guard · render · selftest
        trace (G0) · commit · scopecheck (G0-scope) · verdict · preflight
        ticket · gate (G0b, G2, security) · cycle
-       review (cross-family PR review)
+       review (cross-family PR review) · quiet (run a noisy command, log it, print the decision lines)
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def main(argv: list[str]) -> int:
     modules = {"trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
                "verdict": "verdict", "preflight": "preflight",
                "ticket": "ticket", "gate": "gate", "cycle": "cycle",
-               "review": "review"}
+               "review": "review", "quiet": "quiet"}
     if verb in modules:
         import importlib
 
