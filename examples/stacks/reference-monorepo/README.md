@@ -11,7 +11,7 @@ behaviour of the private project the harness was distilled from:
 | Shared tests always run in G0b | `gates.area_always` |
 | One shared test DB, so tests run serially | `gates.serial` |
 | G1 mandatory | `runtime.required` |
-| Cross-family review + shadow pilot | `[review]`, `[review.shadow]` |
+| Cross-family six-lens review, arbiter (off) | `[review]`, `[review.lenses.*]`, `[review.arbiter]` |
 | Signals shipped in a post-merge chore PR | `signals.delivery` |
 | Harness work in treehouse slots | `[worktree]` |
 

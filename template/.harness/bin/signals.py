@@ -41,7 +41,8 @@ VALID_TYPES = frozenset(
         "evaluator_verdict",   # the runtime evaluator's full JSON
         "abort",               # the run stopped early, and why
         "review_verdict",      # the cross-family PR review: published or blocked, finding counts
-        "review_disposition",  # the per-finding judgement of that review
+        "review_disposition",  # the per-finding judgement of that review, with its proof kind
+        "review_final",        # h review final: the head the human merges, after the corrections
         "hook_noop",           # a hook fired but filed nothing (the hook's health signal)
         "resolution",          # links a later outcome back to an earlier record
         # What the harness could not measure before (minutes per phase, waits on the human,
@@ -57,8 +58,9 @@ VALID_TYPES = frozenset(
     }
 )
 
-#: ``human_pause`` classes. The first five are always the human's to decide; the rest may later
-#: get a second opinion attached (the arbiter), but the human still decides.
+#: ``human_pause`` classes. The human decides every one. ``h review arbitrate`` records them, and
+#: attaches a second opinion (the arbiter, when enabled) to all but merge, foundation,
+#: compliance and adr.
 PAUSE_CLASSES = frozenset(
     {"merge", "foundation", "compliance", "adr", "ac_approval", "technical", "routing", "mechanical"}
 )
@@ -78,6 +80,7 @@ OWNED_TYPES = {
     "context_size": "the context hook",
     "agent_verdict": "the SubagentStop hook",
     "run_audit": "h audit",
+    "review_final": "h review final",
 }
 
 
@@ -290,6 +293,8 @@ def summarize(records: list[dict], **selector) -> dict:
     context_max: dict[str, int] = {}
     agents: dict[str, dict[str, int]] = {}
     audits = {"count": 0, "blocking_red": 0, "findings": {}, "exceptions": {}, "errors": []}
+    dropped, proofs, finals = 0, {}, {"count": 0, "moved_after_dispose": 0}
+    arbiter = {"answered": 0, "by_status": {}, "by_decision": {}, "agreed": 0, "disagreed": 0}
     for rec in picked:
         kind, detail = rec["type"], rec.get("detail") or {}
         by_type[kind] = by_type.get(kind, 0) + 1
@@ -304,6 +309,7 @@ def summarize(records: list[dict], **selector) -> dict:
             _group(gates, detail.get("check", "?"), rec)
             _group(causes, detail.get("cause") or "?", rec)
         elif kind == "human_pause":
+            _arbiter_tally(arbiter, detail, rec)
             _group(pauses, detail.get("class", "?"), rec)
             cell = pauses[detail.get("class", "?")]
             cell.setdefault("open", [])
@@ -352,11 +358,17 @@ def summarize(records: list[dict], **selector) -> dict:
         elif kind == "review_verdict":
             outcome = detail.get("outcome", "?")
             verdicts[outcome] = verdicts.get(outcome, 0) + 1
+            dropped += detail.get("dropped_low_confidence", 0) or 0
         elif kind == "review_disposition":
             for row in detail.get("findings", []):
                 source = row.get("source", "primary")
                 cell = dispositions.setdefault(source, {})
                 cell[row.get("disposition", "?")] = cell.get(row.get("disposition", "?"), 0) + 1
+                proof = row.get("proof", "none")
+                proofs[proof] = proofs.get(proof, 0) + 1
+        elif kind == "review_final":
+            finals["count"] += 1
+            finals["moved_after_dispose"] += 1 if detail.get("moved_after_dispose") else 0
     return {
         "window": {"tickets": tickets, "records": len(picked),
                    "from": picked[0]["at"] if picked else None, "to": picked[-1]["at"] if picked else None,
@@ -370,7 +382,9 @@ def summarize(records: list[dict], **selector) -> dict:
         "test_escapes": escapes,
         "aborts": aborts,
         "hook_noops": noops,
-        "reviews": {"verdicts": verdicts, "dispositions": dispositions},
+        "reviews": {"verdicts": verdicts, "dispositions": dispositions, "dropped_low_confidence": dropped,
+                    "proof": proofs, "final": finals},
+        "arbiter": arbiter,
         "gate_failure_causes": causes,
         "phase_minutes": phase_minutes(picked),
         "human_pauses": pauses,
@@ -380,6 +394,32 @@ def summarize(records: list[dict], **selector) -> dict:
         "agent_verdicts": agents,
         "run_audits": audits,
     }
+
+
+def _arbiter_tally(arbiter: dict, detail: dict, rec: dict) -> None:
+    """Whether the human, once they answered, picked the option the arbiter suggested.
+
+    Agreement is read from the answer text: it counts when the resolution starts with the
+    arbiter's option label (``A``, ``A: ...``, ``1 - ...``). An answer in prose is neither.
+    """
+    status = detail.get("arbiter_status") or ("answered" if detail.get("arbiter") else None)
+    if status is None:
+        return
+    arbiter["by_status"][status] = arbiter["by_status"].get(status, 0) + 1
+    answer = detail.get("arbiter")
+    if not answer:
+        return
+    arbiter["answered"] += 1
+    decision = answer.get("decision", "?")
+    arbiter["by_decision"][decision] = arbiter["by_decision"].get(decision, 0) + 1
+    option, resolved = str(answer.get("option") or "").strip(), rec.get("resolved")
+    if not option or option.lower() == "none" or not isinstance(resolved, str):
+        return
+    head = resolved.strip().split()[0].rstrip(":.)-,") if resolved.strip() else ""
+    if head.lower() == option.lower():
+        arbiter["agreed"] += 1
+    else:
+        arbiter["disagreed"] += 1
 
 
 def _parse_kv(pairs: list[str]) -> dict:

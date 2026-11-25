@@ -94,8 +94,8 @@ class Summary(RepoCase):
         signals.emit(self.cfg, "hook_noop", "-", detail={"reason": "no verdict"})
         signals.emit(self.cfg, "test_escape", "T-3", detail={"ac": "AC-01", "finding": "header missing"})
         signals.emit(self.cfg, "review_disposition", "T-3", detail={"findings": [
-            {"id": "F-01", "disposition": "fixed", "source": "primary"},
-            {"id": "S-01", "disposition": "not_reproduced", "source": "shadow:security"}]})
+            {"id": "F-01", "disposition": "fixed", "source": "lens:security", "proof": "run"},
+            {"id": "F-02", "disposition": "escalated", "source": "lens:performance", "proof": "none"}]})
         return ids
 
     def test_counts_pairings_and_ids(self):
@@ -111,7 +111,8 @@ class Summary(RepoCase):
         self.assertEqual(out["hook_noops"]["no verdict"]["count"], 1)
         self.assertEqual(out["test_escapes"][0]["finding"], "header missing")
         self.assertEqual(out["reviews"]["dispositions"],
-                         {"primary": {"fixed": 1}, "shadow:security": {"not_reproduced": 1}})
+                         {"lens:security": {"fixed": 1}, "lens:performance": {"escalated": 1}})
+        self.assertEqual(out["reviews"]["proof"], {"run": 1, "none": 1})
 
     def test_window_selectors(self):
         self.seed()

@@ -29,8 +29,9 @@ Use the **continuation** skill on the ticket's handoff:
   | FU-1 | `<signal id, F-NN or section>` | `new_ticket` · `comment_on <ID>` · `bundle_into FU-n` · `drop: <reason>` | `<ID>` or — |
 
   Search the tracker first for an issue that already owns the item: `comment_on` beats a new
-  ticket. Ask the human to confirm the routing in **one** question, recorded as a pause of class
-  `routing` (`/ticket-run` "Every question to the human"). File the confirmed rows, then emit one
+  ticket. Ask the human to confirm the routing in **one** question, recorded with
+  `h review arbitrate <ID> --class routing --question-file -` and the table on stdin
+  (`/ticket-run` "Every question to the human"). File the confirmed rows, then emit one
   signal per row:
   `python3 .harness/bin/h signal emit --type follow_up --ticket <ID> --phase close --kv id=FU-1
   --kv source=<…> --kv decision=<new_ticket|comment_on|bundle_into|drop> --kv tracker_id=<…>`.
@@ -66,7 +67,8 @@ row and a signal.
    production commit, a G1 not proven by the declared routes, and a PR table that differs from the
    suite. On a finding, fix the run, not the claim: re-run the gate (after the last commit) and
    audit again. During the warm-up (the first `[audit] warmup` tickets, report-only) paste the
-   findings into the handoff instead. Exit 2 means it could not audit: stop and say why. Paste its
+   findings into the handoff instead. Exit 2 means it could not audit: stop and ask the human why, recorded as a `technical`
+   pause. Paste its
    `exceptions` (`accepted_gap`, `g1_exception`) under **Evidence** in the PR body.
 4. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
    ticket file, the handoff, its `mutants/` diffs and `work/signals/` stay off the feature branch: they ship in the

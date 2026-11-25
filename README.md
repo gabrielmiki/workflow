@@ -109,10 +109,11 @@ The installed harness's tests live in `template/.harness/tests/` and run with
 
 ## Optional parts
 
-- **Shadow review** (`[review.shadow]`, off by default): a six-lens review of the same head,
-  read-only, that publishes nothing. Its findings are judged alongside the primary review's, and
-  each one is tagged with its source, so a retro can tell whether the shadow review earns its
-  cost. It needs node.
+- **Review mode** (`[review] mode`): the cross-family review is six independent lens sessions
+  plus an organiser that may only group their findings (`lenses`, the default, needs node), or
+  one reviewer session (`single`). `h review canary` measures the lenses on planted defects.
+- **Arbiter** (`[review.arbiter]`, off by default): a second opinion from another model,
+  attached to each question for the human. Advice only: the human always answers.
 - **Parallel harness work** (`[worktree]`): retro work runs in its own worktree beside an armed
   ticket. treehouse is supported, with `git worktree` as the fallback.
 
@@ -122,12 +123,12 @@ The installed harness's tests live in `template/.harness/tests/` and run with
 |---|---|
 | Per-ticket loop and gates | done |
 | Cross-family review | done |
-| Shadow review | done |
+| Six-lens review, canary, arbiter | done |
 | Installer | done |
 | `/harness-retro` and `/harness-triage` | done |
 
 **Third-party code.** `template/.claude/skills/pr-review/` is a third-party skill. It was
-supplied by the maintainer, vendored and generalised for the shadow review. It carries no
+supplied by the maintainer, vendored and generalised as the six-lens review. It carries no
 upstream licence file.
 
 `private/` is gitignored and must never be committed or published.

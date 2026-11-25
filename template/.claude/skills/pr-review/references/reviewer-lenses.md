@@ -25,7 +25,7 @@ Use only 🔒 Security or 🚨 Critical severity. Check selected evidence for:
 
 Second pass: enumerate every selected file and explicitly test each selected hunk against the applicable security non-negotiable. Do not report speculative vulnerabilities.
 
-**CI trust boundary.** `.github/workflows/**` (`ci-workflow-path`), `.github/scripts/**` (its own manifests included), and the root `package.json`/`package-lock.json` (`ci-invoked-code-path`) are always whole-file-selected for this lens — CI automation runs with repository credentials, so a hunk there reaches the security lens even without a keyword the hunk rules below would catch. This is a **closed list, decided on purpose**: it covers workflow YAML plus what those workflows execute with credentials, not every path a workflow might transitively touch. Widening it further is a deliberate decision (a project `[review.shadow.lenses.security]` rule or an ADR), not something to extend ad hoc the next time a review surfaces one more adjacent surface.
+**CI trust boundary.** `.github/workflows/**` (`ci-workflow-path`), `.github/scripts/**` (its own manifests included), and the root `package.json`/`package-lock.json` (`ci-invoked-code-path`) are always whole-file-selected for this lens — CI automation runs with repository credentials, so a hunk there reaches the security lens even without a keyword the hunk rules below would catch. This is a **closed list, decided on purpose**: it covers workflow YAML plus what those workflows execute with credentials, not every path a workflow might transitively touch. Widening it further is a deliberate decision (a project `[review.lenses.security]` rule or an ADR), not something to extend ad hoc the next time a review surfaces one more adjacent surface.
 
 ## 2. Requirements and definition of done
 
@@ -78,7 +78,11 @@ Check for:
 
 - new executable logic without a meaningful behavioral test at a clean seam;
 - an acceptance criterion with no executable test or smoke check;
+- an acceptance criterion whose **named outcome** (its `Then` lines: the status, the body, the state on disk, what must not have happened) no test asserts, even when a test tagged for that criterion exists and passes;
 - tests without assertions or whose only signal is “did not throw”;
+- a **permissive assertion**: one that passes for the wrong outcome as well as the right one, such as a status checked against a set that holds both success and failure, `>=` or `!=` where the criterion names one value, or a check that cannot fail;
+- an assertion **removed or weakened** by this diff (a `-` line that asserted a status, a body, a stored state or an absence, with no equal or stronger `+` line): read the removed lines of every changed test, not only the added ones;
+- an isolation or security test with no **absence** assertion (the other account's data is not returned, the field is not in the log), or with no positive control that shows the check can see anything at all;
 - constants, tautologies, duplicate tests, or tests of removed behavior;
 - tests so fully mocked that the assertion only verifies the stub;
 - assertions coupled to internal call order or names rather than observable behavior.
@@ -89,7 +93,7 @@ Second pass: enumerate each selected executable seam and its corresponding proof
 
 Review the selected packet, or the manifest-authorized full-diff fallback, for:
 
-- deletion unrelated to the stated branch purpose;
+- deletion unrelated to the stated branch purpose, including a removed test, assertion, permission check or validation;
 - nonexistent imports/symbols or wrong call signatures, confirmed by typecheck or focused lookup;
 - `TODO`, `FIXME`, or `HACK` in production code;
 - unjustified type escapes (`as any`, `# type: ignore`, unchecked casts) that hide type errors;

@@ -72,15 +72,26 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
 - **`hook_noop`**: the SubagentStop hook fired and filed nothing. Repeated, it means the
   convenience path is broken; the verdict gate still holds.
 - **`review_verdict` / `review_disposition`** (`summary.reviews`):
-  - a `fixed` finding from `source: primary` is a defect that every in-loop gate missed. Treat
+  - a `fixed` finding (any `source`) is a defect that every in-loop gate missed. Treat
     it like a `test_escape` and name the gate that should have caught it;
   - a run of `rejected_with_evidence` on one category means the reviewer prompt is noisy there;
   - `blocked` verdicts are reviewer availability, not code quality.
-- **The shadow review** (`source: shadow:<lens>`, when enabled) has to earn its cost:
-  - `confirmed_new` findings are value the primary review missed;
-  - `duplicate_of_primary` and `not_reproduced` are cost;
-  - after enough tickets, propose keeping it, tuning a lens (`[review.shadow.lenses.*]`) or
-    switching it off.
+- **The lenses** (`source: lens:<lens>`, `summary.reviews.dropped_low_confidence`):
+  - a lens whose findings are mostly `rejected_with_evidence` is noisy there;
+  - findings dropped under the bar are doubts nobody saw: many on one lens means the bar or the
+    lens text needs a look;
+  - **any proposal that changes a lens text, the lens prompt, `[review] min_confidence` or a
+    `[review.lenses]` selector names the `h review canary` runs (seeded and clean) before and
+    after.** A change that loses a caught defect or adds noise on the clean case is not
+    shipped. One run is a sample: say so.
+- **Proof by run** (`summary.reviews.proof`): `no_run` is for findings with no behaviour. Many
+  `no_run` dispositions on behaviour findings mean runs are being skipped.
+- **The final head** (`summary.reviews.final.moved_after_dispose`): how often fixes landed after
+  the dispositions were recorded, usually after a human answer.
+- **The arbiter** (`summary.arbiter`, when enabled): `agreed` and `disagreed` count answered
+  questions whose answer starts with the option label the arbiter picked. Low agreement means
+  its rubric does not match how the human decides; `unavailable` is cost with no advice. The
+  arbiter never decides; do not propose letting it.
 - **`gate_failure` causes** (`summary.gate_failure_causes`): lint and type refusals at
   `h commit` cost no AC attempt, but many of them on one check mean a `[gates] fix` command is
   missing.

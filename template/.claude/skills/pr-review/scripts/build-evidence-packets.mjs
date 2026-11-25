@@ -96,7 +96,7 @@ const REQUIREMENTS_SUMMARY_CONTRACT = {
 
 // The selectors below are stack-neutral. A project adds its own path rules, hunk rules,
 // contract notes and contract sources through `--lens-config` (written by the harness from
-// `[review.shadow.lenses.*]` in .harness/config.toml); see applyLensConfig.
+// `[review.lenses.*]` in .harness/config.toml); see applyLensConfig.
 const SELECTORS = {
   security: {
     contract: [

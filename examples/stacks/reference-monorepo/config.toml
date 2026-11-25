@@ -71,46 +71,48 @@ checks = ["docker compose -f backend/docker-compose.yml ps --status running",
           "test -f backend/.env.test"]
 
 [review]
+mode     = "lenses"                           # six lens sessions + an organiser that only groups
 command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
+organiser_command = "codex exec -m {model} -s read-only --ephemeral --skip-git-repo-check --output-schema {schema} -o {output} -C {worktree} -"
 model    = "<cross-family model slug>"
 forge    = "github"
-always_escalate = ["security", "data_loss", "isolation", "critical_path"]   # categories from .harness/review/review-schema.json
+always_escalate = ["security", "data_loss", "isolation", "critical_path"]   # categories from .harness/review/lens-schema.json
+min_confidence  = 60
 
-[review.shadow]
-enabled = true                                # pilot: six lenses, publishes nothing
-command = "codex exec -m {model} -s read-only -c agents.max_threads=8 --output-schema {schema} -o {output} -C {worktree} -"
+[review.arbiter]
+enabled = false                               # turn on to attach a second opinion to each question
 
-[review.shadow.lenses.security]
+[review.lenses.lenses.security]
 paths = { refproj-security-path = '^(?:backend/[^/]+/settings/|backend/apps/(?:accounts|critical)/|backend/apps/[^/]+/(?:permissions|authentication|middleware|tenancy|encryption|crypto)[^/]*\.py$|infra/|Dockerfile)' }
 contract_sources = ["docs/best-practices/security-guidelines.md"]
 
-[review.shadow.lenses.requirements]
+[review.lenses.lenses.requirements]
 paths = { refproj-api-contract-path = '^(?:backend/apps/[^/]+/(?:views|urls|serializers|schema)\.py$|docs/requirements/)' }
 
-[review.shadow.lenses.architecture]
+[review.lenses.lenses.architecture]
 hunks = { refproj-tenancy-or-orm = '\b(?:search_path|tenant_context|TenantContext|schema_context|INSTALLED_APPS|TENANT_APPS|SHARED_APPS|migrations\.|RunSQL|cursor\(\)|raw\()\b' }
 notes = ["Check layering (views -> services -> managers), tenant schema routing, ORM-only data access, migrations and settings.",
          "Check the ADRs in docs/adr/ that govern a selected path; an ADR exception overrides a general rule except for the AGENTS.md non-negotiables."]
 contract_sources = ["docs/best-practices/coding-standards.md", "docs/context/architecture.md"]
 
-[review.shadow.lenses.test-coverage]
+[review.lenses.lenses.test-coverage]
 contract_sources = ["docs/context/testing-strategy.md", "docs/best-practices/test-infrastructure.md"]
 
-[review.shadow.lenses.performance]
+[review.lenses.lenses.performance]
 hunks = { refproj-orm-query = '\.objects\.|\b(?:select_related|prefetch_related|annotate|aggregate|bulk_create|iterator|values_list)\s*\(' }
 contract_sources = ["docs/context/database-patterns.md"]
 
-[[review.shadow.sources]]
+[[review.lenses.sources]]
 lens = "architecture"
 paths = '^backend/apps/[^/]+/(?:views|urls|serializers|schema)\.py$'
 source = "docs/context/api-patterns.md"
 
-[[review.shadow.sources]]
+[[review.lenses.sources]]
 lens = "architecture"
 paths = '^backend/apps/[^/]+/(?:models|managers)\.py$|^backend/apps/[^/]+/migrations/'
 source = "docs/context/database-patterns.md"
 
-[review.shadow.layers]
+[review.lenses.layers]
 Mobile = '^mobile/'
 Infra  = '^infra/'
 

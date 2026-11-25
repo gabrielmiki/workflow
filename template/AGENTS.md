@@ -31,7 +31,7 @@ One ticket per session, in dependency order. Every step is a slash command in `.
 | GREEN: one AC at a time, gated commit, inline review | `/ac-green <ID> <AC-NN>` | `h commit`; cap of 3 attempts per AC |
 | Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
 | Close: handoff, post-mortem, run audit, PR, `in_review` | `/ticket-close <ID>` | `h scopecheck`; merge-base check; `h audit` |
-| Cross-family review, one correction batch | `/ticket-pr-review <ID>` | stops for the human |
+| Cross-family review (six lenses), one correction batch with a proof per finding | `/ticket-pr-review <ID>` | `h review final`; stops for the human |
 | Learn from the signals | `/harness-retro` | the human approves each change |
 
 Rules every agent follows while a ticket is armed:
@@ -42,8 +42,9 @@ Rules every agent follows while a ticket is armed:
   refused.
 - **Quiet output.** Run noisy commands through `h quiet --name <label> -- <cmd>`; never pipe a
   check into `| tail`, which hides its exit code.
-- **Questions to the human** are recorded first (`h signal emit --type human_pause`) and resolved
-  with the answer (`h signal resolve`).
+- **Questions to the human** are recorded first (`h review arbitrate <ID> --class <c>`, which may
+  attach a second opinion as advice) and resolved with the answer (`h signal resolve`). The human
+  answers every one.
 - **Evidence over assertion.** Report the command, its exit code and the lines that matter.
 - **The human merges.** Agents never merge, enable auto-merge or set a ticket `done`.
 - **Caps.** 3 attempts per AC, 3 evaluator iterations, 3 scope amendments per run. At a cap the

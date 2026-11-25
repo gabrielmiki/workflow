@@ -2,7 +2,7 @@
 //
 // The upstream skill imported its host repository's TypeScript redactors; a harness project
 // may have none, so the same two entry points live here. The token families mirror
-// .harness/bin/review.py::SECRET_PATTERNS, so the shadow review and the cross-family review
+// .harness/bin/review.py::SECRET_PATTERNS, so the evidence packets and the review output
 // refuse the same credential shapes (private keys are redacted by the builder itself).
 
 const TOKEN_RULES = [

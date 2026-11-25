@@ -81,9 +81,10 @@ Then ask the human once, showing the ACs with their seam lines, **the proof rout
 one line each (`AC-03: pin+mutant — the scan finds one owner`) with every `none` and its reason,
 `allowed_paths` with reasons, the sweep results, and the tdd-reviewer verdict with what you changed
 because of it. The human approves the routes with the ACs. Change nothing
-outside the conversation until the answer. Record the pause before asking,
-`python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=ac_approval
---kv question='Approve <n> ACs and <m> allowed_paths?'`, and resolve it with the answer
+outside the conversation until the answer. Record the pause before asking, with the whole
+question on stdin: `python3 .harness/bin/h review arbitrate <ID> --class ac_approval
+--question-file -` (`/ticket-run` "Every question to the human"; the draft state gives the
+arbiter the DRAFT handoff to read). Resolve it with the answer
 (`h signal resolve --ref <pause id> --as '<approved | the changes asked>'`). A re-ask after a
 rejection is a new pause.
 

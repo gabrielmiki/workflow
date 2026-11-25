@@ -22,14 +22,19 @@ hides a red run. The `h` verbs already print this way.
 
 ### Every question to the human: record, ask, resolve
 Before **every** stop that waits on the human (the dependency go/no-go, the AC approval, a review
-finding that needs them, the merge), record the pause, then ask:
+finding that needs them, the routing of follow-ups, the merge), record the pause, then ask:
 ```bash
-python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=<class> \
-  --kv question='<the question, one line>'
+python3 .harness/bin/h review arbitrate <ID> --class <class> --question-file - <<'Q'
+<the question as you will ask it, with its labelled options (A, B, …) and your recommendation>
+Q
 ```
 `<class>` is one of `ac_approval`, `technical`, `routing`, `mechanical`, `merge`, `foundation`,
-`compliance`, `adr`. It prints the pause id. After the answer:
-`python3 .harness/bin/h signal resolve --ref <pause id> --as '<the answer>'`.
+`compliance`, `adr`. It records the `human_pause` and prints its id. With `[review.arbiter]
+enabled` it also prints a second opinion from another model (never for `merge`, `foundation`,
+`compliance` or `adr`): attach that brief to the question as advice. **The human answers every
+question**; never act on the arbiter's answer instead. After the answer:
+`python3 .harness/bin/h signal resolve --ref <pause id> --as '<the answer>'`; start it with the
+option label the human picked (`A: …`), so a retro can tell how often the arbiter agreed.
 
 ## 0. Preflight
 ```bash
@@ -144,8 +149,8 @@ python3 .harness/bin/h signal emit --type test_escape --ticket <ID> --phase g1 \
   `[caps] eval_iterations`, abort.
 - `BLOCKED`: give it what it says is missing. If it cannot reach the app, that is a preflight
   failure. If what it needs cannot be provided, the run goes on only by the human's word: ask
-  them, with the evaluator's reason, recording the pause **in phase g1**
-  (`h signal emit --type human_pause --ticket <ID> --phase g1 --kv class=technical --kv question='…'`)
+  them, with the evaluator's reason, recording the pause while the phase is still `g1`
+  (`h review arbitrate <ID> --class technical --question-file -`, "Every question to the human")
   and resolving it with the answer. The audit then lists it as `g1_exception`, and the PR reports
   "G1 BLOCKED: human exception `<pause id>`", never PASS.
 

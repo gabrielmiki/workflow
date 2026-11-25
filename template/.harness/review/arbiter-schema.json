@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "arbiter: a second opinion on a question for the human (advice only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "decision",
+    "answer",
+    "recommendation",
+    "smallest_compliant_alternative",
+    "consequences",
+    "confidence",
+    "option"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1"
+      ]
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "decide",
+        "escalate"
+      ],
+      "description": "decide = the answer follows unambiguously from the approved ACs and plan; escalate = it needs the human. Advice either way."
+    },
+    "answer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "recommendation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "smallest_compliant_alternative": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    },
+    "consequences": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    },
+    "confidence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "option": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "The label of the option you pick, exactly as the question writes it (A, 1). 'none' when the options carry no labels or you would pick none."
+    }
+  }
+}

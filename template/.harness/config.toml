@@ -38,25 +38,32 @@ full        = "<full local gate, the same as CI>"
 # selftest  = true                 # G2 runs `h selftest` first (default); false only if CI already runs it
 
 # [review]                        # cross-family PR review (/ticket-pr-review); absent = blocked, never skipped
+# mode     = "lenses"             # lenses: six lens sessions + an organiser (needs node) | single: one reviewer
 # command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
+# organiser_command = "codex exec -m {model} -s read-only --ephemeral --skip-git-repo-check --output-schema {schema} -o {output} -C {worktree} -"
+#                                 # default = command; it runs in an empty, non-git directory
 # model    = "<a model from another family>"
 # forge    = "github"             # github (through gh) | none (local branch, printed, never posted)
 # always_escalate = ["security", "data_loss"]    # schema categories that always go to the human
 # scan_patterns   = { national_id = '<regex>' }  # personal data that must never reach a comment
-# timeout  = 1200                 # seconds per attempt; one technical retry
+# timeout  = 1200                 # seconds per session attempt; one technical retry (attempts = 2)
+# min_confidence = 60             # lens findings below it are dropped and counted; the prompt says the same
+# lens_workers   = 6              # lens sessions at once
+# node     = "node"               # the evidence builder's runtime (lenses mode)
 #
-# [review.shadow]                 # optional six-lens read-only review (needs node); publishes nothing
-# enabled  = false
-# command  = "codex exec -m {model} -s read-only -c agents.max_threads=8 --output-schema {schema} -o {output} -C {worktree} -"
-# model    = ""                   # empty = [review] model; keep it a different family from the implementer
-# runtime  = "codex"              # codex | claude: which modes/<runtime>.md the coordinator follows
-# min_confidence = 80
-# [review.shadow.lenses.security] # per lens: paths / hunks = { rule-id = '<regex>' }, notes, contract_sources
-# paths = { payments = '^src/payments/' }
-# [[review.shadow.sources]]       # a contract source attached when a changed path matches
+# [review.lenses.security]        # per lens: paths / hunks = { rule-id = '<regex>' }, notes, contract_sources
+# paths = { payments = '^src/payments/' }   # prefer a path rule: a keyword misses the hunk without it
+# [[review.lenses.sources]]       # a contract source attached when a changed path matches
 # lens = "architecture"
 # paths = '^src/payments/'
 # source = "docs/adr/0003-payments.md"
+# [review.lenses.layers]          # runtime layers for the regression lens's full-diff fallback
+# Mobile = '^mobile/'
+#
+# [review.arbiter]                # a second opinion on each question for the human; advice only
+# enabled  = false                # the human always answers; merge/foundation/compliance/adr never get one
+# command  = ""                   # default = [review] command; model too
+# timeout  = 600
 
 [permissions]                     # `h render` writes these into .claude/settings.json as Bash(<prefix>:*)
 # deny = ["git push --force", "git reset --hard", "gh pr merge"]   # the default; setting deny replaces it

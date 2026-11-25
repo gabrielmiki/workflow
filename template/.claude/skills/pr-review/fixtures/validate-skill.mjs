@@ -145,7 +145,7 @@ for (const heading of [
 }
 assert.match(lenses, /coordinated bump their contract describes/);
 assert.match(lenses, /full gate `AGENTS\.md` names/);
-assert.match(core, /modes\/shadow\.md/);
+assert.match(core, /modes\/harness\.md/);
 assert.match(packetBuilder, /applyLensConfig/);
 assert.doesNotMatch(packetBuilder, /LangGraph|Prisma|backend\/utils\/redaction/);
 assert.doesNotMatch(lenses, /schema v(?:9|10)|no unit-test runner/);

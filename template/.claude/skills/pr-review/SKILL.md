@@ -1,9 +1,9 @@
 ---
 name: pr-review
-description: Review one GitHub pull request with six independent specialist lenses, deterministic lens-specific evidence packets, an independent integration pass, deduplicated GitHub summary and inline comments. In this harness it runs only as the read-only shadow step of /ticket-pr-review (`h review shadow`) and publishes nothing; do not invoke it directly or during ordinary implementation.
+description: Review one GitHub pull request with six independent specialist lenses, deterministic lens-specific evidence packets, an independent integration pass, deduplicated GitHub summary and inline comments. In this harness it IS the cross-family review of /ticket-pr-review (`h review review`, `[review] mode = "lenses"`): six lens sessions plus an organiser that only groups their findings; do not invoke it directly or during ordinary implementation.
 ---
 
-> **Harness:** vendored from a user-supplied skill and generalised. In this repository it runs only through `python3 .harness/bin/h review shadow <ID>`, and [modes/shadow.md](modes/shadow.md) overrides this file wherever they differ: no GitHub publication, Phase 0 done by the harness, and the project's lens rules and contract sources come from `[review.shadow.lenses.*]` in `.harness/config.toml` through the builder's `--lens-config`. The upstream fixture suite is not vendored, because it reads its home repository's files; `.harness/tests/test_review_shadow.py` covers this build instead.
+> **Harness:** vendored from a user-supplied skill and generalised. In this repository it runs only through `python3 .harness/bin/h review review <ID>`, and [modes/harness.md](modes/harness.md) overrides this file wherever they differ: Phase 0 and publication done by the harness, one reviewer session per lens, an organiser that only groups, a 60% confidence floor, and the project's lens rules and contract sources from `[review.lenses.*]` in `.harness/config.toml` through the builder's `--lens-config`. The upstream fixture suite is not vendored, because it reads its home repository's files; `.harness/tests/test_p6e.py` covers this build instead.
 
 # PR review
 

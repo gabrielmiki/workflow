@@ -30,13 +30,16 @@ out = {"schema_version": "1", "reviewed_sha": ctrl.get("sha", head), "review_com
 open(sys.argv[1], "w").write(json.dumps(out))
 '''
 
-REVIEW_CONFIG = '\n[review]\ncommand = "python3 \\"$REVIEW_TOOL\\" {output}"\nmodel = "other-family-1"\nforge = "none"\n' \
+REVIEW_CONFIG = '\n[review]\ncommand = "python3 \\"$REVIEW_TOOL\\" {output}"\nmodel = "other-family-1"\nforge = "none"\nmode = "single"\n' \
                 'always_escalate = ["security", "data_loss", "isolation"]\nscan_patterns = { national_id = \'\\b\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}\\b\' }\n'
 
 
 def finding(fid, severity="major", category="correctness", file="src/app/a.py", line=1, **extra):
     return {"id": fid, "severity": severity, "category": category, "file": file, "line": line,
             "title": f"problem {fid}", "evidence": "input x gives y", "reproducible": True, **extra}
+
+
+PROOF = {"command": "pytest tests/test_a.py::test_x", "output": "before: 1 failed; after: 1 passed"}
 
 
 def quiet(fn, *args):
@@ -155,14 +158,14 @@ class Dispositions(ReviewCase):
 
     def test_rules(self):
         base = [{"id": "F-02", "disposition": "escalated", "note": "security: human"},
-                {"id": "F-03", "disposition": "fixed", "commit": "abc1234"}]
+                {"id": "F-03", "disposition": "fixed", "commit": "abc1234", "proof": PROOF}]
         cases = [
             ([{"id": "F-01", "disposition": "fixed"}] + base, "needs the commit SHA"),
             ([{"id": "F-01", "disposition": "rejected_with_evidence", "note": "nope"}] + base, "needs evidence"),
             ([{"id": "F-01", "disposition": "ignored"}] + base, "not in"),
             (base, "no disposition for F-01"),
-            ([{"id": "F-01", "disposition": "fixed", "commit": "abc1234"},
-              {"id": "F-02", "disposition": "fixed", "commit": "abc1234"}, base[1]], "must be escalated"),
+            ([{"id": "F-01", "disposition": "fixed", "commit": "abc1234", "proof": PROOF},
+              {"id": "F-02", "disposition": "fixed", "commit": "abc1234", "proof": PROOF}, base[1]], "must be escalated"),
             ([{"id": "F-09", "disposition": "escalated", "note": "x"}] + base, "unknown finding"),
         ]
         for items, fragment in cases:
@@ -172,18 +175,18 @@ class Dispositions(ReviewCase):
                 self.assertIn(fragment, out)
 
     def test_escalation_pauses_for_the_human(self):
-        code, out = self.dispose([{"id": "F-01", "disposition": "fixed", "commit": "abc1234"},
+        code, out = self.dispose([{"id": "F-01", "disposition": "fixed", "commit": "abc1234", "proof": PROOF},
                                   {"id": "F-02", "disposition": "escalated", "note": "security: human decides"},
-                                  {"id": "F-03", "disposition": "fixed", "commit": "abc1234"}])
+                                  {"id": "F-03", "disposition": "fixed", "commit": "abc1234", "proof": PROOF}])
         self.assertEqual(code, 4, out)
         self.assertEqual(self.receipt()["needs_user"], ["F-02"])
         self.assertIn("was not re-reviewed", out)
 
     def test_rejecting_a_blocking_finding_pauses_too(self):
-        code, _ = self.dispose([{"id": "F-01", "disposition": "fixed", "commit": "abc1234"},
+        code, _ = self.dispose([{"id": "F-01", "disposition": "fixed", "commit": "abc1234", "proof": PROOF},
                                 {"id": "F-02", "disposition": "escalated", "note": "security: human"},
                                 {"id": "F-03", "disposition": "rejected_with_evidence",
-                                 "note": "test_x shows the guard already rejects the empty page"}])
+                                 "note": "test_x shows the guard already rejects the empty page", "proof": PROOF}])
         self.assertEqual(code, 4)
         self.assertEqual(self.receipt()["needs_user"], ["F-02", "F-03"])
 
@@ -194,8 +197,12 @@ class Finalize(ReviewCase):
         quiet(review.main, self.cfg, ["review", "T-1"])
         self.assertIn("no published review with dispositions", quiet(review.main, self.cfg, ["finalize", "T-1"])[1])
         path = self.write("disp.json", json.dumps({"dispositions": [
-            {"id": "F-01", "disposition": "fixed", "commit": "abc1234"}]}))
+            {"id": "F-01", "disposition": "fixed", "commit": "abc1234", "proof": PROOF}]}))
         self.assertEqual(quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])[0], 0)
+        code, out = quiet(review.main, self.cfg, ["finalize", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("h review final T-1", out)
+        self.assertEqual(quiet(review.main, self.cfg, ["final", "T-1"])[0], 0)
         code, out = quiet(review.main, self.cfg, ["finalize", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("not merged", out)
