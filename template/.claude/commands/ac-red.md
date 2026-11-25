@@ -29,6 +29,12 @@ How the tests are written:
   still red at that point, and a correct GREEN would trace red and cost an attempt. Name the file
   after the AC (for example `test_<feature>_ac01.<ext>`). Helpers shared by several ACs go in a
   support module. Other tickets' tests already in a file are green and do no harm.
+- **A negative claim names its outside observation.** A Then-step that asserts absence ("not
+  logged", "nothing written"), ordering ("after the commit") or survival ("the record survives a
+  failure") is checked from **outside the mechanism**: a second connection to the store, the
+  rendered log text (not only its structured fields), a hostile client-chosen key, a receiver
+  that really fails. A check that observes only through the code under test proves nothing, and
+  the tdd-reviewer's RED mode refuses it.
 
 ## 2. Prove RED
 ```bash

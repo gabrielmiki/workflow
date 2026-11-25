@@ -30,7 +30,10 @@ Missing either: `BLOCKED — missing: [window | signal summary]`.
 
 - The summary, first. Then the raw records for a group you analyse
   (`work/signals/signals.jsonl`, or the store paths you were given). Resolutions are separate
-  records referencing an earlier `id`; the summary has already folded them.
+  records referencing an earlier `id`; the summary has already folded them. Every record carries
+  `session_id`. A ticket's sessions are the ones on its `phase` records; a record from any other
+  session was booked to the ticket only because it was armed in that checkout, so leave it out of
+  the ticket's counts and say so.
 - `## Post-mortem` and `## allowed_paths amendments` in `work/handoffs/<area>/*.md` for the
   window's tickets. The post-mortem headings are fixed (the `continuation` skill), so compare
   them across tickets: *Finding files*, *Missing automated checks*, *Standards*, *Expensive
@@ -116,6 +119,11 @@ harness component with zero triggering events across the window is a candidate. 
 self-improvement loop that can only add is a ratchet. Weigh cost against how bad it would be to
 miss what it catches. A guard that never fires may be cheap insurance, and saying so with
 `"recommendation": "keep"` is a valid answer, but the question must be asked every time.
+
+**A zero-trigger component that a pinning test covers is recommended `keep`.** Zero triggers there
+means "rare", not "dead". Grep `.harness/tests/` and the project's own tests for the component
+before recommending `retire`. The one exception: a `retire` recommendation that also names the
+pinning tests to delete and the failure they would let back in.
 
 Do not propose a change you cannot tie to specific record ids. Do not infer a pattern from a
 single ticket. Do not restate a proposal that a post-mortem or an earlier retro shows was already

@@ -1,11 +1,12 @@
 ---
-description: "Steps 1–5: Gherkin ACs, allowed_paths and the scope sweep, human approval, arm the guard, test-plan review, impact analysis, an AC-ordered plan, and the handoff"
+description: "Steps 1–5: Gherkin ACs, allowed_paths and the scope sweep, test-plan review of the draft, human approval, arm the guard, impact analysis, an AC-ordered plan, and the handoff"
 argument-hint: "<ticket-id>"
 ---
 
 **Arguments:** `$ARGUMENTS`. The first word is the ticket id, written `<ID>` below.
 
-Spec gate for **<ID>**. Steps run in order. The only pause is the approval in Step 1.
+Spec gate for **<ID>**. Steps run in order, except Step 2, which runs inside Step 1c. The only pause
+is the approval in Step 1c.
 
 ## Step 1: Acceptance criteria and scope
 
@@ -49,10 +50,22 @@ Add each hit to `allowed_paths` with a one-line reason, or record it as a follow
 only what the change needs; a path you merely expect the guard to block is handled later by
 `h state amend`, with its reason.
 
-### 1c. Approval
-Ask the human once, showing the ACs with their seam lines, `allowed_paths` with reasons, and the
-sweep results. Change nothing outside the conversation until the answer. Record the pause before
-asking, `python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=ac_approval
+### 1c. Review the draft, then approval
+**Before you ask anything**, so the human is asked once and not twice:
+1. Create a **DRAFT** handoff skeleton with the **continuation** skill at
+   `work/handoffs/<area>/<ID>-<slug>.md`, its title line marked `DRAFT — not yet approved`, so every
+   later step appends to one file.
+2. Register the draft. It files reviewer verdicts without arming the guard:
+   ```bash
+   python3 .harness/bin/h state draft <ID> --area <area> --handoff work/handoffs/<area>/<ID>-<slug>.md
+   ```
+3. Run **Step 2** (tdd-reviewer, `plan` mode) now, on the draft ACs, and fold every finding into the
+   draft wording.
+
+Then ask the human once, showing the ACs with their seam lines, `allowed_paths` with reasons, the
+sweep results, and the tdd-reviewer verdict with what you changed because of it. Change nothing
+outside the conversation until the answer. Record the pause before asking,
+`python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=ac_approval
 --kv question='Approve <n> ACs and <m> allowed_paths?'`, and resolve it with the answer
 (`h signal resolve --ref <pause id> --as '<approved | the changes asked>'`). A re-ask after a
 rejection is a new pause.
@@ -63,22 +76,25 @@ On approval:
    `python3 .harness/bin/h ticket sync <ID>`. It validates the file and mirrors it to the tracker
    (for `linear-mcp` it prints the block to post through the MCP). Ticket state is the source of
    truth; the tracker is a copy.
-2. Create the handoff skeleton with the **continuation** skill at
-   `work/handoffs/<area>/<ID>-<slug>.md`, so every later step appends to one file.
+2. Drop the `DRAFT` marker from the handoff's title line.
 3. Arm the guard:
    ```bash
    python3 .harness/bin/h state init <ID> --area <area> \
      --allowed-path '<glob>' [--allowed-path '<glob>' …] \
      --ac AC-01 [--ac AC-02 …] --handoff work/handoffs/<area>/<ID>-<slug>.md
    ```
-   It refuses a non-glob entry and any glob that reaches a foundation path.
+   It refuses a non-glob entry and any glob that reaches a foundation path. It keeps the draft's
+   verdicts, so Step 2's `verdict require` still passes.
 
-If the human rejects the draft, revise it and ask again; nothing is armed until approval.
+If the human asks for changes, revise the draft and ask again; nothing is armed until approval. If
+they reject it outright, delete the DRAFT skeleton and run `h state release <ID>`.
 
 Done when: `h state show <ID>` reports `in_progress` with the approved paths and ACs.
 
 ## Step 2: Validate the test plan (tdd-reviewer)
-`python3 .harness/bin/h state set-phase <ID> --phase normalize` (already set by `init`).
+This step runs **inside Step 1c, before the approval question**, on the draft ACs and after the
+draft is registered. Its contract is kept here, in one place.
+
 Invoke **tdd-reviewer** in `plan` mode with the full ticket text, the ACs with their seam lines,
 and the sweep results. The SubagentStop hook files its verdict. Then:
 
@@ -86,8 +102,8 @@ and the sweep results. The SubagentStop hook files its verdict. Then:
 python3 .harness/bin/h verdict require <ID> tdd-reviewer --phase normalize
 ```
 
-Fix every `NEEDS_REVISION` finding in the AC wording. If a fix changes an AC's meaning, ask the
-human again before going on.
+Fix every `NEEDS_REVISION` finding in the draft wording before asking for approval. Re-run it only
+if a fix, or a change the human asked for, changed an AC's meaning.
 
 Done when: `verdict require` exits 0 and no finding is open.
 

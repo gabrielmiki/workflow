@@ -18,7 +18,7 @@ Run the agents whose trigger matches:
 
 | Agent | Runs when | Also hand it |
 |---|---|---|
-| **tdd-reviewer** (`final` mode) | always | the ACs |
+| **tdd-reviewer** (`final` mode) | always | the ACs. It must answer the deletion question (its final-mode item 5): would deleting the implementation make a test fail? |
 | **architecture-reviewer** | the diff is structural (new modules, schemas, routing, settings, infrastructure, anything an ADR governs) | the dependency map and the relevant ADR ids |
 | **security-reviewer** | the diff touches auth, crypto, tenancy, personal data, secrets or infrastructure, or the ticket carries a security label | the output of `python3 .harness/bin/h gate security <ID>` and the list of sensitive fields touched. Without the scanner output it correctly answers BLOCKED |
 

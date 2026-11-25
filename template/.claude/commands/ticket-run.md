@@ -131,11 +131,8 @@ python3 .harness/bin/h signal emit --type test_escape --ticket <ID> --phase g1 \
 If you disagree with a finding, prove it with your own probe and put both in the handoff.
 
 ### G2: review agents and the full gate
-Run `/gate <ID>`. On any failure, record it before fixing:
-```bash
-python3 .harness/bin/h signal emit --type gate_failure --ticket <ID> --phase g2 \
-  --kv check=<check> --kv detail='<one line>'
-```
+Run `/gate <ID>`. `h gate full` records a `gate_failure` for each red command itself; do not emit
+one by hand (it would count twice). Fix the cause and re-run.
 
 ## 4. Stop condition
 The PR opens only when **G0 ∧ G0-scope ∧ G0b ∧ G1 ∧ G2** all passed (G1 may be `N/A (not

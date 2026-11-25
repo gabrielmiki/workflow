@@ -64,7 +64,13 @@ attempts:
 - a test whose outcome depends on file order or on another test's committed state;
 - a test that fails for a reason other than the missing behaviour (import, fixture, collection).
 - one test file carrying the tags of two or more ACs of this ticket. `[ac] run` runs whole files,
-  so the per-AC GREEN trace of one AC would also run the others' still-red tests.
+  so the per-AC GREEN trace of one AC would also run the others' still-red tests;
+- a **negative claim without an outside observation**. A Then-step that asserts absence ("not
+  echoed", "not logged", "nothing written"), ordering ("after commit") or survival ("the record
+  survives a failure") must be seen from outside the mechanism: a second connection to the store,
+  the rendered log text (not only its structured fields), a hostile client-chosen key, a receiver
+  that really fails. A test that observes only through the code under test is a gap, reported as
+  `"missing": "RED negative claim without an outside observation: …"`.
 
 Report each as a `coverage_gaps` entry with `"missing": "RED helper defect: …"`, set `verdict` to
 `NEEDS_REVISION` when any is present, and leave `ac_validation` empty. The ACs were judged at the
@@ -78,6 +84,10 @@ plan gate; do not re-judge them.
 3. The project's coverage floor (from `AGENTS.md` or `[gates] full`) is not lowered by the
    change.
 4. Tests sit where the project's conventions put them, with the project's required markers.
+5. **Deletion sensitivity.** For every new branch, guard or negative claim, ask: would deleting or
+   inverting the implementing line make a selected test fail? If every selected test stays green,
+   the test is vacuous: report a `coverage_gaps` entry with
+   `"missing": "deletion-insensitive: <test id> stays green without <file:line>"`.
 </final_mode>
 
 <constraints>

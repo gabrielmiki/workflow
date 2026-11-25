@@ -31,11 +31,12 @@ from pathlib import Path
 import guard
 import signals
 
-VALID_STATUSES = frozenset({"in_progress", "paused", "aborted", "in_review", "done"})
+VALID_STATUSES = frozenset({"draft", "in_progress", "paused", "aborted", "in_review", "done"})
 
 #: ``done`` is reachable only from ``in_review``, so nothing is finished without review.
 #: ``aborted`` resumes into ``in_review`` only when it was entered from there.
 TRANSITIONS: dict[str, frozenset[str]] = {
+    "draft": frozenset({"aborted"}),  # only `init` (the approval) arms it
     "in_progress": frozenset({"paused", "aborted", "in_review"}),
     "paused": frozenset({"in_progress", "aborted"}),
     "aborted": frozenset({"in_progress", "in_review"}),
@@ -106,6 +107,52 @@ def _validate_glob(cfg, pattern: str, *, label: str) -> str:
     return pattern
 
 
+def draft(cfg, ticket: str, area: str, handoff: str) -> dict:
+    """Register a ticket before its approval, so reviewer verdicts on the draft ACs can be filed.
+
+    A draft has no scope and no ACs, and ``draft`` is not an armed status: the guard stays inert.
+    ``init`` (the approval) keeps its verdicts and start time. It also writes the active pointer,
+    which the SubagentStop hook follows.
+    """
+    if not handoff:
+        raise StateError("a draft needs the --handoff path of its DRAFT skeleton")
+    if cfg.areas and area not in cfg.areas:
+        raise StateError(f"area {area!r} is not one of {sorted(cfg.areas)}")
+    prior = read(cfg, ticket)
+    if prior is not None and prior.get("status") != "draft":
+        raise StateError(f"{ticket} is already {prior.get('status')}; a draft comes before `h state init`")
+    active = active_ticket(cfg)
+    if active and active != ticket:
+        other = read(cfg, active)
+        if other and other.get("status") in guard.ARMED_STATUSES:
+            raise StateError(f"{active} is still armed ({other['status']}); release it first")
+    prior = prior or {}
+    now = _now()
+    state = _write(cfg, {
+        "ticket": ticket,
+        "area": area,
+        "loop": (cfg.areas.get(area) or {}).get("loop", "tdd"),
+        "status": "draft",
+        "phase": "normalize",
+        "created_at": prior.get("created_at") or now,
+        "started_at": prior.get("started_at") or now,
+        "phase_history": prior.get("phase_history") or [{"phase": "normalize", "at": now}],
+        "status_changed_at": now,
+        "handoff": handoff,
+        "allowed_paths": [],
+        "acceptance_criteria": [],
+        "amendments": [],
+        "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}, "commit_refusals": {}},
+        "gates": {},
+        "verdicts": prior.get("verdicts") or [],
+    })
+    cfg.active_ptr.parent.mkdir(parents=True, exist_ok=True)
+    cfg.active_ptr.write_text(ticket + "\n", encoding="utf-8")
+    if not prior:
+        _phase_signal(cfg, ticket, None, "normalize")
+    return state
+
+
 def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], handoff: str | None = None) -> dict:
     """Create the state file and point the active pointer at it. This arms the guard."""
     if not allowed_paths:
@@ -151,7 +198,8 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             "amendments": [],
             "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}, "commit_refusals": {}},
             "gates": {},
-            "verdicts": [],
+            # A draft's verdicts were given on the ACs being approved now: keep them.
+            "verdicts": list(prior.get("verdicts") or []) if prior.get("status") == "draft" else [],
         },
     )
     cfg.active_ptr.parent.mkdir(parents=True, exist_ok=True)
@@ -289,6 +337,9 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict
     if status not in TRANSITIONS.get(current, frozenset()):
         hint = " (done is reachable only from in_review: run /ticket-pr-review)" if status == "done" else ""
         raise StateError(f"{ticket}: {current} -> {status} is not an allowed transition{hint}")
+    if current == "aborted" and state.get("aborted_from") == "draft":
+        raise StateError(f"{ticket}: this run aborted before its approval and has no scope; "
+                         "re-run /ticket-normalize")
     if current == "aborted" and status == "in_review" and state.get("aborted_from") != "in_review":
         raise StateError(
             f"{ticket}: aborted -> in_review only resumes a blocked review; this abort "
@@ -379,6 +430,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--allowed-path", action="append", default=[], required=True)
     p.add_argument("--ac", action="append", default=[], required=True)
     p.add_argument("--handoff", default=None)
+    p = sub.add_parser("draft", help="register a ticket before approval (guard stays inert)")
+    p.add_argument("ticket")
+    p.add_argument("--area", required=True)
+    p.add_argument("--handoff", required=True)
     p = sub.add_parser("show", help="print the state as JSON")
     p.add_argument("ticket", nargs="?")
     p = sub.add_parser("amend", help="widen scope, with justification")
@@ -418,6 +473,9 @@ def main(cfg, argv: list[str]) -> int:
             st = init(cfg, args.ticket, args.area, args.allowed_path, args.ac, handoff=args.handoff)
             print(f"armed {st['ticket']} ({st['loop']}): {len(st['allowed_paths'])} allowed_paths, "
                   f"{len(st['acceptance_criteria'])} ACs")
+        elif args.cmd == "draft":
+            draft(cfg, args.ticket, args.area, args.handoff)
+            print(f"{args.ticket}: draft (not armed); reviewer verdicts are filed to {args.handoff}")
         elif args.cmd == "show":
             ticket = args.ticket or active_ticket(cfg)
             if not ticket:
