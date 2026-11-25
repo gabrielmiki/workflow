@@ -95,6 +95,10 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
 - **`gate_failure` causes** (`summary.gate_failure_causes`): lint and type refusals at
   `h commit` cost no AC attempt, but many of them on one check mean a `[gates] fix` command is
   missing.
+- **Fleet runs** (`h fleet scorecard <ID>` per ticket, `checkpoint` signals): the human's wait
+  against the total, and every `unattributed_gaps` entry (a long silence with no question open).
+  A gap is not anyone's time until a human labels it; never fold it into the human's wait. Many
+  gaps after the merge question mean merges wait on nobody; gaps mid-phase mean stalled workers.
 - **Where the time goes** (`summary.phase_minutes`): a phase that takes most of every ticket is
   the place to look for a missing tool or an over-long prompt.
 - **Waiting on the human** (`summary.human_pauses`): pauses by class, the open ones, and the

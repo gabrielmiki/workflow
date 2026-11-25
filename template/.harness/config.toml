@@ -18,7 +18,7 @@ loop  = "tdd"                     # tdd | verify-only
 
 [paths]
 foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
-always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**"]
+always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**", "work/drafts/**"]
 test_globs   = ["**/tests/**", "**/*_test.*", "**/*.test.*"]
 
 [ac]
@@ -93,6 +93,21 @@ allow = [                         # run without a prompt. The guard still refuse
 #
 # [quiet]                         # h quiet / h trace / h gate / h commit print only the lines that name a cause
 # cause_patterns = ['^MY-TOOL ERROR']   # added to the generic defaults
+#
+# [worktree]                      # slots for the retro and for fleet workers
+# tool    = "git"                 # git (git worktree) | treehouse (leases; falls back to git if missing)
+# include = [".env.test"]         # untracked files a fresh slot needs, copied from the main checkout
+# isolate = "<script>"            # gives a slot its own test resources; a failure refuses the slot
+# prepare = ["<install deps>"]    # run in a fresh fleet slot (e.g. a package install); a failure is a warning
+#
+# [fleet]                         # /fleet: parallel /ticket-run workers under one lead session (needs tmux)
+# max_workers     = 3             # only the human raises it
+# model           = ""            # empty = Claude Code's default; `spawn --model` overrides
+# effort          = ""            # low | medium | high | xhigh | max; empty = the default
+# permission_mode = "auto"        # auto | default | acceptEdits | plan (bypassPermissions is refused)
+# silent_minutes  = 30            # a worker with no signal or transcript write for this long is `silent`
+# gap_minutes     = 30            # scorecard: a longer silence with no question open is listed
+# drafts          = "work/drafts/"   # gitignored; a worker's drafts for the human; must be in always_allow
 
 [caps]
 ac_iterations   = 3

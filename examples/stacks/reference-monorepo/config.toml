@@ -32,7 +32,7 @@ verify = ["just infra-preview staging", "cd infra && uv run pytest -m ac -q"]
 [paths]
 foundation   = ["AGENTS.md", "CLAUDE.md", "backend/pyproject.toml",
                 "docs/adr/**", "docs/design/**", "docs/context/**"]
-always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**"]
+always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**", "work/drafts/**"]
 test_globs   = ["backend/**/tests/**/*.py", "infra/tests/**/*.py", "mobile/**/*.test.ts"]
 extra_harness_paths = ["scripts/check.sh", ".semgrep/rules/**"]   # added to Tier B
 
@@ -124,6 +124,11 @@ delivery = "chore-pr"                         # chore-pr (default) | harness-dat
 tool    = "treehouse"                         # falls back to git worktree if not installed
 include = ["backend/.env.test", "backend/.env.dev"]
 isolate = "scripts/isolate-slot.sh"           # project hook: per-slot test DB and cache db
+prepare = ["cd mobile && npm ci --no-audit --no-fund"]   # a fresh slot has no node_modules
+
+[fleet]
+max_workers     = 3
+permission_mode = "auto"
 
 [audit]
 warmup         = 3

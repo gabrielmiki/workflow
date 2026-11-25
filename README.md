@@ -116,6 +116,9 @@ The installed harness's tests live in `template/.harness/tests/` and run with
   attached to each question for the human. Advice only: the human always answers.
 - **Parallel harness work** (`[worktree]`): retro work runs in its own worktree beside an armed
   ticket. treehouse is supported, with `git worktree` as the fallback.
+- **Fleet** (`/fleet`, `[fleet]`, needs tmux): several `/ticket-run` workers at once, one per
+  worktree and tmux window, under one lead session that relays their questions to the human and
+  compacts them at the safe checkpoints. It never merges.
 
 ## Status
 
@@ -124,6 +127,7 @@ The installed harness's tests live in `template/.harness/tests/` and run with
 | Per-ticket loop and gates | done |
 | Cross-family review | done |
 | Six-lens review, canary, arbiter | done |
+| Fleet | done |
 | Installer | done |
 | `/harness-retro` and `/harness-triage` | done |
 

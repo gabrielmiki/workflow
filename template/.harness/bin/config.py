@@ -30,6 +30,7 @@ KNOWN_SECTIONS = frozenset(
     {
         "project", "tracker", "areas", "paths", "ac", "gates", "runtime", "preflight",
         "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet", "mutant", "audit",
+        "fleet",
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
@@ -133,7 +134,8 @@ def load(root: Path | None = None) -> Config:
     if not isinstance(paths, dict):
         raise ConfigError("[paths] must be a table")
     foundation = _str_list(paths, "foundation", "paths")
-    always_allow = _str_list(paths, "always_allow", "paths", ("work/handoffs/**", "work/retros/**", "work/tickets/**"))
+    always_allow = _str_list(paths, "always_allow", "paths",
+                             ("work/handoffs/**", "work/retros/**", "work/tickets/**", "work/drafts/**"))
     harness = BUILTIN_HARNESS + _str_list(paths, "extra_harness_paths", "paths")
 
     from guard import glob_to_re, matches_any  # local import: guard imports nothing from here at load
@@ -228,6 +230,21 @@ def load(root: Path | None = None) -> Config:
         raise ConfigError("audit.warmup must be a non-negative integer (0 = blocking from the first ticket)")
     _str_list(audit, "non_production", "audit")
 
+    worktree = raw.get("worktree", {})
+    if not isinstance(worktree, dict):
+        raise ConfigError("[worktree] must be a table")
+    _str_list(worktree, "include", "worktree")
+    _str_list(worktree, "prepare", "worktree")
+    fleet = raw.get("fleet", {})
+    if not isinstance(fleet, dict):
+        raise ConfigError("[fleet] must be a table")
+    if fleet.get("permission_mode") == "bypassPermissions":
+        raise ConfigError("fleet.permission_mode = bypassPermissions is refused: the deny list and the guard "
+                          "must apply in every slot")
+    drafts = fleet.get("drafts", "work/drafts/")
+    if not isinstance(drafts, str) or not drafts or drafts.startswith("/") or ".." in drafts.split("/"):
+        raise ConfigError("fleet.drafts must be a repo-relative folder")
+
     return Config(
         root=root,
         raw=raw,
@@ -261,4 +278,10 @@ def check(cfg: Config) -> list[str]:
         warnings.append("no [areas.*] defined: handoffs go to work/handoffs/_default and G0b has nothing to run")
     if not cfg.foundation:
         warnings.append("paths.foundation is empty: Tier A protects nothing")
+    from guard import matches_any
+
+    drafts = (cfg.raw.get("fleet") or {}).get("drafts", "work/drafts/").rstrip("/") + "/"
+    if not matches_any(drafts + "x.md", cfg.always_allow):
+        warnings.append(f"fleet.drafts {drafts!r} is not under paths.always_allow: a fleet worker cannot write "
+                        "its drafts for the human there")
     return warnings

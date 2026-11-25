@@ -207,6 +207,10 @@ ticket's phase and the handoff's `Current state` and `Next steps`. So refresh th
 Never inside G1 (the evaluator iteration is not on disk yet), and never between `h review review`
 and `dispose` (the judgements are not recorded yet). The hook warns if a compaction lands there.
 
+Under `/fleet` the worker rules (in the system prompt) make C1 and C3 hard stops: refresh the
+handoff, `h signal emit --type checkpoint --ticket <ID> --kv name=C1` (or `C3`), and end the
+turn. The lead compacts the session and sends `FLEET CONTINUE`.
+
 ## 6. Abort: loudly, with the resume command
 On a cap, a failed preflight or anything you cannot resolve:
 ```bash

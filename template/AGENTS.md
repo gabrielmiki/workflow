@@ -32,6 +32,7 @@ One ticket per session, in dependency order. Every step is a slash command in `.
 | Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
 | Close: handoff, post-mortem, run audit, PR, `in_review` | `/ticket-close <ID>` | `h scopecheck`; merge-base check; `h audit` |
 | Cross-family review (six lenses), one correction batch with a proof per finding | `/ticket-pr-review <ID>` | `h review final`; stops for the human |
+| Several tickets in parallel: one worker per slot, this session relays | `/fleet <ID> …` | never merges; `h fleet status` |
 | Learn from the signals | `/harness-retro` | the human approves each change |
 
 Rules every agent follows while a ticket is armed:

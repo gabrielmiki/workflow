@@ -55,6 +55,7 @@ VALID_TYPES = frozenset(
         "context_size",        # the context hook, at each phase change: {phase, tokens}
         "agent_verdict",       # the SubagentStop hook: every reviewer verdict, BLOCKED included
         "run_audit",           # h audit: {ok, report_only, findings: ["<check>:<gate>"], exceptions}
+        "checkpoint",          # a fleet worker waits at C1 or C3 for the lead to compact it: {name}
     }
 )
 
@@ -64,6 +65,9 @@ VALID_TYPES = frozenset(
 PAUSE_CLASSES = frozenset(
     {"merge", "foundation", "compliance", "adr", "ac_approval", "technical", "routing", "mechanical"}
 )
+
+#: ``checkpoint`` names: where a fleet worker stops for the lead to compact it.
+CHECKPOINTS = frozenset({"C1", "C3"})
 
 #: ``follow_up`` decisions: where a leftover item went.
 FOLLOW_UP_DECISIONS = frozenset({"new_ticket", "comment_on", "bundle_into", "drop"})
@@ -99,6 +103,8 @@ def _check_detail(event_type: str, detail: dict) -> None:
             raise SignalError(f"human_pause class {detail.get('class')!r} not in {sorted(PAUSE_CLASSES)}")
         if not str(detail.get("question") or "").strip():
             raise SignalError("human_pause needs the question that was asked (--kv question=…)")
+    if event_type == "checkpoint" and detail.get("name") not in CHECKPOINTS:
+        raise SignalError(f"checkpoint name {detail.get('name')!r} not in {sorted(CHECKPOINTS)} (--kv name=C1)")
     if event_type == "follow_up" and detail.get("decision") not in FOLLOW_UP_DECISIONS:
         raise SignalError(
             f"follow_up decision {detail.get('decision')!r} not in {sorted(FOLLOW_UP_DECISIONS)}"

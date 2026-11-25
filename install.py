@@ -6,8 +6,9 @@ with different content is a conflict, and with any conflict nothing is written u
 ``--skip-existing`` keeps the existing files and installs the rest. Re-running over an install is
 a no-op. It also:
 
-* appends a marked block to the target's ``.gitignore`` (runtime state stays out of git, the signal
-  store stays in);
+* appends a marked block to the target's ``.gitignore`` (runtime state and the fleet's drafts for
+  the human stay out of git, the signal store stays in), and one to ``.gitattributes`` that merges
+  the signal store with ``merge=union``, so two signals PRs that both append keep both sides;
 * adds a CI workflow that runs ``h config``, ``h render --check`` and ``h selftest`` on every PR
   (``--ci github``, the default when the target uses GitHub), or prints those commands for another
   CI (``--ci none``);
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import tomllib
 import re
 import shutil
 import subprocess
@@ -42,7 +44,14 @@ GITIGNORE_END = "# <<< harness"
 GITIGNORE_BLOCK = f"""{GITIGNORE_BEGIN}
 .harness/run/
 __pycache__/
-# work/signals/signals.jsonl is tracked on purpose: it is the input to /harness-retro.
+{{drafts}}
+# {{store}} is tracked on purpose: it is the input to /harness-retro.
+{GITIGNORE_END}
+"""
+ATTRIBUTES_BEGIN = "# >>> harness (install.py)"
+ATTRIBUTES_BLOCK = f"""{ATTRIBUTES_BEGIN}
+# Signals PRs only append: a local merge keeps both sides (GitHub's update button does not).
+{{store}} merge=union
 {GITIGNORE_END}
 """
 CI_COMMANDS = ("python3 .harness/bin/h config", "python3 .harness/bin/h render --check",
@@ -126,14 +135,37 @@ def check_target(target: Path) -> None:
         raise InstallError(f"install at the repository root ({top}), not in a subdirectory")
 
 
-def gitignore_text(target: Path) -> str | None:
-    """The new ``.gitignore`` content, or ``None`` when the block is already there."""
-    path = target / ".gitignore"
+def config_facts(config: Path | None) -> dict:
+    """The installed config's signal store and fleet drafts folder, for the two marked blocks."""
+    source = config if config is not None else TEMPLATE / ".harness/config.toml"
+    try:
+        raw = tomllib.loads(source.read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        raw = {}
+    store = (raw.get("signals") or {}).get("store") or "work/signals/signals.jsonl"
+    drafts = ((raw.get("fleet") or {}).get("drafts") or "work/drafts/").rstrip("/") + "/"
+    return {"store": store, "drafts": drafts}
+
+
+def _marked(path: Path, begin: str, block: str) -> str | None:
+    """``path``'s new content with ``block`` appended, or ``None`` when the block is already there."""
     current = path.read_text() if path.is_file() else ""
-    if GITIGNORE_BEGIN in current:
+    if begin in current:
         return None
     sep = "" if not current or current.endswith("\n") else "\n"
-    return current + sep + ("\n" if current else "") + GITIGNORE_BLOCK
+    return current + sep + ("\n" if current else "") + block
+
+
+def gitignore_text(target: Path, facts: dict | None = None) -> str | None:
+    """The new ``.gitignore`` content, or ``None`` when the block is already there."""
+    facts = facts or config_facts(None)
+    return _marked(target / ".gitignore", GITIGNORE_BEGIN, GITIGNORE_BLOCK.format(**facts))
+
+
+def gitattributes_text(target: Path, facts: dict | None = None) -> str | None:
+    """The new ``.gitattributes`` content, or ``None`` when the block is already there."""
+    facts = facts or config_facts(None)
+    return _marked(target / ".gitattributes", ATTRIBUTES_BEGIN, ATTRIBUTES_BLOCK.format(**facts))
 
 
 def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_existing: bool = False,
@@ -153,7 +185,9 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
             same.append(rel)
         else:
             conflicts.append(rel)
-    ignore = gitignore_text(target)
+    facts = config_facts(config)
+    ignore = gitignore_text(target, facts)
+    attributes = gitattributes_text(target, facts)
 
     if conflicts and not skip_existing:
         out(f"{len(conflicts)} file(s) already exist with other content; nothing was written:")
@@ -180,7 +214,11 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         out(f"  {'would update' if dry_run else 'update'} .gitignore (harness block)")
         if not dry_run:
             (target / ".gitignore").write_text(ignore)
-    if not new and ignore is None and not conflicts:
+    if attributes is not None:
+        out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store: merge=union)")
+        if not dry_run:
+            (target / ".gitattributes").write_text(attributes)
+    if not new and ignore is None and attributes is None and not conflicts:
         out("Nothing to do: the harness is already installed and unchanged.")
     if dry_run:
         out(f"Dry run: {len(new)} to add, {len(same)} already in place, {len(conflicts)} kept.")

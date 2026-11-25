@@ -90,6 +90,14 @@ class FreshInstall(InstallCase):
         tracked = subprocess.run(["git", "-C", str(self.target), "check-ignore", "-q",
                                   "work/signals/signals.jsonl"])
         self.assertEqual(tracked.returncode, 1)
+        drafts = subprocess.run(["git", "-C", str(self.target), "check-ignore", "-q", "work/drafts/AGENTS.md"])
+        self.assertEqual(drafts.returncode, 0)
+
+    def test_the_signal_store_merges_by_union(self):
+        self.run_install("--ci", "none")
+        res = subprocess.run(["git", "-C", str(self.target), "check-attr", "merge", "work/signals/signals.jsonl"],
+                             capture_output=True, text=True)
+        self.assertIn("merge: union", res.stdout)
 
     def test_rerun_is_a_no_op(self):
         self.run_install("--ci", "github")
@@ -123,6 +131,7 @@ class Conflicts(InstallCase):
         self.assertIn("conflict AGENTS.md", out)
         self.assertFalse((self.target / ".harness").exists())
         self.assertFalse((self.target / ".gitignore").exists())
+        self.assertFalse((self.target / ".gitattributes").exists())
 
     def test_skip_existing_keeps_ours_and_installs_the_rest(self):
         code, out = self.run_install("--skip-existing", "--ci", "none")
