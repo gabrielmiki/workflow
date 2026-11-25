@@ -56,6 +56,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -173,26 +174,30 @@ def settings(cfg) -> dict:
 
 def lens_settings(cfg) -> dict:
     """``[review.lenses]``: the project's lens selectors, handed to the evidence builder."""
-    raw = _review_raw(cfg).get("lenses") or {}
+    return parse_lens_rules(_review_raw(cfg).get("lenses") or {}, "review.lenses")
+
+
+def parse_lens_rules(raw, where: str) -> dict:
+    """Check lens selectors (``[review.lenses]``, or a canary case's ``lenses.toml``)."""
     if not isinstance(raw, dict):
-        raise state_mod.StateError("[review.lenses] must be a table")
+        raise state_mod.StateError(f"[{where}] must be a table")
     sources, layers = raw.get("sources") or [], raw.get("layers") or {}
     lenses = {k: v for k, v in raw.items() if k not in ("sources", "layers")}
     unknown = sorted(set(lenses) - set(LENSES))
     if unknown:
-        raise state_mod.StateError(f"review.lenses: unknown lens {unknown}; lenses are {list(LENSES)}")
+        raise state_mod.StateError(f"{where}: unknown lens {unknown}; lenses are {list(LENSES)}")
     rules = [(f"{lens}.{kind}.{rid}", rx) for lens, extra in lenses.items()
              for kind in ("paths", "hunks") for rid, rx in ((extra or {}).get(kind) or {}).items()]
     rules += [(f"layers.{name}", rx) for name, rx in layers.items()]
     for i, src in enumerate(sources):
         if src.get("lens") not in (*LENSES, "all") or not src.get("source"):
-            raise state_mod.StateError(f"review.lenses.sources[{i}] needs a lens (or 'all'), paths and source")
+            raise state_mod.StateError(f"{where}.sources[{i}] needs a lens (or 'all'), paths and source")
         rules.append((f"sources[{i}].paths", src.get("paths")))
-    for where, rx in rules:
+    for rule_at, rx in rules:
         try:
             re.compile(rx)
         except (re.error, TypeError) as exc:
-            raise state_mod.StateError(f"review.lenses.{where}: invalid regex: {exc}") from None
+            raise state_mod.StateError(f"{where}.{rule_at}: invalid regex: {exc}") from None
     return {"lenses": lenses, "sources": sources, "layers": layers}
 
 
@@ -1291,6 +1296,21 @@ def _load_case(case_dir: Path) -> dict:
         raise CanaryError(f"{case_dir}: a case has either a tree/ directory or base/head commits, not both or neither")
     if has_commits and not case.get("base"):
         raise CanaryError(f"{case_dir}: a commit case needs base and head")
+    case["lens_rules"] = None
+    rules_file = case_dir / "lenses.toml"
+    if rules_file.is_file():
+        if has_commits:
+            raise CanaryError(f"{case_dir}: lenses.toml is for a tree/ case; a commit case is reviewed with the "
+                              "project's own [review.lenses]")
+        try:
+            raw = tomllib.loads(rules_file.read_text(encoding="utf-8"))
+            noted = sorted(lens for lens, extra in raw.items() if isinstance(extra, dict) and "notes" in extra)
+            if noted:
+                raise CanaryError(f"{case_dir}: lenses.toml gives notes for {noted}: a lens reads notes, so they "
+                                  "could tell it the answer. Use path or hunk rules only")
+            case["lens_rules"] = parse_lens_rules(raw, f"{case_dir.name}/lenses.toml")
+        except (OSError, tomllib.TOMLDecodeError, state_mod.StateError) as exc:
+            raise CanaryError(f"{case_dir}: {exc}") from None
     for i, d in enumerate(case.get("expected", [])):
         lines = d.get("lines")
         if not (d.get("id") and d.get("what") and d.get("file") and isinstance(lines, list) and len(lines) == 2):
@@ -1306,8 +1326,9 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
     Blind by construction: the reviewed checkout holds no case (refused if it has
     ``.harness/review/canary``), a planted commit reuses the head's own message and author (or
     a neutral message for a tree case), and scoring happens here, outside what a lens reads.
-    A ``tree/`` case is reviewed with the builder's default selectors: the project's
-    ``[review.lenses]`` rules are written for the project's paths, not the case's.
+    A ``tree/`` case is reviewed with its own ``lenses.toml`` rules, or with the builder's
+    default selectors when it has none: the project's ``[review.lenses]`` rules are written for
+    the project's paths, not the case's. A commit case uses the project's rules.
     """
     case_dir = Path(case_dir)
     case = _load_case(case_dir)
@@ -1338,13 +1359,16 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         if reviewed == base:
             raise CanaryError(f"{case_dir}: the case changes nothing (give change.patch or seeded.patch)")
         diff = _git_ok(worktree, "diff", base, reviewed)
-        lens_conf = {"lenses": {}, "sources": [], "layers": {}} if tree_case else None
+        lens_conf = None
+        if tree_case:
+            lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
         results = lens_pass(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
     finally:
         _cleanup(cfg, worktree)
     conf = settings(cfg)
     report = {"case": case.get("name") or case_dir.name, "base": base, "reviewed": reviewed,
               "planted": (case_dir / "seeded.patch").is_file(), "model": conf["model"],
+              "lens_rules": ("case" if case["lens_rules"] else "default") if tree_case else "project",
               "seconds": round((datetime.datetime.now(datetime.UTC) - started).total_seconds()),
               **score(case.get("expected", []), results, conf["min_confidence"])}
     return (EXIT_OK if report["caught"] == report["of"] else EXIT_MISSED), report

@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -444,9 +445,38 @@ class Canary(LensCase):
         report = json.loads(out[out.index("{"):])
         self.assertEqual((report["caught"], report["of"]), (3, 3))
         self.assertEqual([e["lens"] for e in report["extra"]], ["performance"])  # not a lens of H2
+        self.assertEqual(report["lens_rules"], "case")
+        self.assertEqual(self.built[-1]["lens_conf"]["lenses"],
+                         {"security": {"paths": {"access-control": "^src/docs/access\\.py$"}}})
         built = self.built[-1]["diff"]
         self.assertIn("now <= share.expires_at", built)
         self.assertIn('can_read("cy", doc(Share(group="eng", revoked=True))', built)
+
+    def case_with_rules(self, rules):
+        case = Path(tempfile.mkdtemp()) / "c"
+        self.addCleanup(shutil.rmtree, case.parent)
+        shutil.copytree(CANARY / "sharing-seeded", case)
+        (case / "lenses.toml").write_text(rules)
+        return case
+
+    def test_a_case_lens_file_is_checked(self):
+        for name, rules, fragment in [
+                ("notes", "[security]\nnotes = ['look at the group branch']\n", "notes"),
+                ("bad regex", "[security]\npaths = { a = '(' }\n", "invalid regex"),
+                ("unknown lens", "[style]\npaths = { a = 'x' }\n", "unknown lens")]:
+            with self.subTest(name):
+                code, out = self.canary(self.case_with_rules(rules))
+                self.assertEqual(code, 2, out)
+                self.assertIn(fragment, out)
+
+    def test_a_commit_case_may_not_bring_lens_rules(self):
+        case = self.case_with_rules("[security]\npaths = { a = 'x' }\n")
+        shutil.rmtree(case / "tree")
+        data = json.loads((case / "case.json").read_text())
+        (case / "case.json").write_text(json.dumps({**data, "base": "HEAD~1", "head": "HEAD"}))
+        with self.assertRaises(review.CanaryError) as ctx:
+            review._load_case(case)
+        self.assertIn("tree/ case", str(ctx.exception))
 
     def test_the_clean_case_counts_noise(self):
         self.lens_control(findings={"security": [lf("src/catalog/paging.py", 14)]})
@@ -454,6 +484,7 @@ class Canary(LensCase):
         self.assertEqual(code, 0, out)
         report = json.loads(out[out.index("{"):])
         self.assertEqual((report["of"], len(report["extra"]), report["planted"]), (0, 1, False))
+        self.assertEqual((report["lens_rules"], self.built[-1]["lens_conf"]["lenses"]), ("default", {}))
         self.assertNotIn("+    start = page * size", self.built[-1]["diff"])
 
     def test_a_commit_case_keeps_the_heads_message_and_refuses_a_checkout_with_cases(self):
