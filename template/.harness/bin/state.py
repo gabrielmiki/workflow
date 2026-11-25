@@ -47,6 +47,17 @@ AMENDMENT_HEADING = "## allowed_paths amendments"
 _ROOT_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
 _BREAK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
+#: How G1 will prove each AC, declared when the guard is armed and approved with the ACs.
+#: "Can a test be written?" (normalize) and "can G1 observe it?" are two questions; this asks the
+#: second one before the code exists.
+#:
+#: * ``probe``      the running app, through ``[runtime] probe``;
+#: * ``pin+mutant`` a static pin or a test-only seam, shown able to fail on a saved broken variant;
+#: * ``none``       nothing: the human accepts the gap, with a written reason.
+PROOF_ROUTES = ("probe", "pin+mutant", "none")
+#: A reason must say what cannot be observed and what would make it observable.
+MIN_ROUTE_REASON_CHARS = 20
+
 
 class StateError(ValueError):
     """The operation would put the ticket state into an untrustworthy shape."""
@@ -153,8 +164,58 @@ def draft(cfg, ticket: str, area: str, handoff: str) -> dict:
     return state
 
 
-def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], handoff: str | None = None) -> dict:
-    """Create the state file and point the active pointer at it. This arms the guard."""
+def _split(spec: str, flag: str) -> tuple[str, str]:
+    ac, sep, value = spec.partition("=")
+    if not sep or not ac.strip() or not value.strip():
+        raise StateError(f"{flag} {spec!r} must read AC-NN=<value>")
+    return ac.strip(), value.strip()
+
+
+def parse_acs(cfg, ac_specs: list[str], reason_specs: list[str]) -> tuple[list[str], dict | None, dict]:
+    """``--ac AC-NN[=<route>]`` and ``--route-reason AC-NN=<why>`` → (ids, routes or None, reasons).
+
+    With ``[runtime]`` configured every AC needs a route. Without it G1 is N/A, so routes are
+    optional, but all-or-none, and ``probe`` is refused: there is nothing to probe with.
+    """
+    ids, routes = [], {}
+    for spec in ac_specs:
+        ac, route = _split(spec, "--ac") if "=" in spec else (spec.strip(), None)
+        if ac in ids:
+            raise StateError(f"{ac} is declared twice")
+        ids.append(ac)
+        if route is not None:
+            routes[ac] = route
+    reasons = dict(_split(spec, "--route-reason") for spec in reason_specs)
+    runtime = "runtime" in cfg.raw
+    if not routes and not reasons and not runtime:
+        return ids, None, {}
+    for ac in ids:
+        route = routes.get(ac)
+        if route is None:
+            raise StateError(f"{ac} has no proof route: write --ac {ac}=<route>, one of {', '.join(PROOF_ROUTES)}")
+        if route not in PROOF_ROUTES:
+            raise StateError(f"{ac}: unknown proof route {route!r} (one of {', '.join(PROOF_ROUTES)})")
+        if route == "probe" and not runtime:
+            raise StateError(f"{ac}: route probe needs [runtime] probe in config; use pin+mutant or none")
+        if route == "none" and len(reasons.get(ac, "")) < MIN_ROUTE_REASON_CHARS:
+            raise StateError(
+                f"{ac}: route none needs --route-reason {ac}='<what cannot be observed, and what would make "
+                f"it observable>' (at least {MIN_ROUTE_REASON_CHARS} characters)")
+    for ac in reasons:
+        if ac not in ids:
+            raise StateError(f"--route-reason given for {ac}, which is not an AC of this ticket")
+        if routes.get(ac) != "none":
+            raise StateError(f"--route-reason given for {ac}, whose route is not none")
+    return ids, routes, reasons
+
+
+def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], handoff: str | None = None,
+         proof_routes: dict | None = None, route_reasons: dict | None = None) -> dict:
+    """Create the state file and point the active pointer at it. This arms the guard.
+
+    ``proof_routes`` (from :func:`parse_acs`) is recorded as given; a state without routes is
+    judged at G1 as before: every AC by ``probe``.
+    """
     if not allowed_paths:
         raise StateError("allowed_paths must list at least one glob")
     if not acs:
@@ -195,6 +256,8 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             "handoff": handoff,
             "allowed_paths": paths,
             "acceptance_criteria": list(acs),
+            **({"proof_routes": dict(proof_routes), "route_reasons": dict(route_reasons or {})}
+               if proof_routes is not None else {}),
             "amendments": [],
             "counters": {"amendments": 0, "eval_iterations": 0, "ac_iterations": {}, "commit_refusals": {}},
             "gates": {},
@@ -428,7 +491,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("ticket")
     p.add_argument("--area", required=True)
     p.add_argument("--allowed-path", action="append", default=[], required=True)
-    p.add_argument("--ac", action="append", default=[], required=True)
+    p.add_argument("--ac", action="append", default=[], required=True, metavar="AC-NN[=ROUTE]",
+                   help=f"an AC and its proof route ({' | '.join(PROOF_ROUTES)})")
+    p.add_argument("--route-reason", action="append", default=[], metavar="AC-NN=WHY",
+                   help="required for an AC whose route is none")
     p.add_argument("--handoff", default=None)
     p = sub.add_parser("draft", help="register a ticket before approval (guard stays inert)")
     p.add_argument("ticket")
@@ -470,9 +536,13 @@ def main(cfg, argv: list[str]) -> int:
         return 2
     try:
         if args.cmd == "init":
-            st = init(cfg, args.ticket, args.area, args.allowed_path, args.ac, handoff=args.handoff)
+            acs, routes, reasons = parse_acs(cfg, args.ac, args.route_reason)
+            st = init(cfg, args.ticket, args.area, args.allowed_path, acs, handoff=args.handoff,
+                      proof_routes=routes, route_reasons=reasons)
             print(f"armed {st['ticket']} ({st['loop']}): {len(st['allowed_paths'])} allowed_paths, "
                   f"{len(st['acceptance_criteria'])} ACs")
+            if routes:
+                print("proof routes: " + ", ".join(f"{ac}={routes[ac]}" for ac in acs))
         elif args.cmd == "draft":
             draft(cfg, args.ticket, args.area, args.handoff)
             print(f"{args.ticket}: draft (not armed); reviewer verdicts are filed to {args.handoff}")

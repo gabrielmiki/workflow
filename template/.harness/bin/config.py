@@ -29,7 +29,7 @@ BUILTIN_HARNESS = (
 KNOWN_SECTIONS = frozenset(
     {
         "project", "tracker", "areas", "paths", "ac", "gates", "runtime", "preflight",
-        "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet",
+        "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet", "mutant",
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
@@ -210,6 +210,15 @@ def load(root: Path | None = None) -> Config:
             re.compile(pattern_)
         except re.error as exc:
             raise ConfigError(f"quiet.cause_patterns entry {pattern_!r} is not a valid regex: {exc}") from exc
+
+    mutant = raw.get("mutant", {})
+    if not isinstance(mutant, dict):
+        raise ConfigError("[mutant] must be a table")
+    if "run" in mutant and (not isinstance(mutant["run"], str) or "{test}" not in mutant["run"]):
+        raise ConfigError("mutant.run must be a command containing {test}")
+    codes = mutant.get("fail_exit_codes", [1])
+    if not isinstance(codes, list) or not codes or not all(isinstance(c, int) and c > 0 for c in codes):
+        raise ConfigError("mutant.fail_exit_codes must be a list of positive exit codes")
 
     return Config(
         root=root,

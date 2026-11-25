@@ -56,7 +56,7 @@ row and a signal.
    If the merge base is not the tip of `origin/<default_branch>`, the branch was built on another
    unmerged branch. Stop and say so: that base lands first, then this branch rebases.
 3. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
-   ticket file, the handoff and `work/signals/` stay off the feature branch: they ship in the
+   ticket file, the handoff, its `mutants/` diffs and `work/signals/` stay off the feature branch: they ship in the
    chore PR after the merge.
 4. **Move to `in_review`**, not `done`:
    ```bash
@@ -67,8 +67,10 @@ row and a signal.
    stops at "ready for your merge". The human merges; `gh pr merge` is denied.
 6. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and
    releases the guard (`done` is reachable only from `in_review`). Then ship the ticket file, the
-   handoff and `work/signals/signals.jsonl` in a `chore(<ID>): harness signals` PR cut from a fresh default
-   branch. They are the audit trail: amendments, gate failures, verdicts, dispositions.
+   handoff, **every mutant diff of this ticket** (`<the handoff's folder>/mutants/<ID>-*.diff`, the
+   evidence G1 cites for a `pin+mutant` AC) and `work/signals/signals.jsonl` in a
+   `chore(<ID>): harness signals` PR cut from a fresh default branch. `git status --short` of the
+   handoff folder must be empty after that commit. They are the audit trail: amendments, gate failures, verdicts, dispositions.
    `/harness-retro` learns only from what was shipped.
 
 Done when: the PR is open, `h state show <ID>` reports `in_review`, and `/ticket-pr-review` has

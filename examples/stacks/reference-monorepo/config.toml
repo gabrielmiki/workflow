@@ -59,7 +59,11 @@ serial      = true                            # one shared test DB: never run tw
 [runtime]
 required = true                               # G1 must pass; N/A is not allowed for this project
 up       = "just backend-up"
+prepare  = "just probe-db-migrate"            # the probe database on this branch's schema
 probe    = "uv run --project backend python scripts/probe.py"
+
+[mutant]
+run = "cd backend && {root}/backend/.venv/bin/python -m pytest -p no:cacheprovider -q {test}"   # {test} relative to backend/
 
 [preflight]
 checks = ["docker compose -f backend/docker-compose.yml ps --status running",

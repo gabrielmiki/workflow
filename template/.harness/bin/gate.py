@@ -4,11 +4,16 @@ local gate) and the security scanners that feed security-reviewer.
     h gate g0b <ID> [--base REF]   [gates] area over the touched areas' test dirs + area_always
     h gate full <ID>               ``h selftest``, then [gates] full: the same gate CI runs
     h gate security <ID>           [gates] security: every scanner, all output printed
+    h gate prepare <ID>            [runtime] up, then [runtime] prepare: the app G1 will probe
 
 Each gate records its outcome in the ticket state (``G0b``, ``G2``, ``security-scan``), so a later
 step can check it instead of trusting a sentence. G0b and G2 emit one ``gate_failure`` per red
 command. Scanner output is evidence for the reviewer, which triages it, so a red scanner records
 the gate but emits no signal.
+
+**prepare** runs before G1 so the evaluator probes an app that is up and current (a database
+migrated to this branch, fixtures loaded). A probe against a stale database judges the wrong
+code: one original run got five PASS and one BLOCKED from the same unmigrated database.
 
 **G2** runs the harness's own tests first (``[gates] selftest``, default on), so a broken guard or
 gate fails the ticket that is about to rely on it. Inside ``h selftest`` that step is skipped
@@ -37,8 +42,8 @@ import scopecheck
 import signals
 import state as state_mod
 
-SCOPES = ("g0b", "full", "security")
-RECORD = {"g0b": "G0b", "full": "G2", "security": "security-scan"}
+SCOPES = ("g0b", "full", "security", "prepare")
+RECORD = {"g0b": "G0b", "full": "G2", "security": "security-scan", "prepare": "G1-prepare"}
 TAIL = 2000
 SELFTEST_ENV = "HARNESS_SELFTEST"
 
@@ -111,6 +116,13 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
         for index, entry in enumerate(proc.entries(template, "gates.area")):
             out.append((f"area[{index}]", proc.fill(entry["run"], area_dirs=absolute, ticket=ticket)))
         return out, notes + [f"dirs: {' '.join(dirs)}"]
+    if scope == "prepare":
+        runtime = cfg.raw.get("runtime") or {}
+        out = []
+        for key in ("up", "prepare"):
+            for i, e in enumerate(proc.entries(runtime.get(key), f"runtime.{key}")):
+                out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)))
+        return out, ([] if out else ["[runtime] up and prepare are not configured"])
     key = "full" if scope == "full" else "security"
     entries = proc.entries(gates.get(key), f"gates.{key}")
     if not entries:
@@ -132,7 +144,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         configured = not any("not configured" in n for n in notes)
         if scope == "full" and not configured:
             raise ValueError("[gates] full is required: it is the gate CI runs")
-        label = "no scanner configured" if scope == "security" else "nothing to run"
+        label = {"security": "no scanner configured", "prepare": "nothing to prepare"}.get(scope, "nothing to run")
         print(f"==> {RECORD[scope]}: {label}")
         result = {"ok": True, "ran": [], "note": label}
         state_mod.record_gate(cfg, ticket, RECORD[scope], result)

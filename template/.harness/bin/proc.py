@@ -47,11 +47,16 @@ def quote(paths) -> str:
     return " ".join(shlex.quote(str(p)) for p in paths)
 
 
-def sh(command: str, cwd: Path, timeout: float | None = None) -> tuple[int, str]:
-    """Run ``command`` through the shell. Returns ``(rc, stdout+stderr)``; never raises on rc."""
+def sh(command: str, cwd: Path, timeout: float | None = None, env: dict | None = None) -> tuple[int, str]:
+    """Run ``command`` through the shell. Returns ``(rc, stdout+stderr)``; never raises on rc.
+    ``env`` adds variables to the inherited environment."""
+    import os
+
+    full_env = {**os.environ, **env} if env else None
     try:
         proc = subprocess.run(  # noqa: S602 — the command comes from the project's own config
-            command, shell=True, cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout
+            command, shell=True, cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout,
+            env=full_env,
         )
     except subprocess.TimeoutExpired as exc:
         return 124, f"timed out after {timeout}s: {exc}"

@@ -109,9 +109,26 @@ with `amend --break` and the cause named. A `verify-only` area skips G0b.
 If `[runtime]` is not configured, write `G1: N/A (not configured)` in the handoff and go on. N/A is
 never a pass, and `runtime.required = true` makes it a stop.
 
-Otherwise, invoke **runtime-evaluator** with the ticket id, the full Gherkin of every AC and
-`git diff --name-only origin/<default_branch>...HEAD`. It drives the running app only through
-`[runtime] probe`. Then:
+Otherwise, first make sure the app it will probe is up and current:
+```bash
+python3 .harness/bin/h gate prepare <ID>
+```
+It runs `[runtime] up` and `[runtime] prepare` (a database migrated to this branch, for example).
+Exit 0 is required: a probe against a stale app judges the wrong code.
+
+**Every `pin+mutant` AC has its break saved as a diff** before G1, at
+`<the handoff's folder>/mutants/<ID>-AC-NN-<name>.diff`. Make the break in the code under test
+(never in a test or the harness), `git diff -- <file> > <that path>`, then `git apply -R <that path>`
+and confirm `git status` is clean for the file. Prove it yourself first:
+`python3 .harness/bin/h mutant <ID> --ac AC-NN --diff <path> --test <test id>` must print
+`"result": "killed"`. The evaluator runs the same command; a diff that no longer applies to `HEAD`
+(`does_not_apply`) fails the AC, so save it again after any later change to that file.
+
+Then invoke **runtime-evaluator** with the ticket id, the full Gherkin of every AC,
+`git diff --name-only origin/<default_branch>...HEAD`, and the **proof routes** exactly as the state
+holds them (`proof_routes` and `route_reasons` of `h state show <ID>`, or `proof_routes: none
+recorded`). Never hand it a route the state does not hold. It drives the running app only through
+`[runtime] probe`, and runs `h mutant` for a `pin+mutant` AC. Then:
 ```bash
 python3 .harness/bin/h verdict require <ID> runtime-evaluator --phase g1
 python3 .harness/bin/h signal emit --type evaluator_verdict --ticket <ID> --phase g1 --detail-json '<the verdict JSON>'
@@ -127,6 +144,11 @@ python3 .harness/bin/h signal emit --type test_escape --ticket <ID> --phase g1 \
   `[caps] eval_iterations`, abort.
 - `BLOCKED`: give it what it says is missing. If it cannot reach the app, that is a preflight
   failure.
+
+A `PASS` counts when every AC is proven by its declared route: `probe` with probe evidence,
+`pin+mutant` with the pin passing and a killed mutant, `none` reported as `accepted_gap`. A route
+that fails at G1 is a finding to fix, not a reason to change the route: a new route is a new
+approval question.
 
 If you disagree with a finding, prove it with your own probe and put both in the handoff.
 
@@ -144,14 +166,15 @@ Run `/ticket-close <ID>`. The PR body is evidence, not narrative:
 - **Delivered, by AC**: one line per `AC-NN`.
 - **Interfaces**: functions, endpoints, commands, migrations, schemas added or changed.
 - **Evidence**: the G0 AC → test table, the tail of the full gate, the evaluator's probes and
-  per-AC results (or `G1: N/A (not configured)`).
+  per-AC results with each AC's route (or `G1: N/A (not configured)`). An AC declared `none`
+  is written "AC-NN not proven: accepted gap: `<reason>`", never as a pass.
 - **Merge danger**: is the change a one-way door (data migration, published API, deleted data) or
   a two-way door (revert the commit)? Its blast radius: who or what breaks if it is wrong.
 - **Scope amendments**: each one with its reason, or "none".
 - **Signals**: `python3 .harness/bin/h signal tail -n 20`.
 
-The ticket file, the handoff and `work/signals/` stay off the feature branch; they ship in the chore PR after the
-merge.
+The ticket file, the handoff, its `mutants/` diffs and `work/signals/` stay off the feature branch;
+they ship in the chore PR after the merge.
 
 Then, in the same run, `/ticket-pr-review <ID>`: the cross-family review and one correction batch.
 The run ends when it stops for the human. Never merge, never enable auto-merge, never set `done`.

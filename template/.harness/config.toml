@@ -66,6 +66,17 @@ allow = [                         # run without a prompt. The guard still refuse
   # "git push", "gh pr create",   # outward-facing: needed for an unattended run (h cycle) to open its PR
 ]
 
+# [runtime]                       # G1: the running app the runtime-evaluator probes; absent = G1 is N/A
+# required = true
+# up       = "<start the app>"    # h gate prepare runs up, then prepare, before G1
+# prepare  = "<migrate its database to this branch>"
+# probe    = "<the probe command>"
+#
+# [mutant]                        # h mutant: a pin shown to fail on a saved broken variant (proof route pin+mutant)
+# run             = "<test command> {test}"   # default: [ac] run with {files} = the test; {root} = the real checkout
+# fail_exit_codes = [1]           # exit codes that mean "a test failed"; any other non-zero is "broken"
+# timeout         = 600
+#
 # [context]
 # autocompact_pct = 50            # when Claude Code compacts on its own (h render writes it); 0 = Claude's default
 #

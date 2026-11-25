@@ -94,6 +94,10 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
 - **Context pressure** (`summary.compactions`, `summary.context_max_tokens`): compactions per
   phase, and any marked `unsafe` (work that was not on disk yet). A phase that always compacts
   needs quieter output or a checkpoint before it.
+- **Proof routes**: the `runtime-evaluator` `agent_verdict` records carry `ac_routes` (route and
+  evidence sources per AC) and `ac_status`. Count `accepted_gap` ACs (route `none`) per ticket: a
+  rising share means the probe is too narrow again. A `pin+mutant` AC that failed on
+  `does_not_apply` means the saved break went stale.
 - **Reviewer verdicts by mode** (`summary.agent_verdicts`): a reviewer that answers `BLOCKED`
   repeatedly is missing an input the command should hand it.
 - **Post-mortem *Instructions that changed nothing***: a retirement candidate whenever the same

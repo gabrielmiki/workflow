@@ -169,12 +169,12 @@ class EntryPoint(RepoCase):
 
     def test_config_check_and_state_via_h(self):
         self.assertEqual(self.h("config", "check").returncode, 0)
-        res = self.h("state", "init", "T-3", "--area", "core", "--allowed-path", "src/**", "--ac", "AC-01")
+        res = self.h("state", "init", "T-3", "--area", "core", "--allowed-path", "src/**", "--ac", "AC-01=probe")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.h("state", "active").stdout.strip(), "T-3")
 
     def test_hook_shim_blocks_out_of_scope_write(self):
-        self.h("state", "init", "T-3", "--area", "core", "--allowed-path", "src/**", "--ac", "AC-01")
+        self.h("state", "init", "T-3", "--area", "core", "--allowed-path", "src/**", "--ac", "AC-01=probe")
         shim = BIN.parent.parent / ".claude" / "hooks" / "pretooluse.py"
         if not shim.is_file():
             self.skipTest("hook shim not installed next to this .harness/")

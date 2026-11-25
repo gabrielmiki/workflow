@@ -171,7 +171,8 @@ PR, check the ticket closed. Resolve the merge pause:
 Then, with the guard released:
 1. Apply the handoff's `### Memory queue`: for each line, update the memory file or create it,
    after checking that no existing file already covers the lesson.
-2. Ship the ticket file, the handoff and `work/signals/signals.jsonl` in a
+2. Ship the ticket file, the handoff, this ticket's mutant diffs (`<the handoff's folder>/mutants/<ID>-*.diff`)
+   and `work/signals/signals.jsonl` in a
    `chore(<ID>): harness signals` PR cut from a fresh default branch, as `/ticket-close` Step 12
    describes.
 

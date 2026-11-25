@@ -22,7 +22,22 @@ tagged `AC-NN`:
   written to other subsystems. A rule that holds on the route the AC named often fails on another
   route or channel;
 - one **seam line** per AC: the public interface its test will call (`Seam: <function, endpoint,
-  command>`). It is approved together with the AC, so RED never waits for a question.
+  command>`). It is approved together with the AC, so RED never waits for a question;
+- one **proof line** per AC: how G1 will prove it, decided now and not after the code exists
+  (`Proof: <route> — <what will be observed>`). "A test can be written" and "G1 can observe it"
+  are two questions; ask the second one here:
+
+  | Route | Use it when | G1 needs |
+  |---|---|---|
+  | `probe` | the behaviour shows in the running app: a request, a command, a stored record | `[runtime] probe` output |
+  | `pin+mutant` | the AC is a static pin (a source or structure check) or lives behind a test-only seam | the pin passing, and failing on a named broken variant |
+  | `none` | no route reaches it; the human accepts the gap | a written reason: what cannot be observed, and what would make it observable |
+
+  `probe` is the default: pick another route only when you can say what the probe cannot reach.
+  Read `.claude/agents/runtime-evaluator.md` ("What you may run") before you decide. Without
+  `[runtime]` in the config, G1 is N/A and `probe` is refused: use `pin+mutant` or `none`, or no
+  routes at all. For each `pin+mutant` AC, name the broken variant in the plan (Step 4): the exact
+  line and what it becomes.
 
 **Bug tickets** (type or label `bug`) get the diagnosis first, and the ACs come from it:
 1. a command that reproduces the bug, run and shown failing;
@@ -62,8 +77,10 @@ only what the change needs; a path you merely expect the guard to block is handl
 3. Run **Step 2** (tdd-reviewer, `plan` mode) now, on the draft ACs, and fold every finding into the
    draft wording.
 
-Then ask the human once, showing the ACs with their seam lines, `allowed_paths` with reasons, the
-sweep results, and the tdd-reviewer verdict with what you changed because of it. Change nothing
+Then ask the human once, showing the ACs with their seam lines, **the proof route of every AC** on
+one line each (`AC-03: pin+mutant — the scan finds one owner`) with every `none` and its reason,
+`allowed_paths` with reasons, the sweep results, and the tdd-reviewer verdict with what you changed
+because of it. The human approves the routes with the ACs. Change nothing
 outside the conversation until the answer. Record the pause before asking,
 `python3 .harness/bin/h signal emit --type human_pause --ticket <ID> --kv class=ac_approval
 --kv question='Approve <n> ACs and <m> allowed_paths?'`, and resolve it with the answer
@@ -81,10 +98,14 @@ On approval:
    ```bash
    python3 .harness/bin/h state init <ID> --area <area> \
      --allowed-path '<glob>' [--allowed-path '<glob>' …] \
-     --ac AC-01 [--ac AC-02 …] --handoff work/handoffs/<area>/<ID>-<slug>.md
+     --ac AC-01=probe [--ac AC-02=pin+mutant …] [--route-reason AC-NN='<why the gap is accepted>'] \
+     --handoff work/handoffs/<area>/<ID>-<slug>.md
    ```
-   It refuses a non-glob entry and any glob that reaches a foundation path. It keeps the draft's
-   verdicts, so Step 2's `verdict require` still passes.
+   It refuses a non-glob entry and any glob that reaches a foundation path. With `[runtime]`
+   configured it refuses an AC with no route, an unknown route, and `none` without
+   `--route-reason`. It keeps the draft's verdicts, so Step 2's `verdict require` still passes.
+   The routes are part of what the human approved: changing one later is a new approval question,
+   then a re-init.
 
 If the human asks for changes, revise the draft and ask again; nothing is armed until approval. If
 they reject it outright, delete the DRAFT skeleton and run `h state release <ID>`.
@@ -95,14 +116,16 @@ Done when: `h state show <ID>` reports `in_progress` with the approved paths and
 This step runs **inside Step 1c, before the approval question**, on the draft ACs and after the
 draft is registered. Its contract is kept here, in one place.
 
-Invoke **tdd-reviewer** in `plan` mode with the full ticket text, the ACs with their seam lines,
-and the sweep results. The SubagentStop hook files its verdict. Then:
+Invoke **tdd-reviewer** in `plan` mode with the full ticket text, the ACs with their seam and proof
+lines, and the sweep results. It answers two questions per AC: can a test be written, and can the
+declared route reach it. The SubagentStop hook files its verdict. Then:
 
 ```bash
 python3 .harness/bin/h verdict require <ID> tdd-reviewer --phase normalize
 ```
 
-Fix every `NEEDS_REVISION` finding in the draft wording before asking for approval. Re-run it only
+Fix every `NEEDS_REVISION` finding (an untestable AC, an implausible route) in the draft before
+asking for approval. Re-run it only
 if a fix, or a change the human asked for, changed an AC's meaning.
 
 Done when: `verdict require` exits 0 and no finding is open.

@@ -51,6 +51,18 @@ Check each AC:
    `no hit`). A missing id is an issue.
 7. Flag every AC that can only be verified through the full running system (real database
    roles, routing, background jobs): a unit-level mock cannot prove it.
+8. **Each AC's proof route can reach it.** An AC arrives with a `Proof:` line: `probe`,
+   `pin+mutant` or `none`. Judge whether G1 can observe it that way:
+   - `probe`: the checker's whole reach is `[runtime] probe` (read its documented subcommands).
+     An AC about a pure function no entry point calls, a source-level pin, or a seam that exists
+     only in a test setup is **not** reachable by `probe`.
+   - `pin+mutant`: fits a static pin or a test-only seam, and needs one named broken variant the
+     test must fail on. Refuse it for behaviour the running app shows: that is `probe`, and a pin
+     there proves less.
+   - `none`: needs a reason saying what cannot be observed and what would make it observable.
+     Refuse it when `probe` or `pin+mutant` fits.
+   An AC with no `Proof:` line (when the others have one), or with a route that cannot reach it,
+   gets `"route_plausible": false` and a `route_issue` naming the route that fits.
 </plan_mode>
 
 <red_mode>
@@ -106,7 +118,9 @@ Return a single JSON object, and nothing else:
   "blocked_reason": null,
   "ac_validation": [
     {"ac": "AC-01", "testable": true, "issues": ["ambiguous qualifier 'fast'"],
-     "suggested_fix": "response P95 < 800 ms"}
+     "suggested_fix": "response P95 < 800 ms",
+     "route": "probe", "route_plausible": true,
+     "route_issue": "only when false: why the route cannot reach the AC, and which one fits"}
   ],
   "coverage_gaps": [
     {"target": "path/to/module::handle", "missing": "test for the error branch",
@@ -120,7 +134,8 @@ Return a single JSON object, and nothing else:
 }
 ```
 
-`verdict` is `NEEDS_REVISION` if any AC is untestable, any gap is blocking, any RED helper defect is
+`verdict` is `NEEDS_REVISION` if any AC is untestable, any AC's `route_plausible` is false, any gap
+is blocking, any RED helper defect is
 present, or any required infrastructure is `MISSING`; otherwise `READY`.
 </output_format>
 
