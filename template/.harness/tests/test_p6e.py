@@ -433,6 +433,21 @@ class Canary(LensCase):
         self.assertEqual([d["caught"] for d in report["defects"]], [True, False, False])
         self.assertEqual(len(report["extra"]), 1)  # performance may not catch S3
 
+    def test_the_sharing_case_scores_each_defect_on_its_lines(self):
+        # one hit per defect, on the planted line that holds it, by a lens allowed to catch it
+        self.lens_control(findings={"regression": [lf("src/docs/access.py", 16)],
+                                    "security": [lf("src/docs/access.py", 21)],
+                                    "test-coverage": [lf("tests/test_access.py", 32)],
+                                    "performance": [lf("src/docs/access.py", 21)]})
+        code, out = self.canary(CANARY / "sharing-seeded")
+        self.assertEqual(code, 0, out)
+        report = json.loads(out[out.index("{"):])
+        self.assertEqual((report["caught"], report["of"]), (3, 3))
+        self.assertEqual([e["lens"] for e in report["extra"]], ["performance"])  # not a lens of H2
+        built = self.built[-1]["diff"]
+        self.assertIn("now <= share.expires_at", built)
+        self.assertIn('can_read("cy", doc(Share(group="eng", revoked=True))', built)
+
     def test_the_clean_case_counts_noise(self):
         self.lens_control(findings={"security": [lf("src/catalog/paging.py", 14)]})
         code, out = self.canary(CANARY / "pagination-clean")
@@ -544,7 +559,9 @@ class Shipped(unittest.TestCase):
             self.assertNotRegex(text.lower(), r"django|tenant|lgpd|kotlin|pulumi|firstmate")
 
     def test_cases_load(self):
-        for case in ("pagination-seeded", "pagination-clean"):
+        cases = sorted(p.name for p in CANARY.iterdir() if p.is_dir())
+        self.assertEqual(cases, ["pagination-clean", "pagination-seeded", "sharing-clean", "sharing-seeded"])
+        for case in cases:
             with self.subTest(case):
                 loaded = review._load_case(CANARY / case)
                 self.assertTrue(loaded["ac_text"].strip())

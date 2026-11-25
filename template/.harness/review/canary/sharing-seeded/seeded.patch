@@ -1,0 +1,41 @@
+diff --git a/src/docs/access.py b/src/docs/access.py
+index 13c89e8..3bf4225 100644
+--- a/src/docs/access.py
++++ b/src/docs/access.py
+@@ -12,13 +12,11 @@ def can_read(user, doc, groups, now):
+     return any(_grants(share, user, groups, now) for share in doc.shares)
+ 
+ 
+-def _active(share, now):
+-    if share.revoked:
+-        return False
+-    return share.expires_at is None or now < share.expires_at
++def _not_expired(share, now):
++    return share.expires_at is None or now <= share.expires_at
+ 
+ 
+ def _grants(share, user, groups, now):
+     if share.group is not None:
+-        return user in groups.get(share.group, set()) and _active(share, now)
+-    return share.user == user and _active(share, now)
++        return user in groups.get(share.group, set()) and _not_expired(share, now)
++    return share.user == user and not share.revoked and _not_expired(share, now)
+diff --git a/tests/test_access.py b/tests/test_access.py
+index e5743cc..bdad2a3 100644
+--- a/tests/test_access.py
++++ b/tests/test_access.py
+@@ -18,7 +18,7 @@ def test_the_owner_reads():  # @ac(CANARY-2:AC-01)
+ def test_a_direct_share_reads_until_it_expires():  # @ac(CANARY-2:AC-02)
+     share = Share(user="ana", expires_at=NOW)
+     assert can_read("ana", doc(share), GROUPS, NOW - timedelta(seconds=1))
+-    assert not can_read("ana", doc(share), GROUPS, NOW)
++    assert not can_read("ana", doc(share), GROUPS, NOW + timedelta(seconds=1))
+ 
+ 
+ def test_a_group_share_reads_for_its_members_only():  # @ac(CANARY-2:AC-03)
+@@ -29,4 +29,4 @@ def test_a_group_share_reads_for_its_members_only():  # @ac(CANARY-2:AC-03)
+ 
+ def test_a_revoked_share_grants_nothing():  # @ac(CANARY-2:AC-04)
+     assert not can_read("ana", doc(Share(user="ana", revoked=True)), GROUPS, NOW)
+-    assert not can_read("bo", doc(Share(group="eng", revoked=True)), GROUPS, NOW)
++    assert not can_read("cy", doc(Share(group="eng", revoked=True)), GROUPS, NOW)

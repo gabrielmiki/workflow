@@ -41,3 +41,5 @@ missed · `2` the case is malformed · `3` the lens run was blocked.
 |---|---|
 | `pagination-seeded` | A small paging module and its tests, with three defects: an off-by-one offset, a fail-open on an unknown account, and two weakened tests |
 | `pagination-clean` | The same change with nothing planted: the noise baseline |
+| `sharing-seeded` | A document read-access check and its tests, harder: a boundary flip and a fail-open on revoked group shares hidden in a tidy-up, and two tests that keep their shape but pass for the wrong reason |
+| `sharing-clean` | The same change with nothing planted: the noise baseline for `sharing-seeded` |
