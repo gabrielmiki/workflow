@@ -94,6 +94,9 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
 - **Context pressure** (`summary.compactions`, `summary.context_max_tokens`): compactions per
   phase, and any marked `unsafe` (work that was not on disk yet). A phase that always compacts
   needs quieter output or a checkpoint before it.
+- **Run audits** (`summary.run_audits`): findings by check, blocking reds and exceptions. A
+  repeated `gate_stale` means gates are run before the last commit; a repeated `evidence_mismatch`
+  means the PR table is written from memory. Count `g1_exception` per ticket.
 - **Proof routes**: the `runtime-evaluator` `agent_verdict` records carry `ac_routes` (route and
   evidence sources per AC) and `ac_status`. Count `accepted_gap` ACs (route `none`) per ticket: a
   rising share means the probe is too narrow again. A `pin+mutant` AC that failed on

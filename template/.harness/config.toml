@@ -77,6 +77,10 @@ allow = [                         # run without a prompt. The guard still refuse
 # fail_exit_codes = [1]           # exit codes that mean "a test failed"; any other non-zero is "broken"
 # timeout         = 600
 #
+# [audit]                         # h audit at /ticket-close: did the gates really run, green, after the last commit?
+# warmup         = 3              # report-only for the first N audited tickets; 0 = blocking from the start
+# non_production = ["**/*.md", "docs/**"]   # changes here do not make a gate stale (tests and evidence never do)
+#
 # [context]
 # autocompact_pct = 50            # when Claude Code compacts on its own (h render writes it); 0 = Claude's default
 #

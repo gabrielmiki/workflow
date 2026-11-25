@@ -275,7 +275,7 @@ def append_to_handoff(handoff: Path, obj: dict, agent: str) -> str:
     return "inserted"
 
 
-def file_verdict(cfg, ticket: str, agent: str, obj: dict) -> dict:
+def file_verdict(cfg, ticket: str, agent: str, obj: dict, via: str = "file") -> dict:
     """Record ``obj`` in state and the handoff. Idempotent on content."""
     import state as state_mod
 
@@ -287,7 +287,7 @@ def file_verdict(cfg, ticket: str, agent: str, obj: dict) -> dict:
     digest = verdict_hash(obj)
     handoff = _handoff_path(cfg, st)
     handoff_result = append_to_handoff(handoff, obj, agent) if handoff else "no handoff"
-    recorded = state_mod.record_verdict(cfg, ticket, agent, digest, obj.get("verdict"))
+    recorded = state_mod.record_verdict(cfg, ticket, agent, digest, obj.get("verdict"), via=via)
     return {"hash": digest, "handoff": handoff_result, "state": recorded}
 
 
@@ -405,7 +405,7 @@ def hook(cfg, raw: str) -> str:
         log(reason)
         _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id)
         return "noop:no-verdict"
-    result = file_verdict(cfg, ticket, agent_type, obj)
+    result = file_verdict(cfg, ticket, agent_type, obj, via="hook")
     log(f"filed {agent_type} {result['hash']} -> state; handoff: {result['handoff']}")
     if result["state"]:
         extra = {"hash": result["hash"]}

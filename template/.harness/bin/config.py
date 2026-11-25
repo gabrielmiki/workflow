@@ -29,7 +29,7 @@ BUILTIN_HARNESS = (
 KNOWN_SECTIONS = frozenset(
     {
         "project", "tracker", "areas", "paths", "ac", "gates", "runtime", "preflight",
-        "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet", "mutant",
+        "review", "signals", "worktree", "caps", "permissions", "verdicts", "context", "quiet", "mutant", "audit",
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
@@ -219,6 +219,14 @@ def load(root: Path | None = None) -> Config:
     codes = mutant.get("fail_exit_codes", [1])
     if not isinstance(codes, list) or not codes or not all(isinstance(c, int) and c > 0 for c in codes):
         raise ConfigError("mutant.fail_exit_codes must be a list of positive exit codes")
+
+    audit = raw.get("audit", {})
+    if not isinstance(audit, dict):
+        raise ConfigError("[audit] must be a table")
+    warmup = audit.get("warmup", 3)
+    if not isinstance(warmup, int) or isinstance(warmup, bool) or warmup < 0:
+        raise ConfigError("audit.warmup must be a non-negative integer (0 = blocking from the first ticket)")
+    _str_list(audit, "non_production", "audit")
 
     return Config(
         root=root,

@@ -53,6 +53,7 @@ VALID_TYPES = frozenset(
         "compaction_resumed",  # the context hook, after a compaction: {phase}
         "context_size",        # the context hook, at each phase change: {phase, tokens}
         "agent_verdict",       # the SubagentStop hook: every reviewer verdict, BLOCKED included
+        "run_audit",           # h audit: {ok, report_only, findings: ["<check>:<gate>"], exceptions}
     }
 )
 
@@ -76,6 +77,7 @@ OWNED_TYPES = {
     "compaction_resumed": "the context hook",
     "context_size": "the context hook",
     "agent_verdict": "the SubagentStop hook",
+    "run_audit": "h audit",
 }
 
 
@@ -287,6 +289,7 @@ def summarize(records: list[dict], **selector) -> dict:
     compactions = {"count": 0, "unsafe": 0, "by_phase": {}, "ids": []}
     context_max: dict[str, int] = {}
     agents: dict[str, dict[str, int]] = {}
+    audits = {"count": 0, "blocking_red": 0, "findings": {}, "exceptions": {}, "errors": []}
     for rec in picked:
         kind, detail = rec["type"], rec.get("detail") or {}
         by_type[kind] = by_type.get(kind, 0) + 1
@@ -324,6 +327,16 @@ def summarize(records: list[dict], **selector) -> dict:
             if isinstance(tokens, int):
                 ph = detail.get("phase") or "?"
                 context_max[ph] = max(context_max.get(ph, 0), tokens)
+        elif kind == "run_audit":
+            audits["count"] += 1
+            if not detail.get("ok") and not detail.get("report_only"):
+                audits["blocking_red"] += 1
+            for name in detail.get("findings", []):
+                _group(audits["findings"], name.split(":")[0], rec)
+            for name in detail.get("exceptions", []):
+                _group(audits["exceptions"], name.split(":")[0], rec)
+            if detail.get("error"):
+                audits["errors"].append(rec["id"])
         elif kind == "agent_verdict":
             cell = agents.setdefault(detail.get("agent_type", "?"), {})
             cell[str(detail.get("verdict", "?"))] = cell.get(str(detail.get("verdict", "?")), 0) + 1
@@ -365,6 +378,7 @@ def summarize(records: list[dict], **selector) -> dict:
         "compactions": compactions,
         "context_max_tokens": context_max,
         "agent_verdicts": agents,
+        "run_audits": audits,
     }
 
 

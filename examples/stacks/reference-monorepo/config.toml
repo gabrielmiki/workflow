@@ -123,6 +123,10 @@ tool    = "treehouse"                         # falls back to git worktree if no
 include = ["backend/.env.test", "backend/.env.dev"]
 isolate = "scripts/isolate-slot.sh"           # project hook: per-slot test DB and cache db
 
+[audit]
+warmup         = 3
+non_production = ["**/*.md", "docs/**", ".github/**"]
+
 [context]
 autocompact_pct = 50                          # Claude Code compacts at half the window
 

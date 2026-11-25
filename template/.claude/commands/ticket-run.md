@@ -143,7 +143,11 @@ python3 .harness/bin/h signal emit --type test_escape --ticket <ID> --phase g1 \
 - `CHANGES_REQUIRED`: fix, re-run G0 then G1, and `h state bump <ID> --counter eval_iterations`. At
   `[caps] eval_iterations`, abort.
 - `BLOCKED`: give it what it says is missing. If it cannot reach the app, that is a preflight
-  failure.
+  failure. If what it needs cannot be provided, the run goes on only by the human's word: ask
+  them, with the evaluator's reason, recording the pause **in phase g1**
+  (`h signal emit --type human_pause --ticket <ID> --phase g1 --kv class=technical --kv question='…'`)
+  and resolving it with the answer. The audit then lists it as `g1_exception`, and the PR reports
+  "G1 BLOCKED: human exception `<pause id>`", never PASS.
 
 A `PASS` counts when every AC is proven by its declared route: `probe` with probe evidence,
 `pin+mutant` with the pin passing and a killed mutant, `none` reported as `accepted_gap`. A route
@@ -165,7 +169,8 @@ Run `/ticket-close <ID>`. The PR body is evidence, not narrative:
 - **What was built**: one paragraph.
 - **Delivered, by AC**: one line per `AC-NN`.
 - **Interfaces**: functions, endpoints, commands, migrations, schemas added or changed.
-- **Evidence**: the G0 AC → test table, the tail of the full gate, the evaluator's probes and
+- **Evidence**: the G0 AC → test table (one row per AC, `| AC-NN | `path/to/test_file` |`, the
+  files G0 credits; `h audit` compares it with the suite), the tail of the full gate, the evaluator's probes and
   per-AC results with each AC's route (or `G1: N/A (not configured)`). An AC declared `none`
   is written "AC-NN not proven: accepted gap: `<reason>`", never as a pass.
 - **Merge danger**: is the change a one-way door (data migration, published API, deleted data) or

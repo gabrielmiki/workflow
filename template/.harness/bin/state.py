@@ -455,14 +455,18 @@ def record_gate(cfg, ticket: str, gate: str, result: dict) -> dict:
     return _write(cfg, state)
 
 
-def record_verdict(cfg, ticket: str, agent: str, digest: str, verdict=None) -> bool:
-    """Record a filed review verdict. Idempotent on (agent, phase, hash). Returns whether it was new."""
+def record_verdict(cfg, ticket: str, agent: str, digest: str, verdict=None, via: str = "file") -> bool:
+    """Record a filed review verdict. Idempotent on (agent, phase, hash). Returns whether it was new.
+
+    ``via`` is how it got in: ``hook`` (the SubagentStop hook, from the agent's own transcript)
+    or ``file`` (``h verdict file``, the manual fallback). The run audit trusts only ``hook`` for G1.
+    """
     state = _require(cfg, ticket)
     verdicts = state.setdefault("verdicts", [])
     phase = state.get("phase")
     if any(v["agent"] == agent and v.get("phase") == phase and v["hash"] == digest for v in verdicts):
         return False
-    entry = {"agent": agent, "phase": phase, "hash": digest, "at": _now()}
+    entry = {"agent": agent, "phase": phase, "hash": digest, "at": _now(), "via": via}
     if isinstance(verdict, (str, int, float, bool)):
         entry["verdict"] = verdict
     verdicts.append(entry)

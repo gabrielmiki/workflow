@@ -55,17 +55,30 @@ row and a signal.
    ```
    If the merge base is not the tip of `origin/<default_branch>`, the branch was built on another
    unmerged branch. Stop and say so: that base lands first, then this branch rebases.
-3. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
+3. **Run audit.** Write the PR body draft (`/ticket-run` §5), then check the run's claims against
+   what the harness recorded:
+   ```bash
+   python3 .harness/bin/h audit <ID> --pr-body - <<'EOF'
+   <the PR body draft>
+   EOF
+   ```
+   It reports a required gate that never ran, whose last run was red or older than the last
+   production commit, a G1 not proven by the declared routes, and a PR table that differs from the
+   suite. On a finding, fix the run, not the claim: re-run the gate (after the last commit) and
+   audit again. During the warm-up (the first `[audit] warmup` tickets, report-only) paste the
+   findings into the handoff instead. Exit 2 means it could not audit: stop and say why. Paste its
+   `exceptions` (`accepted_gap`, `g1_exception`) under **Evidence** in the PR body.
+4. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
    ticket file, the handoff, its `mutants/` diffs and `work/signals/` stay off the feature branch: they ship in the
    chore PR after the merge.
-4. **Move to `in_review`**, not `done`:
+5. **Move to `in_review`**, not `done`:
    ```bash
    python3 .harness/bin/h state set-status <ID> --status in_review
    ```
    The guard stays armed and the ticket stays active for the cross-family review.
-5. **Run `/ticket-pr-review <ID>`.** It reviews the PR head once, applies one correction batch, then
+6. **Run `/ticket-pr-review <ID>`.** It reviews the PR head once, applies one correction batch, then
    stops at "ready for your merge". The human merges; `gh pr merge` is denied.
-6. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and
+7. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and
    releases the guard (`done` is reachable only from `in_review`). Then ship the ticket file, the
    handoff, **every mutant diff of this ticket** (`<the handoff's folder>/mutants/<ID>-*.diff`, the
    evidence G1 cites for a `pin+mutant` AC) and `work/signals/signals.jsonl` in a

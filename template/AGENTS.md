@@ -30,7 +30,7 @@ One ticket per session, in dependency order. Every step is a slash command in `.
 | RED: tagged failing tests | `/ac-red <ID> [AC-NN]` | `h trace <ID> --expect red` |
 | GREEN: one AC at a time, gated commit, inline review | `/ac-green <ID> <AC-NN>` | `h commit`; cap of 3 attempts per AC |
 | Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
-| Close: handoff, post-mortem, PR, `in_review` | `/ticket-close <ID>` | `h scopecheck`; merge-base check |
+| Close: handoff, post-mortem, run audit, PR, `in_review` | `/ticket-close <ID>` | `h scopecheck`; merge-base check; `h audit` |
 | Cross-family review, one correction batch | `/ticket-pr-review <ID>` | stops for the human |
 | Learn from the signals | `/harness-retro` | the human approves each change |
 
