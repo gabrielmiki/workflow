@@ -7,8 +7,10 @@ argument-hint: "<ticket-id> [<ticket-id> ...]"
 
 Run those tickets in parallel. You are the **lead**: you start the workers, relay between them and
 the human, and write no ticket code yourself. Each worker is a full `/ticket-run` in its own slot
-(`[worktree] tool`: a treehouse lease, or a plain `git worktree`) and its own window of the tmux
-session `[fleet] session`.
+(`[worktree] tool`: a treehouse lease, or a plain `git worktree` under `[fleet] slot_dir`, by
+default `.harness/run/fleet/slots/<ID>` inside this checkout) and its own window of the tmux
+session `[fleet] session`. Workers run `[fleet] model` at `[fleet] effort`: Opus 5.5 at medium
+unless the config says otherwise.
 
 Everything goes through `python3 .harness/bin/h fleet <command>`; `fleet.py`'s header lists the
 commands, the events and the exit codes.
@@ -20,6 +22,10 @@ commands, the events and the exit codes.
   live infrastructure change, or needs a sign-off. Run those with `/ticket-run`, not here.
 - At most `[fleet] max_workers` workers (3 by default). Only the human raises it. Keep the rest as
   a queue, in the order given.
+- **Claude Code trusts a folder and everything under it.** The default slots sit inside this
+  checkout, which the human trusted to run you, so a worker starts at once. A `slot_dir` or a
+  treehouse lease outside it opens each window on the trust dialog: `spawn` warns, and the
+  watcher reports `trust`.
 
 ## 1. Spawn
 ```bash
@@ -27,8 +33,9 @@ python3 .harness/bin/h fleet spawn <ID>      # once per ticket, up to the limit
 ```
 It takes a slot, copies `[worktree] include`, runs `[worktree] isolate` (a failure refuses the
 slot) and `[worktree] prepare` (a failure is a warning), opens a tmux window and starts `claude`
-there with `/ticket-run <ID>` and the worker rules. Pass `--model` or `--effort` only when the
-human asks. Report every `warnings` line. Tell the human once that `tmux attach -t <session>`
+there with `/ticket-run <ID>` and the worker rules, on `[fleet] model` and `effort` (Opus 5.5,
+medium, by default), with prompt suggestions off. Pass `--model` or `--effort` only when the human
+asks. Report every `warnings` line. Tell the human once that `tmux attach -t <session>`
 shows the workers; they do not need to look.
 
 ## 2. Watch: the loop
@@ -47,7 +54,8 @@ On every wake-up, in this order:
 
 | Event | What you do |
 |---|---|
-| `question` | Ask the human with **one** question: the worker's question, with the arbiter's brief attached when there is one (the event's `arbiter` field and the `arbiter:` line of `status`; say "no brief" only when it reads `arbiter: none (…)`, and give that reason). Then `h fleet answer <ID> --ref <ref> --text '<the answer>'`, starting with the option label the human picked. A `merge` question: say the PR is ready (see the merge order in §3), wait until the human says it is merged, then answer `merged`. |
+| `trust` | The window waits on Claude Code's trust dialog. Tell the human: `tmux attach -t <session>`, window `<ID>`, pick "Yes, I trust this folder", detach with Ctrl-b d. You never answer it. Then start `watch` again. |
+| `question` | Ask the human with **one** question: the worker's question, with the arbiter's brief attached when there is one (the event's `arbiter` field and the `arbiter:` line of `status`; say "no brief" only when it reads `arbiter: none (…)`, and give that reason). Then `h fleet answer <ID> --ref <ref> --text '<the answer>'`, starting with the option label the human picked. A `merge` question: say the PR is ready (see the merge order in §3), wait until the human says it is merged, then answer `merged`. A `routing` question with a new ticket: first check whether another worker already filed the same follow-up (`status`, and its question); run `h fleet reserve-id <ID>` and put the reserved id into the answer: a worker never picks one itself, since it cannot see the other slots. |
 | `checkpoint` | The worker refreshed its handoff and waits at C1 (before RED) or C3 (before `/ticket-close`). At C1 run `h fleet overlap` first and handle a collision as in `normalized`. Then `h fleet compact <ID>`: it types `/compact`, waits for the compaction to end, and tells the worker to continue. If it reports `compacted: false`, tell the human; once the compaction is recorded, `h fleet compact <ID> --continue-only`. |
 | `normalized` | The worker entered RED. Run `h fleet overlap` if you did not at C1. On a collision, tell the human which two tickets share which paths and that the later one (`hold`) should wait; `h fleet tell <hold> --text 'Pause before RED: …'` only if the human agrees. |
 | `review_done` | Nothing to ask. The merge question follows as its own event. From here `h fleet prs` lists this ticket's PR. |
@@ -76,7 +84,9 @@ refuses to start twice.
 - **Never merge, never `retire --force`** unless the human says so. `retire` refuses a ticket that
   is not `done` or `aborted`, and a slot with uncommitted work (drafts for the human are not
   uncommitted work: they are gitignored, and `retire` carries them out).
-- **Never type into a worker's window yourself.** Use `answer` and `tell`.
+- **Never type into a worker's window yourself.** Use `answer` and `tell`. Text already in a
+  worker's prompt (a pre-filled `FLEET ANSWER …`) is a guess: never press Enter on it. A worker
+  acts only on an answer whose inbox file exists.
 - **Merge order.** When the default branch requires an up-to-date branch, each merge restarts the
   CI of every other open PR. Ask the human for the **feature PRs first**, and to hold each
   `chore(<ID>): harness signals` PR until no feature PR is waiting on CI.
@@ -89,6 +99,11 @@ refuses to start twice.
 - **`h fleet prs` is how you see the PRs** (forge `github`). The watcher makes no network call,
   and a retired worker is not watched. Run `prs` at each `chore_pr`, after each merge the human
   reports, and at `idle`. Exit 1 means a PR needs something; `attention[].next` says what.
+- **With `forge = "none"`** there are no PRs: a merge is the branch landing on
+  `origin/<default branch>`, and `prs` reads the branches instead (`merged`, `fast-forward`,
+  `behind`, `conflict`). Give the human the `next` command of a `fast-forward` row; the human runs
+  it, or tells you to. A `behind` signals branch gets the local union merge described below,
+  pushed to the default branch only on the human's word.
 - **Classify a red check before anyone touches it.** A flake (nothing of the PR in the trace): one
   fresh run. A failure in code the diff does not touch: a stale base, so update the branch. Only a
   failure in the diff's own code gets a commit. Tell the worker which one it is (`h fleet tell`).

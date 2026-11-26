@@ -241,6 +241,8 @@ def load(root: Path | None = None) -> Config:
     if fleet.get("permission_mode") == "bypassPermissions":
         raise ConfigError("fleet.permission_mode = bypassPermissions is refused: the deny list and the guard "
                           "must apply in every slot")
+    if not isinstance(fleet.get("slot_dir", ""), str):
+        raise ConfigError("fleet.slot_dir must be a folder path (empty = .harness/run/fleet/slots)")
     drafts = fleet.get("drafts", "work/drafts/")
     if not isinstance(drafts, str) or not drafts or drafts.startswith("/") or ".." in drafts.split("/"):
         raise ConfigError("fleet.drafts must be a repo-relative folder")

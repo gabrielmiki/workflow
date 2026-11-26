@@ -226,6 +226,8 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
 
     for warning in _validate(target):
         out(warning)
+    for warning in _tracked_but_ignored(target):
+        out(warning)
     out(_next_steps(ci, conflicts, config is not None))
     return 0
 
@@ -237,6 +239,24 @@ def _validate(target: Path) -> list[str]:
     lines = [line for line in (res.stdout + res.stderr).splitlines() if line.strip()]
     head = "h config: ok" if res.returncode == 0 else f"h config: FAILED (exit {res.returncode})"
     return [head, *[f"  {line}" for line in lines]]
+
+
+def _tracked_but_ignored(target: Path, shown: int = 10) -> list[str]:
+    """Files git still tracks although ``.gitignore`` now ignores them. Reported, never changed.
+
+    A tracked ``__pycache__`` keeps every test run's tree dirty, and a careless commit carries it.
+    """
+    res = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard"], cwd=target, capture_output=True,
+                         text=True, check=False)
+    files = [line for line in res.stdout.splitlines() if line.strip()] if res.returncode == 0 else []
+    if not files:
+        return []
+    lines = [f"warning: {len(files)} tracked file(s) are ignored by .gitignore; untrack them in their own commit "
+             "(`git rm --cached <file>`, the files stay on disk):"]
+    lines += [f"  {name}" for name in files[:shown]]
+    if len(files) > shown:
+        lines.append(f"  … and {len(files) - shown} more (`git ls-files -ci --exclude-standard`)")
+    return lines
 
 
 def _next_steps(ci: str, kept: list[str], own_config: bool) -> str:

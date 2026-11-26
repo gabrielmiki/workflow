@@ -118,7 +118,8 @@ The installed harness's tests live in `template/.harness/tests/` and run with
   ticket. treehouse is supported, with `git worktree` as the fallback.
 - **Fleet** (`/fleet`, `[fleet]`, needs tmux): several `/ticket-run` workers at once, one per
   worktree and tmux window, under one lead session that relays their questions to the human and
-  compacts them at the safe checkpoints. It never merges.
+  compacts them at the safe checkpoints. Workers run Opus 5.5 at medium effort by default, in
+  slots inside the main checkout (so Claude Code already trusts them). It never merges.
 
 ## Status
 

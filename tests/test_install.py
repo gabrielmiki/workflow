@@ -176,6 +176,19 @@ class Targets(InstallCase):
         self.assertEqual(self.run_install_at(other)[0], 0)
         self.assertTrue((other / install.CI_TARGET).is_file())
 
+    def test_tracked_files_the_ignore_block_now_ignores_are_reported(self):
+        cache = self.target / "src/__pycache__/m.cpython-312.pyc"
+        cache.parent.mkdir(parents=True)
+        cache.write_bytes(b"x")
+        subprocess.run(["git", "add", "-f", str(cache)], cwd=self.target, check=True, env={**os.environ, **GIT_ENV})
+        subprocess.run(["git", "commit", "-qm", "oops"], cwd=self.target, check=True, env={**os.environ, **GIT_ENV})
+        (self.target / ".gitignore").write_text("__pycache__/\n")
+        code, out = self.run_install("--ci", "none")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 tracked file(s) are ignored by .gitignore", out)
+        self.assertIn("src/__pycache__/m.cpython-312.pyc", out)
+        self.assertTrue(cache.is_file())  # reported, never changed
+
     def test_every_example_config_passes_h_config(self):
         for example in sorted((ROOT / "examples" / "stacks").glob("*/config.toml")):
             with self.subTest(example.parent.name):

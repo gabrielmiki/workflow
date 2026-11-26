@@ -102,8 +102,10 @@ allow = [                         # run without a prompt. The guard still refuse
 #
 # [fleet]                         # /fleet: parallel /ticket-run workers under one lead session (needs tmux)
 # max_workers     = 3             # only the human raises it
-# model           = ""            # empty = Claude Code's default; `spawn --model` overrides
-# effort          = ""            # low | medium | high | xhigh | max; empty = the default
+# model           = "claude-opus-5-5"   # the workers' model (default); "" = Claude Code's default; `spawn --model` overrides
+# effort          = "medium"      # low | medium | high | xhigh | max (default medium); "" = Claude Code's default
+# slot_dir        = ""            # git-worktree slots; empty = .harness/run/fleet/slots/<ID> in this checkout
+#                                 # (gitignored, and trusted by Claude Code because this checkout is)
 # permission_mode = "auto"        # auto | default | acceptEdits | plan (bypassPermissions is refused)
 # silent_minutes  = 30            # a worker with no signal or transcript write for this long is `silent`
 # gap_minutes     = 30            # scorecard: a longer silence with no question open is listed

@@ -209,7 +209,8 @@ and `dispose` (the judgements are not recorded yet). The hook warns if a compact
 
 Under `/fleet` the worker rules (in the system prompt) make C1 and C3 hard stops: refresh the
 handoff, `h signal emit --type checkpoint --ticket <ID> --kv name=C1` (or `C3`), and end the
-turn. The lead compacts the session and sends `FLEET CONTINUE`.
+turn. The lead compacts the session and sends `FLEET CONTINUE`. A follow-up that needs a new
+ticket gets its id from the lead (`h fleet reserve-id`): a worker cannot see the other slots.
 
 ## 6. Abort: loudly, with the resume command
 On a cap, a failed preflight or anything you cannot resolve:

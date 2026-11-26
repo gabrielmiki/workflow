@@ -8,6 +8,7 @@ import datetime
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from contextlib import redirect_stdout
@@ -110,7 +111,11 @@ class FleetCase(GitRepoCase):
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in saved.items()])
         (self.bin / "gh.json").write_text("{}")
+        # Claude Code's trust record: this checkout is trusted, as it is for a lead running in it.
+        self.claude_config = self.bin / "claude.json"
+        self.trust(self.root)
         patches = [mock.patch.object(fleet, "PROJECTS_DIR", self.bin / "projects"),
+                   mock.patch.object(fleet, "CLAUDE_CONFIG", self.claude_config),
                    mock.patch.object(fleet, "_sleep", lambda s: None)]
         for patcher in patches:
             patcher.start()
@@ -119,6 +124,10 @@ class FleetCase(GitRepoCase):
         self.write(".gitignore", ".harness/run/\n.git-test-global\n.env.test\nwork/drafts/\n")
         self.commit_all("ignore")
         self.git("branch", "-f", "main")
+
+    def trust(self, *folders):
+        projects = {str(Path(f).resolve()): {"hasTrustDialogAccepted": True} for f in folders}
+        self.claude_config.write_text(json.dumps({"projects": projects}))
 
     def tmux(self):
         return json.loads((self.bin / "tmux.json").read_text())
@@ -164,15 +173,23 @@ class Spawn(FleetCase):
             'include = [".env.test"]', 'include = [".env.test"]\nisolate = "touch isolated"\nprepare = ["exit 3"]'))
         self.cfg = config.load(self.root)
         out, slot = self.spawn()
+        self.assertEqual(slot, self.root / ".harness/run/fleet/slots/T-1")  # inside: trusted with the checkout
         self.assertTrue((slot / ".git").is_file())
         self.assertEqual((slot / ".env.test").read_text(), "DB=test\n")
         self.assertTrue((slot / "isolated").is_file())
+        self.assertEqual(len(out["warnings"]), 1)  # no trust warning: the checkout is trusted
         self.assertIn("prepare `exit 3` failed", out["warnings"][0])
         window = self.tmux()["windows"][out["window"]]
         self.assertEqual(Path(window["cwd"]), slot)
         command = window["command"]
         self.assertIn("--permission-mode auto", command)
-        self.assertNotIn("--model", command)
+        self.assertIn("--model claude-opus-5-5 --effort medium", command)  # the fleet's default
+        settings = json.loads(shlex.split(command)[shlex.split(command).index("--settings") + 1])
+        root = self.root.resolve()
+        self.assertEqual(settings, {"promptSuggestionEnabled": False, "claudeMdExcludes": [
+            str(root / "CLAUDE.md"), str(root / "CLAUDE.local.md"), str(root / ".claude/CLAUDE.md")]})
+        opened = next(a for a in self.tmux()["log"] if a[0] in ("new-session", "new-window"))
+        self.assertIn("CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false", opened)
         self.assertIn("/ticket-run T-1", command)
         self.assertIn("h review arbitrate T-1", command)
         self.assertIn("do not call AskUserQuestion", command)
@@ -197,7 +214,7 @@ class Spawn(FleetCase):
         code, out = quiet(fleet.main, config.load(self.root), ["spawn", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("isolate failed", out["error"])
-        self.assertFalse((self.root.parent / f"{self.root.name}-fleet-T-1").exists())
+        self.assertFalse((self.root / ".harness/run/fleet/slots/T-1").exists())
         self.assertEqual(self.registry()["workers"], {})
 
     def test_a_configured_command_keeps_its_own_arguments(self):
@@ -473,11 +490,125 @@ class Prs(FleetCase):
         calls = (self.bin / "gh.json.calls").read_text().splitlines()
         self.assertEqual(sum("chore/T-1-signals" in c for c in calls), 1)  # a merged PR is not read again
 
-    def test_needs_github(self):
-        self.write(".harness/config.toml", self.config_text + '\n[review]\nforge = "none"\n')
+    def test_another_forge_is_refused(self):
+        self.write(".harness/config.toml", self.config_text + '\n[review]\nforge = "gitlab"\n')
         code, out = quiet(fleet.main, config.load(self.root), ["prs"])
         self.assertEqual(code, 2)
 
+
+
+class FleetRunFixes(FleetCase):
+    """What the first real fleet run found: trust, guessed answers, ticket ids, no forge."""
+
+    def origin(self):
+        remote = self.root.parent / f"{self.root.name}-remote.git"
+        self.addCleanup(shutil.rmtree, remote, ignore_errors=True)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main")
+
+    def branch(self, name, rel, text, base="main"):
+        """A commit on ``name`` from ``base``, pushed to origin; this checkout stays on main."""
+        self.git("switch", "-q", "-c", name, base)
+        self.write(rel, text)
+        self.commit_all(f"on {name}")
+        self.git("push", "-q", "origin", name)
+        self.git("switch", "-q", "main")
+
+    def pane(self, text):
+        st = self.tmux()
+        st["pane"] = text
+        (self.bin / "tmux.json").write_text(json.dumps(st))
+
+    def test_an_untrusted_slot_warns_and_the_dialog_is_one_event(self):
+        outside = self.root.parent / f"{self.root.name}-slots"
+        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
+        self.write(".harness/config.toml", self.config_text + f'\n[fleet]\nslot_dir = "{outside}"\n')
+        self.cfg = config.load(self.root)
+        out, slot = self.spawn()
+        self.assertEqual(slot, outside / "T-1")
+        self.assertTrue(any("not under a folder Claude Code trusts" in w for w in out["warnings"]))
+        self.assertNotIn("claudeMdExcludes", self.tmux()["windows"][out["window"]]["command"])  # not nested
+        self.pane(" Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n"
+                  "   Yes, I trust this folder")
+        event = self.event()
+        self.assertEqual((event["event"], event["detail"]["window"]), ("trust", out["window"]))
+        self.assertIsNone(self.event()["event"])  # once
+
+    def test_the_dialog_is_not_looked_for_after_the_first_signal(self):
+        out, slot = self.spawn()
+        scfg = self.worker(slot)
+        self.emit(scfg, "phase", to="plan")
+        self.pane("Yes, I trust this folder")
+        self.assertIsNone(self.event()["event"])
+
+    def test_a_slot_outside_the_checkout_loads_its_own_claude_md_only_when_nested(self):
+        settings = fleet._worker_settings(self.cfg, self.root.parent / "elsewhere")
+        self.assertEqual(settings, {"promptSuggestionEnabled": False})
+
+    def test_worker_rules_guard_answers_and_ticket_ids(self):
+        out, _ = self.spawn()
+        command = self.tmux()["windows"][out["window"]]["command"]
+        self.assertIn("not a recorded answer", command)
+        self.assertIn("-<ref>.md", command)
+        self.assertIn('"new ticket, id from the lead"', command)
+
+    def test_reserve_id_sees_every_checkout_branch_and_reservation(self):
+        self.origin()
+        self.write("work/tickets/T-1.md", "x")
+        self.write("work/tickets/T-2.md", "x")
+        self.commit_all("tickets")
+        self.git("push", "-q", "origin", "main")
+        self.branch("chore/T-9-signals", "work/tickets/T-6.md", "a follow-up filed on a chore branch")
+        out, slot = self.spawn()
+        (slot / "work/tickets").mkdir(parents=True, exist_ok=True)
+        (slot / "work/tickets/T-4.md").write_text("a follow-up still in a slot")
+        code, out = quiet(fleet.main, self.cfg, ["reserve-id", "T-1"])
+        self.assertEqual((code, out["reserved"]), (0, "T-7"), out)
+        self.assertEqual(quiet(fleet.main, self.cfg, ["reserve-id", "T-1"])[1]["reserved"], "T-8")
+        self.assertEqual(self.registry()["reserved"]["T-7"]["for"], "T-1")
+        self.assertEqual(quiet(fleet.main, self.cfg, ["reserve-id", "T-3"])[0], 2)  # not in the fleet
+
+    def test_prs_without_a_forge_reads_the_branches(self):
+        self.origin()
+        self.write(".harness/config.toml", self.config_text + '\n[review]\nforge = "none"\n')
+        self.commit_all("forge none")
+        self.git("push", "-q", "origin", "main")
+        self.cfg = config.load(self.root)
+        out, slot = self.spawn()
+        scfg = self.worker(slot)
+        subprocess.run(["git", "switch", "-q", "-c", "T-1-feature"], cwd=slot, check=True)
+        self.emit(scfg, "review_final", pr=0)
+        self.assertEqual(self.event()["event"], "review_done")
+        self.assertEqual(self.registry()["workers"]["T-1"]["branch"], "T-1-feature")
+
+        code, out = quiet(fleet.main, self.cfg, ["prs"])
+        self.assertEqual((code, out["branches"][0]["state"]), (1, "not pushed"))
+        (slot / "src/app").mkdir(parents=True, exist_ok=True)
+        (slot / "src/app/one.py").write_text("one\n")
+        for args in (("add", "src/app/one.py"), ("commit", "-qm", "feat"), ("push", "-q", "origin", "T-1-feature")):
+            subprocess.run(["git", *args], cwd=slot, check=True, capture_output=True)
+        self.branch("chore/T-1-signals", "work/signals/signals.jsonl", '{"type": "x", "id": "a"}\n')
+        self.branch("clash", "src/app/one.py", "other\n")
+        registry = self.registry()
+        registry["workers"]["T-1"]["chore_branch"] = "chore/T-1-signals"
+        fleet._save(self.cfg, registry)
+        rows = {r["kind"]: r for r in quiet(fleet.main, self.cfg, ["prs"])[1]["branches"]}
+        self.assertEqual(rows["feature"]["state"], "fast-forward")
+        self.assertIn("git push origin origin/T-1-feature:main", rows["feature"]["next"])
+
+        self.git("push", "-q", "origin", "origin/T-1-feature:main")  # the human merged it
+        code, out = quiet(fleet.main, self.cfg, ["prs"])
+        rows = {r["kind"]: r for r in out["branches"]}
+        self.assertEqual((rows["feature"]["state"], rows["signals"]["state"]), ("merged", "behind"))
+        self.assertIn("local merge", rows["signals"]["next"])
+        self.assertEqual([r["kind"] for r in out["attention"]], ["signals"])
+
+        registry = self.registry()
+        registry["workers"]["T-1"]["chore_branch"] = "clash"
+        fleet._save(self.cfg, registry)
+        rows = {r["kind"]: r for r in quiet(fleet.main, self.cfg, ["prs"])[1]["branches"]}
+        self.assertEqual(rows["signals"]["state"], "conflict")
 
 class ScorecardAndScan(FleetCase):
     def records(self):

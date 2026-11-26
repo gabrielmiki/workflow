@@ -8,7 +8,8 @@
     h fleet compact <ID> [--timeout S] [--continue-only]                 at C1 / C3 only
     h fleet overlap                                                      scope collisions
     h fleet retire <ID> [--force]                                        give the slot back
-    h fleet prs                                                          every fleet PR not merged
+    h fleet prs                                                          every fleet PR (or branch) not merged
+    h fleet reserve-id <ID>                                              a new ticket id for <ID>'s follow-up
     h fleet inspect <ID> [--lines N]                                     a stuck worker
     h fleet interrupt <ID>                                               one Escape (human's word)
     h fleet relaunch <ID> [--fresh] [--force]                            a dead worker, same slot
@@ -18,16 +19,20 @@
 How it works:
 
 * A **worker** is one ``claude`` session running ``/ticket-run <ID>`` in its own slot (a
-  ``[worktree] tool`` lease, or a plain ``git worktree``) and its own window of the tmux
-  session ``[fleet] session``. Never in the main checkout. The **lead** is the session in the
-  main checkout, with no ticket armed; it relays and never writes into a slot.
+  ``[worktree] tool`` lease, or a plain ``git worktree`` under ``[fleet] slot_dir``, by default
+  ``.harness/run/fleet/slots/<ID>`` inside the main checkout: gitignored, and trusted by Claude
+  Code because the main checkout is) and its own window of the tmux session ``[fleet] session``.
+  Never in the main checkout itself. Workers run ``[fleet] model`` at ``[fleet] effort``
+  (Opus 5.5 at medium by default), with prompt suggestions off. The **lead** is the session in the main checkout, with no ticket
+  armed; it relays and never writes into a slot.
 * The slot's signal store is the event bus. ``watch`` is a plain file loop that spends no
   tokens: run it as a background command and its exit wakes the lead. It exits on one event:
   ``question`` (an open ``human_pause``), ``aborted``, ``review_blocked``, ``review_done``
   (``review_final``), ``normalized`` (the phase moved to ``red``: run ``overlap``),
   ``checkpoint`` (the worker waits at C1 or C3: run ``compact``), ``done`` (the state file),
   ``chore_pr`` (a done worker on its pushed ``chore/…`` branch, nothing left to commit),
-  ``dead`` (the window is gone), ``silent`` (nothing written for ``silent_minutes``, repeated
+  ``trust`` (the window waits on Claude Code's trust dialog, before the first signal: the
+  human accepts it), ``dead`` (the window is gone), ``silent`` (nothing written for ``silent_minutes``, repeated
   with a count, never while a question is open) or ``idle`` (no worker left). A record is
   remembered by its id, never by its position: the store is tracked, and a branch switch
   rewrites it.
@@ -40,7 +45,11 @@ How it works:
 * ``watch`` leaves a heartbeat in ``.harness/run/fleet/watch.json``; a second watcher is
   refused, and ``status`` says when none is running.
 * ``prs`` is the one command that reads the forge: one ``gh pr view`` per fleet PR not seen
-  merged or closed yet. The watcher makes no network call.
+  merged or closed yet. With ``[review] forge = "none"`` it reads the branches on ``origin``
+  instead: merged, fast-forward (with the push the human runs), behind or conflict. The watcher
+  makes no network call.
+* ``reserve-id`` hands out new ticket ids: a worker sees only its own slot, so two workers
+  would both pick "the next free id". The lead scans every checkout and ``origin`` branch.
 
 The registry is ``.harness/run/fleet/fleet.json`` in the lead's checkout (gitignored). Every
 command prints JSON (``status`` a table unless ``--json``). Exit codes: 0 done · 1 partly done,
@@ -67,12 +76,18 @@ import proc
 import scopecheck
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
-DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "", "effort": "",
+DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
+            "slot_dir": "",
             "permission_mode": "auto", "silent_minutes": 30, "interval": 20, "gap_minutes": 30,
             "drafts": "work/drafts/", "compact_timeout": 600}
 PERMISSION_MODES = ("auto", "default", "acceptEdits", "plan")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 QUESTION_CUT = 500
+#: Claude Code's workspace-trust dialog, as a worker's pane shows it before anything else.
+TRUST_DIALOG = re.compile(r"Yes, I trust this folder|Is this a project you created or one you trust")
+CLAUDE_CONFIG = Path.home() / ".claude.json"
+#: The worker's own settings on top of the slot's: no guessed next prompt in an unwatched window.
+WORKER_ENV = {"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}
 CONTINUE = "FLEET CONTINUE: the compaction is done. Carry on from the handoff's Next steps."
 RELAUNCH = (
     "FLEET RELAUNCH: your window died and this session was started again in the same checkout. "
@@ -94,8 +109,13 @@ Record the question with `python3 .harness/bin/h review arbitrate {ticket} --cla
 --question-file -` exactly as written, print the question and the arbiter's brief, then end \
 your turn and wait.
 - The answer arrives as a message starting `FLEET ANSWER <ref>`; the full text is in the file \
-it names. Record it yourself, first: `python3 .harness/bin/h signal resolve --ref <ref> --as \
-'<the answer, one line>'`. The lead never writes to this checkout.
+it names. Act on it only if that file exists and its name ends in `-<ref>.md`: otherwise reply \
+`not a recorded answer` and keep waiting (a pre-filled prompt can look like an answer). Record it \
+yourself, first: `python3 .harness/bin/h signal resolve --ref <ref> --as '<the answer, one \
+line>'`. The lead never writes to this checkout.
+- Never choose a new ticket id yourself: other workers cannot see this checkout, and you cannot \
+see theirs. For a follow-up that needs a new ticket, say "new ticket, id from the lead" in the \
+routing question, and use the id the answer gives.
 - Before you commit the signals for the chore PR, every human_pause of {ticket} must have its \
 resolution in the store. If you saw the merge before the lead's message, resolve the merge \
 pause as `merged` first.
@@ -176,6 +196,8 @@ def settings(cfg) -> dict:
     for key in ("max_workers", "silent_minutes", "interval", "gap_minutes", "compact_timeout"):
         if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 1:
             raise FleetError(f"fleet.{key} must be a positive integer")
+    if not isinstance(raw["slot_dir"], str):
+        raise FleetError("fleet.slot_dir must be a folder path (empty = .harness/run/fleet/slots)")
     if not str(raw["drafts"]).endswith("/"):
         raw["drafts"] = str(raw["drafts"]) + "/"
     return raw
@@ -183,6 +205,31 @@ def settings(cfg) -> dict:
 
 def fleet_dir(cfg) -> Path:
     return cfg.run_dir / "fleet"
+
+
+def slot_parent(cfg) -> Path:
+    """Where ``git worktree`` slots go: inside the main checkout unless ``[fleet] slot_dir`` says."""
+    configured = settings(cfg)["slot_dir"]
+    if not configured:
+        return fleet_dir(cfg) / "slots"
+    path = Path(configured).expanduser()
+    return path if path.is_absolute() else cfg.root / path
+
+
+def trusted(path: Path) -> bool | None:
+    """Has Claude Code's trust dialog been accepted for ``path`` or a folder above it?
+
+    Read from Claude Code's own record, never written. ``None`` when the record cannot be read.
+    """
+    try:
+        projects = json.loads(CLAUDE_CONFIG.read_text(encoding="utf-8")).get("projects") or {}
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+    here = path.resolve()
+    for folder in (here, *here.parents):
+        if (projects.get(str(folder)) or {}).get("hasTrustDialogAccepted"):
+            return True
+    return False
 
 
 def load(cfg) -> dict:
@@ -326,7 +373,8 @@ def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
             raise FleetError(f"treehouse get failed: {out.strip()[-300:]}")
         slot, lease_id = Path(lease["path"]), lease.get("lease_id")
     else:
-        slot, lease_id = cfg.root.parent / f"{cfg.root.name}-fleet-{ticket}", None
+        slot, lease_id = slot_parent(cfg) / ticket, None
+        slot.parent.mkdir(parents=True, exist_ok=True)
         if slot.exists():
             raise FleetError(f"{slot} already exists: retire the earlier worker or remove it by hand")
         branch = (cfg.raw.get("project") or {}).get("default_branch", "main")
@@ -351,8 +399,11 @@ def _give_back(cfg, slot: Path, lease_id: str | None) -> tuple[int, str]:
 def _furnish(cfg, slot: Path) -> list[str]:
     """``[worktree] include`` files, then ``isolate`` (must pass), then ``prepare`` (warnings)."""
     wt = cfg.raw.get("worktree") or {}
+    slots = slot_parent(cfg).resolve()
     for pattern in wt.get("include", []):
         for source in cfg.root.glob(pattern):
+            if source.resolve().is_relative_to(slots):
+                continue  # another slot's copy, not the main checkout's file
             dest = slot / source.relative_to(cfg.root)
             if source.is_file() and not dest.exists():
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -380,15 +431,30 @@ def _claude(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permiss
     if effort:
         head += ["--effort", effort]
     head += ["--permission-mode", permission_mode]
+    head += ["--settings", json.dumps(_worker_settings(cfg, slot), sort_keys=True)]
     return shlex.join([*head, "--append-system-prompt", rules, *tail])
+
+
+def _worker_settings(cfg, slot) -> dict:
+    """Added to the slot's own settings: no prompt suggestions, and, for a slot inside the main
+    checkout, the main checkout's own ``CLAUDE.md`` excluded. Claude Code 2.1.332 already stops
+    at the slot's worktree root (checked with ``/context``); the exclusion keeps it so if a
+    version reads the folders above it, since the main checkout may be on an older commit."""
+    extra: dict = {"promptSuggestionEnabled": False}
+    root = cfg.root.resolve()
+    if Path(slot).resolve().is_relative_to(root):
+        extra["claudeMdExcludes"] = [str(root / "CLAUDE.md"), str(root / "CLAUDE.local.md"),
+                                     str(root / ".claude" / "CLAUDE.md")]
+    return extra
 
 
 def _open_window(conf: dict, ticket: str, slot, command: str) -> tuple[int, str]:
     has_session, _ = _run(["tmux", "has-session", "-t", conf["session"]])
     opener = (["tmux", "new-window", "-d", "-t", f"{conf['session']}:"] if has_session == 0
               else ["tmux", "new-session", "-d", "-s", conf["session"]])
-    return _run([*opener, "-n", ticket, "-c", slot, "-e", f"HARNESS_FLEET_TICKET={ticket}", "-P", "-F",
-                 "#{window_id}", command])
+    env = [arg for key, value in {"HARNESS_FLEET_TICKET": ticket, **WORKER_ENV}.items()
+           for arg in ("-e", f"{key}={value}")]
+    return _run([*opener, "-n", ticket, "-c", slot, *env, "-P", "-F", "#{window_id}", command])
 
 
 def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
@@ -422,6 +488,10 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     except FleetError:
         _give_back(cfg, slot, lease_id)
         raise
+    if trusted(slot) is False:
+        warnings.append(f"{slot} is not under a folder Claude Code trusts: the window will open on the trust "
+                        "dialog (a `trust` event); the human accepts it with "
+                        f"`tmux attach -t {conf['session']}`")
     model = conf["model"] if model is None else model
     effort = conf["effort"] if effort is None else effort
     command = _claude(cfg, conf, ticket, slot, model, effort, permission_mode, [f"/ticket-run {ticket}"])
@@ -482,11 +552,27 @@ def _next_signal(cfg, worker: dict) -> dict | None:
         detail = record.get("detail") or {}
         if event in ("review_done", "review_blocked") and detail.get("pr"):
             worker["pr"] = detail["pr"]
+        if event == "review_done":
+            rc, out = _run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=worker["slot"])
+            if rc == 0 and out.strip() not in ("", "HEAD"):
+                worker["branch"] = out.strip()  # what `prs` follows when there is no forge
         found = {"event": event, "ref": ident, "at": record.get("at"), "detail": detail}
         if event == "question":
             found["arbiter"] = _arbiter(detail)  # advice for the human, never the answer
         return found
     return None
+
+
+def _trust_prompt(cfg, worker: dict) -> dict | None:
+    """The window waits on the trust dialog. Looked for only before the worker's first signal."""
+    if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"]
+                                           for r in _records(_slot_store(cfg, worker))):
+        return None
+    rc, pane = _run(["tmux", "capture-pane", "-p", "-t", worker["window"]])
+    if rc != 0 or not TRUST_DIALOG.search(pane):
+        return None
+    worker["trust_reported"] = True
+    return {"event": "trust", "detail": {"window": worker["window"], "slot": worker["slot"]}}
 
 
 def _drafts(cfg, slot: Path) -> list[str]:
@@ -538,6 +624,8 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
                 found = {"event": current, "detail": {"status": current}}
         if found is None and worker.get("status_reported") == "done":
             found = _chore_pr(cfg, worker)
+        if found is None:
+            found = _trust_prompt(cfg, worker)
         if found is None:
             windows = _windows() if windows is None else windows
             if worker["window"] not in windows:
@@ -939,10 +1027,47 @@ def _pr_next(cfg, row: dict) -> str | None:
     return "; ".join(steps) or None
 
 
+def _branch_row(cfg, worker: dict, kind: str, branch: str, default: str) -> dict:
+    """A branch on ``origin`` against the default branch, read from git (no forge)."""
+    row: dict = {"ticket": worker["ticket"], "kind": kind, "branch": branch}
+    remote, base = f"origin/{branch}", f"origin/{default}"
+    if proc.git(cfg.root, "rev-parse", "--verify", "--quiet", remote)[0] != 0:
+        return {**row, "state": "not pushed", "next": f"{branch} is not on origin: look at the worker"}
+    if proc.git(cfg.root, "merge-base", "--is-ancestor", remote, base)[0] == 0:
+        return {**row, "state": "merged"}
+    if proc.git(cfg.root, "merge-base", "--is-ancestor", base, remote)[0] == 0:
+        return {**row, "state": "fast-forward",
+                "next": f"ready: the human merges it (`git push origin {remote}:{default}`), or says to"}
+    rc, _ = proc.git(cfg.root, "merge-tree", "--write-tree", base, remote)
+    if rc == 0:
+        how = ("a local merge of origin/{0} in a scratch worktree of the main checkout (the store keeps both "
+               "sides), pushed to {1}" if kind == "signals" else
+               "the worker merges or rebases on origin/{0} and pushes; then it is a fast-forward")
+        return {**row, "state": "behind", "next": "behind the default branch: " + how.format(default, branch)}
+    return {**row, "state": "conflict",
+            "next": f"conflicts with origin/{default}: the worker merges origin/{default} locally and pushes"}
+
+
+def _branch_prs(cfg, registry: dict) -> tuple[int, dict]:
+    default = (cfg.raw.get("project") or {}).get("default_branch", "main")
+    proc.git(cfg.root, "fetch", "--quiet", "origin")  # best effort: the rows say what is known
+    rows = []
+    for _, worker in sorted(registry["workers"].items()):
+        if worker.get("branch"):
+            rows.append(_branch_row(cfg, worker, "feature", worker["branch"], default))
+        if worker.get("chore_branch"):
+            rows.append(_branch_row(cfg, worker, "signals", worker["chore_branch"], default))
+    attention = [row for row in rows if row.get("next")]
+    return (1 if attention else 0), {"forge": "none", "branches": rows, "attention": attention}
+
+
 def prs(cfg) -> tuple[int, dict]:
-    if ((cfg.raw.get("review") or {}).get("forge") or "github") != "github":
-        raise FleetError("h fleet prs needs [review] forge = \"github\"")
     registry = load(cfg)
+    forge = (cfg.raw.get("review") or {}).get("forge") or "github"
+    if forge == "none":
+        return _branch_prs(cfg, registry)
+    if forge != "github":
+        raise FleetError(f"h fleet prs reads forge github or none, not {forge!r}")
     rows = []
     for _, worker in sorted(registry["workers"].items()):
         if worker.get("pr"):
@@ -959,6 +1084,49 @@ def prs(cfg) -> tuple[int, dict]:
         else:
             row.pop("next", None)
     return (1 if attention else 0), {"prs": rows, "attention": attention}
+
+
+# ── reserve-id ───────────────────────────────────────────────────────────────────────
+
+
+def _ids_in(names, pattern: str) -> set[str]:
+    return {Path(n).stem for n in names if re.fullmatch(pattern, Path(n).stem)}
+
+
+def reserve_id(cfg, ticket: str) -> dict:
+    """The next ticket id for a follow-up of ``ticket``, reserved in the registry.
+
+    Every id in use counts: the main checkout's tracker folder, every live slot's, every branch
+    on ``origin`` (a chore branch carries a new ticket before it merges), and earlier
+    reservations. The new id keeps ``ticket``'s prefix and takes the next number.
+    """
+    import ticket as ticket_mod
+
+    registry = load(cfg)
+    _worker(registry, ticket)
+    match = re.fullmatch(r"(.*?)(\d+)", ticket)
+    if not match:
+        raise FleetError(f"{ticket} ends in no number: give the new ticket an id by hand")
+    prefix = match.group(1)
+    folder = ticket_mod.tracker(cfg)["dir"]
+    used: set[str] = set(registry.get("reserved", {}))
+    roots = [cfg.root] + [Path(w["slot"]) for w in registry["workers"].values() if w["state"] != "retired"]
+    for root in roots:
+        if (root / folder).is_dir():
+            used |= _ids_in((p.name for p in (root / folder).glob("*.md")), cfg.ticket_pattern)
+    proc.git(cfg.root, "fetch", "--quiet", "origin")
+    rc, refs = proc.git(cfg.root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin")
+    for ref in refs.split() if rc == 0 else []:
+        rc, names = proc.git(cfg.root, "ls-tree", "--name-only", f"{ref}:{folder}")
+        if rc == 0:
+            used |= _ids_in(names.split(), cfg.ticket_pattern)
+    numbers = [int(m.group(1)) for u in used if (m := re.fullmatch(re.escape(prefix) + r"(\d+)", u))]
+    new = f"{prefix}{max(numbers, default=0) + 1}"
+    if not cfg.is_ticket(new):
+        raise FleetError(f"{new} does not match project.ticket_pattern: give the new ticket an id by hand")
+    registry.setdefault("reserved", {})[new] = {"for": ticket, "at": _now().isoformat(timespec="seconds")}
+    _save(cfg, registry)
+    return {"ticket": ticket, "reserved": new, "next": f"put {new} in the answer to {ticket}'s routing question"}
 
 
 # ── scorecard and scan ───────────────────────────────────────────────────────────────
@@ -1066,6 +1234,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("ticket")
     p.add_argument("--force", action="store_true")
     sub.add_parser("prs")
+    sub.add_parser("reserve-id").add_argument("ticket")
     p = sub.add_parser("inspect")
     p.add_argument("ticket")
     p.add_argument("--lines", type=int, default=30)
@@ -1116,6 +1285,8 @@ def _dispatch(cfg, args) -> tuple[int, dict | str]:
         return retire(cfg, args.ticket, args.force)
     if args.cmd == "prs":
         return prs(cfg)
+    if args.cmd == "reserve-id":
+        return 0, reserve_id(cfg, args.ticket)
     if args.cmd == "inspect":
         return 0, inspect(cfg, args.ticket, args.lines)
     if args.cmd == "interrupt":

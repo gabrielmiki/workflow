@@ -357,6 +357,21 @@ class Arbiter(LensCase):
         self.assertIn(f"--ref {pause['id']}", out)
         self.assertNotIn("arbiter", self.calls())
 
+    def test_a_long_question_keeps_its_options(self):
+        body = "context line\n" * 900  # about 11,700 characters
+        options = "Options:\nA. keep the guard\nB. drop it"
+        err = io.StringIO()
+        with mock.patch.object(review.sys, "stderr", err):
+            code, out = self.ask(question="Q: which one?\n" + body + options)
+        self.assertEqual(code, 0, out)
+        recorded = self.pause()["detail"]["question"]
+        self.assertLessEqual(len(recorded), review.QUESTION_CHARS)
+        self.assertTrue(recorded.startswith("Q: which one?"))
+        self.assertTrue(recorded.endswith(options))
+        self.assertRegex(recorded, r"… \[\d+ characters cut\] …")
+        self.assertIn("were cut from its middle", err.getvalue() + str(out))
+        self.assertEqual(review.cut_question("short"), ("short", 0))
+
     def test_a_second_opinion_is_attached_as_advice(self):
         self.enable()
         code, out = self.ask(question="Take {lens} A or B?")

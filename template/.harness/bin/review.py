@@ -84,7 +84,9 @@ LENSES = ("security", "requirements", "architecture", "test-coverage", "regressi
 #: Pause classes the arbiter never sees: they are the human's by definition.
 HUMAN_ONLY_CLASSES = frozenset({"merge", "foundation", "compliance", "adr"})
 ARBITER_DEFAULTS = {"enabled": False, "command": "", "model": "", "timeout": 600, "attempts": 1}
-QUESTION_CHARS = 2000
+#: A recorded question keeps its head and its tail: the options are at the end.
+QUESTION_CHARS = 8000
+QUESTION_TAIL = 2000
 #: A canary checkout holding this directory could show the lenses the answers.
 CANARY_REL = Path(".harness") / "review" / "canary"
 
@@ -1162,6 +1164,20 @@ def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
     return handoff
 
 
+def cut_question(question: str) -> tuple[str, int]:
+    """``question`` within ``QUESTION_CHARS``: the head and the last ``QUESTION_TAIL`` characters.
+
+    Returns the text and how many characters were cut (0 when none). The options sit at the
+    end of a question, so a plain head cut would drop the one part the human must see.
+    """
+    if len(question) <= QUESTION_CHARS:
+        return question, 0
+    cut = len(question) - QUESTION_CHARS
+    marker = f"\n… [{cut} characters cut] …\n"
+    head = QUESTION_CHARS - QUESTION_TAIL - len(marker)
+    return question[:head] + marker + question[-QUESTION_TAIL:], cut
+
+
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
     """Record a question for the human, with a second opinion when the arbiter is on. Never blocks.
 
@@ -1180,7 +1196,11 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
                                    "reword it, never quote the flagged text")
     st = state_mod.read(cfg, ticket)
     conf = arbiter_settings(cfg)
-    detail: dict = {"class": pause_class, "question": question[:QUESTION_CHARS], "asked_at": _now()}
+    recorded, cut = cut_question(question)
+    if cut:
+        print(f"warning: the question is {len(question)} characters; {cut} were cut from its middle in the "
+              f"record (the first and last parts are kept). Shorten it if the middle matters.", file=sys.stderr)
+    detail: dict = {"class": pause_class, "question": recorded, "asked_at": _now()}
     brief = ""
     if pause_class in HUMAN_ONLY_CLASSES:
         detail["arbiter_status"] = "human_only"
