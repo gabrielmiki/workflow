@@ -127,6 +127,15 @@ def run_ac_tests(cfg, st: dict, ac: str) -> int | None:
     return 1
 
 
+def _staged_removals(cfg, files: list[str]) -> list[str]:
+    """The listed files that leave the index: staged as deleted, or tracked and gone from disk."""
+    rc, out = proc.git(cfg.root, "diff", "--cached", "--name-only", "--diff-filter=D", "-z", "--", *files)
+    staged = set(out.split("\0")) if rc == 0 else set()
+    rc, out = proc.git(cfg.root, "ls-files", "--deleted", "-z", "--", *files)
+    gone = set(out.split("\0")) if rc == 0 else set()
+    return [f for f in files if f in staged or f in gone]
+
+
 def main(cfg, argv: list[str]) -> int:
     cut = argv.index("--") if "--" in argv else len(argv)
     head, files = argv[:cut], argv[cut + 1 :]
@@ -161,9 +170,12 @@ def main(cfg, argv: list[str]) -> int:
             print(f"h commit: REFUSED: {args.ac} is not an AC of {args.ticket}", file=sys.stderr)
             return 2
 
+    # A file leaving the index is not checked or fixed: there is nothing of it to lint.
+    removed = set(_staged_removals(cfg, files))
+    kept = [f for f in files if f not in removed]
     try:
-        checks = build_checks(cfg, files, args.cold)
-        fixers = build_fixers(cfg, files) if args.ac else []
+        checks = build_checks(cfg, kept, args.cold) if kept else []
+        fixers = build_fixers(cfg, kept) if args.ac and kept else []
     except ValueError as exc:
         print(f"h commit: invalid gates config: {exc}", file=sys.stderr)
         return 2
@@ -194,8 +206,25 @@ def main(cfg, argv: list[str]) -> int:
               "counts as red: review its change), then re-run this command.", file=sys.stderr)
         return 1
 
-    rc, out = proc.git(cfg.root, "add", "--", *files)
-    if rc == 0:
+    # A removal from the index (`git rm --cached`, or a file deleted from disk) is not staged
+    # again: `git add` refuses an ignored file and a missing one. Nor can `commit --only` take
+    # it: it reads each path from the working tree, so a file untracked but still on disk would
+    # be put back. With a removal listed, the index itself is committed, and only when it holds
+    # nothing but the listed files.
+    rc, out = proc.git(cfg.root, "add", "--", *kept) if kept else (0, "")
+    rc_gone, listed = proc.git(cfg.root, "ls-files", "--deleted", "-z", "--", *files)
+    gone = [f for f in files if rc_gone == 0 and f in set(listed.split("\0"))]
+    if rc == 0 and gone:  # deleted from disk, still in the index
+        rc, out = proc.git(cfg.root, "rm", "-q", "--cached", "--", *gone)
+    if rc == 0 and removed:
+        rc, staged = proc.git(cfg.root, "diff", "--cached", "--name-only", "-z")
+        others = sorted(set(staged.split("\0")) - set(files) - {""}) if rc == 0 else ["(git diff failed)"]
+        if others:
+            print(f"h commit: REFUSED: the index also holds {', '.join(others[:5])}: a commit with a removal "
+                  "takes the whole index. Unstage them (git restore --staged <file>), then re-run.", file=sys.stderr)
+            return 2
+        rc, out = proc.git(cfg.root, "commit", "-m", args.message)
+    elif rc == 0:
         rc, out = proc.git(cfg.root, "commit", "--only", "-m", args.message, "--", *files)
     print(out.rstrip())
     return 0 if rc == 0 else 1

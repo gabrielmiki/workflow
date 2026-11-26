@@ -63,6 +63,65 @@ def sh(command: str, cwd: Path, timeout: float | None = None, env: dict | None =
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+#: A run this long leaves a ``gate_run`` signal, so a scorecard can tell a gate from an
+#: unexplained silence. Shorter runs (one test file, a linter) explain no silence.
+GATE_RUN_MINUTES = 10
+
+
+def running_dir(cfg) -> Path:
+    """While a command runs through ``h quiet`` or ``h gate``, a marker here says so."""
+    return cfg.run_dir / "running"
+
+
+class running:
+    """``with proc.running(cfg, name) as run: ...; run.rc = rc``: a marker while the command runs.
+
+    The fleet watcher reads the markers, so a worker inside a long gate (an idle prompt, a
+    background shell, no transcript line) is not reported as silent. A run of
+    :data:`GATE_RUN_MINUTES` or more under an armed ticket leaves a ``gate_run`` signal.
+    Telemetry: it never changes a run's outcome and never raises.
+    """
+
+    def __init__(self, cfg, name: str):
+        import datetime
+        import os
+
+        self.cfg, self.name, self.rc = cfg, name, None
+        self.started = datetime.datetime.now(datetime.UTC)
+        self.marker = running_dir(cfg) / f"{os.getpid()}-{id(self)}.json"
+
+    def __enter__(self):
+        import json
+        import os
+
+        try:
+            self.marker.parent.mkdir(parents=True, exist_ok=True)
+            self.marker.write_text(json.dumps({"name": self.name, "pid": os.getpid(),
+                                               "started": self.started.isoformat(timespec="seconds")}))
+        except OSError:
+            pass
+        return self
+
+    def __exit__(self, *exc):
+        import datetime
+
+        self.marker.unlink(missing_ok=True)
+        minutes = int((datetime.datetime.now(datetime.UTC) - self.started).total_seconds() // 60)
+        if minutes >= GATE_RUN_MINUTES:
+            try:
+                import signals
+                import state as state_mod
+
+                ticket = state_mod.active_ticket(self.cfg)
+                if ticket:
+                    signals.emit(self.cfg, "gate_run", ticket, detail={
+                        "name": self.name, "rc": self.rc, "minutes": minutes,
+                        "started": self.started.isoformat(timespec="seconds")})
+            except Exception:  # noqa: S110 — telemetry never decides a gate
+                pass
+        return False
+
+
 def log_dir(cfg) -> Path:
     return cfg.run_dir / "logs"
 

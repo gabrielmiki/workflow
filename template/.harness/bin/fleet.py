@@ -33,13 +33,16 @@ How it works:
   ``chore_pr`` (a done worker on its pushed ``chore/…`` branch, nothing left to commit),
   ``trust`` (the window waits on Claude Code's trust dialog, before the first signal: the
   human accepts it), ``dead`` (the window is gone), ``silent`` (nothing written for ``silent_minutes``, repeated
-  with a count, never while a question is open) or ``idle`` (no worker left). A record is
+  with a count, never while a question is open, nor while an ``h quiet`` or ``h gate`` run is
+  alive in the slot, up to ``gate_ceiling_minutes``) or ``idle`` (no worker left). A record is
   remembered by its id, never by its position: the store is tracked, and a branch switch
   rewrites it.
 * **An event is not the current state.** ``status`` re-reads every slot's state and store.
 * **An answer is written before it is typed**, to ``.harness/run/fleet/inbox/``, so a lost
   keystroke loses nothing. The worker records the ``resolution`` in its own store: one writer
   per store. A question with an inbox answer is not open any more.
+* ``chore_pr`` and ``retire`` count a signals branch as pushed only when its upstream is
+  ``origin/<that branch>`` with nothing ahead: a branch cut from ``origin/main`` tracks main.
 * ``compact`` types ``/compact`` into a worker that reported a ``checkpoint``, waits for the
   context hook's ``compaction_resumed`` in the slot's store, then types ``FLEET CONTINUE``.
 * ``watch`` leaves a heartbeat in ``.harness/run/fleet/watch.json``; a second watcher is
@@ -79,6 +82,7 @@ PROJECTS_DIR = Path.home() / ".claude" / "projects"
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
             "slot_dir": "",
             "permission_mode": "auto", "silent_minutes": 30, "interval": 20, "gap_minutes": 30,
+            "gate_ceiling_minutes": 40,
             "drafts": "work/drafts/", "compact_timeout": 600}
 PERMISSION_MODES = ("auto", "default", "acceptEdits", "plan")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
@@ -131,7 +135,8 @@ run `python3 .harness/bin/h signal emit --type checkpoint --ticket {ticket} --kv
 carry on from the handoff's `Next steps`. Do not skip a checkpoint.
 - A change the human must apply by hand (a foundation path) goes as a file under `{drafts}` \
 in this checkout: never commit it, and name it in the merge question. The lead carries it to \
-the main checkout when it retires you.
+the main checkout when it retires you. Nothing else goes there: evidence goes in the handoff's \
+`evidence/{ticket}/` folder, and with no forge the PR body is the handoff's `## PR body` section.
 - Never merge. After the merge pause, wait for the lead's message."""
 
 
@@ -193,7 +198,8 @@ def settings(cfg) -> dict:
                          "offered: the deny list and the guard must apply in every slot)")
     if raw["effort"] not in EFFORTS:
         raise FleetError(f"fleet.effort must be one of {EFFORTS[1:]} or empty")
-    for key in ("max_workers", "silent_minutes", "interval", "gap_minutes", "compact_timeout"):
+    for key in ("max_workers", "silent_minutes", "interval", "gap_minutes", "compact_timeout",
+                "gate_ceiling_minutes"):
         if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 1:
             raise FleetError(f"fleet.{key} must be a positive integer")
     if not isinstance(raw["slot_dir"], str):
@@ -332,6 +338,26 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
     return max(datetime.datetime.fromtimestamp(max(times), datetime.UTC), spawned)
 
 
+def _running_gate(worker: dict) -> dict | None:
+    """The oldest ``h quiet`` or ``h gate`` run still alive in the slot: ``{name, minutes}``.
+
+    A worker inside a long gate in a background shell shows an idle prompt and writes no
+    transcript line: without this it reads as silent.
+    """
+    found = None
+    for marker in sorted((Path(worker["slot"]) / ".harness" / "run" / "running").glob("*.json")):
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+            started, pid, name = _when(data["started"]), int(data["pid"]), str(data["name"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not _pid_alive(pid):
+            continue  # a killed run leaves its marker behind
+        if found is None or started < found[0]:
+            found = (started, name)
+    return None if found is None else {"name": found[1], "minutes": _minutes(found[0], _now())}
+
+
 def _windows() -> set[str]:
     rc, out = _run(["tmux", "list-windows", "-a", "-F", "#{window_id}"])
     return set(out.split()) if rc == 0 else set()
@@ -370,7 +396,12 @@ def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
         rc, out = _run(["treehouse", "get", "--lease", "--lease-holder", f"fleet-{ticket}", "--json"], cwd=cfg.root)
         lease = next((json.loads(line) for line in reversed(out.splitlines()) if line.startswith("{")), None)
         if rc != 0 or not lease:
-            raise FleetError(f"treehouse get failed: {out.strip()[-300:]}")
+            hint = ""
+            if "failed to seed" in out or "quarantin" in out:
+                hint = (" — a slot held leftover ignored files, so treehouse could not seed it and quarantined "
+                        "it (`treehouse status` names it). Clearing it is the human's call; spawn again takes "
+                        "the next free slot")
+            raise FleetError(f"treehouse get failed: {out.strip()[-300:]}{hint}")
         slot, lease_id = Path(lease["path"]), lease.get("lease_id")
     else:
         slot, lease_id = slot_parent(cfg) / ticket, None
@@ -582,16 +613,31 @@ def _drafts(cfg, slot: Path) -> list[str]:
     return sorted(p.relative_to(slot).as_posix() for p in root.rglob("*") if p.is_file() or p.is_symlink())
 
 
+def _branch_line(line: str) -> tuple[str, bool]:
+    """``(branch, pushed)`` from the first line of ``git status --porcelain --branch``.
+
+    Pushed means the upstream is ``origin/<this branch>`` with nothing ahead. An upstream alone
+    proves nothing: a branch cut with ``git switch -c chore/… origin/main`` tracks
+    ``origin/main`` and was never pushed.
+    """
+    head = line.removeprefix("## ")
+    branch, sep, rest = head.partition("...")
+    if not sep:
+        return branch.split(" ", 1)[0], False
+    upstream, _, where = rest.partition(" ")
+    return branch, upstream == f"origin/{branch}" and "ahead" not in where and "gone" not in where
+
+
 def _chore_pr(cfg, worker: dict) -> dict | None:
     """A done worker on its pushed ``chore/…`` branch with nothing left to commit. Read from git."""
     if worker.get("chore_reported"):
         return None
     rc, out = _run(["git", "status", "--porcelain", "--branch", "--untracked-files=all"], cwd=worker["slot"])
     lines = out.splitlines()
-    if rc != 0 or not lines or "..." not in lines[0] or "[ahead" in lines[0] or len(lines) > 1:
-        return None  # not pushed, not all pushed, or something left uncommitted
-    branch = lines[0].removeprefix("## ").split("...", 1)[0]
-    if not branch.startswith("chore/"):
+    if rc != 0 or not lines or len(lines) > 1:
+        return None  # something left uncommitted
+    branch, pushed = _branch_line(lines[0])
+    if not pushed or not branch.startswith("chore/"):
         return None
     worker["chore_reported"], worker["chore_branch"] = True, branch
     state = _state(worker) or {}
@@ -641,9 +687,16 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
             # Reported again every `silent_minutes` while nothing moves: once is a long gate,
             # twice is a wedge (the playbook in /fleet).
             count = worker.get("silent_count", 0)
-            if quiet >= silent_minutes * (count + 1) and not waiting:
+            # A gate still running is not silence, up to the ceiling: past it, it is reported
+            # with the gate named.
+            gate = _running_gate(worker)
+            in_gate = gate is not None and gate["minutes"] < settings(cfg)["gate_ceiling_minutes"]
+            if quiet >= silent_minutes * (count + 1) and not waiting and not in_gate:
                 worker["silent_count"] = count + 1
-                found = {"event": "silent", "detail": {"minutes": quiet, "repeat": count + 1}}
+                detail = {"minutes": quiet, "repeat": count + 1}
+                if gate is not None:
+                    detail["gate"] = gate
+                found = {"event": "silent", "detail": detail}
         if found is not None:
             return {"ticket": ticket, "slot": worker["slot"], **found,
                     "next": "h fleet status: an event is not the current state"}
@@ -808,6 +861,8 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
         "status": state.get("status"), "phase": state.get("phase"),
         "minutes_in_phase": _minutes(_when(since), _now()) if since else None,
         "quiet_minutes": _minutes(_activity(cfg, worker), _now()),
+        # An `h quiet` or `h gate` run alive in the slot: the worker is in a gate, whatever the pane shows.
+        "running_gate": _running_gate(worker),
         "open_question": question.get("id") if question else None,
         "last_signals": [{"type": r["type"], "at": r.get("at")} for r in mine[-5:]],
         "git": {"branch": porcelain[0].removeprefix("## ") if porcelain else None,
@@ -952,8 +1007,15 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
         raise FleetError(f"{ticket} is {current or 'not armed yet'}: retire only a done or aborted ticket "
                          "(or --force, on the human's word)")
     slot = Path(worker["slot"])
-    rc, out = _run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=slot)
-    dirty = [line for line in out.splitlines() if line.strip()]
+    rc, out = _run(["git", "status", "--porcelain", "--branch", "--untracked-files=all"], cwd=slot)
+    lines = out.splitlines()
+    branch, pushed = _branch_line(lines[0]) if rc == 0 and lines else ("", True)
+    if not force and current == "done" and branch.startswith("chore/") and not pushed:
+        return 1, {"error": f"{ticket}'s signals branch {branch} is not on origin under its own name, so "
+                            "retiring now would leave its commit on no branch anyone sees. Tell the worker: "
+                            f"`git push -u origin {branch}`, then retire again",
+                   "branch": lines[0].removeprefix("## ")}
+    dirty = [line for line in lines[1:] if line.strip()]
     if rc != 0 or dirty:
         return 1, {"error": f"{slot} is dirty and was not returned: let the worker ship the signals chore PR "
                             "(or commit and push what is there), then retire again", "dirty": dirty[:10]}
@@ -1140,7 +1202,9 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
     answered = {(r.get("detail") or {}).get("ref"): r["at"] for r in records if r["type"] == "resolution" and r.get("at")}
     pauses = [r for r in mine if r["type"] == "human_pause"]
     waits = [(_when(answered[p["id"]]) - _when(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
-    times = [_when(r["at"]) for r in mine]
+    # An answer may come hours after the ticket's own last record (it is the human's time,
+    # recorded under the pause's ref): without it the total could be smaller than the wait.
+    times = [_when(r["at"]) for r in mine] + [_when(answered[p["id"]]) for p in pauses if p.get("id") in answered]
     return {"ticket": ticket, "total_minutes": _minutes(min(times), max(times)),
             "human_wait_minutes": int(sum(waits) // 60), "pauses": len(pauses), "open_pauses": len(pauses) - len(waits),
             "failed_attempts": sum(1 for r in mine if r["type"] == "ac_iteration"),
@@ -1171,8 +1235,22 @@ def unattributed_gaps(records: list[dict], mine: list[dict], pauses: list[dict],
             continue
         if any(asked <= start and (done is None or start < done) for asked, done in open_spans):
             continue
+        if _gate_covers(after, start, gap_minutes):
+            continue
         gaps.append({"minutes": _minutes(start, end), "after": before.get("id"), "before": after.get("id")})
     return gaps
+
+
+def _gate_covers(record: dict, start: datetime.datetime, gap_minutes: int) -> bool:
+    """The silence that ends at ``record`` was a gate: a ``gate_run`` (written when the run
+    ends) that started no more than ``gap_minutes`` after the silence did."""
+    if record.get("type") != "gate_run":
+        return False
+    try:
+        began = _when((record.get("detail") or {})["started"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (began - start).total_seconds() <= gap_minutes * 60
 
 
 def scan_places(cfg, ticket: str, store: Path, handoff: Path | None) -> list[str]:

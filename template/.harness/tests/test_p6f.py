@@ -11,7 +11,7 @@ import os
 import shlex
 import shutil
 import subprocess
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -609,6 +609,112 @@ class FleetRunFixes(FleetCase):
         fleet._save(self.cfg, registry)
         rows = {r["kind"]: r for r in quiet(fleet.main, self.cfg, ["prs"])[1]["branches"]}
         self.assertEqual(rows["signals"]["state"], "conflict")
+
+
+class FourthRunFixes(FleetCase):
+    """Fixes carried over from the reference workflow's fourth fleet run."""
+
+    def origin(self):
+        remote = self.root.parent / f"{self.root.name}-remote.git"
+        self.addCleanup(shutil.rmtree, remote, ignore_errors=True)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main")
+
+    def test_a_chore_branch_tracking_main_is_not_pushed(self):
+        self.origin()
+        out, slot = self.spawn()
+        scfg = self.worker(slot)
+        state.set_status(scfg, "T-1", "in_review")
+        state.set_status(scfg, "T-1", "done", reason="merged")
+        self.assertEqual(self.event()["event"], "done")
+        run = lambda *a: subprocess.run(["git", *a], cwd=slot, check=True, capture_output=True)  # noqa: E731
+        run("fetch", "-q", "origin")
+        run("switch", "-q", "-c", "chore/T-1-signals", "origin/main")  # tracks origin/main
+        run("add", "-A")
+        run("commit", "-qm", "chore(T-1): harness signals")
+        run("push", "-q", "origin", "HEAD:main")  # the upstream is even level with it
+        self.assertIsNone(self.event()["event"])
+        code, out = quiet(fleet.main, self.cfg, ["retire", "T-1"])
+        self.assertEqual(code, 1)
+        self.assertIn("git push -u origin chore/T-1-signals", out["error"])
+        run("push", "-q", "-u", "origin", "chore/T-1-signals")
+        self.assertEqual(self.event()["event"], "chore_pr")
+        self.assertEqual(quiet(fleet.main, self.cfg, ["retire", "T-1"])[0], 0)
+
+    def test_branch_line(self):
+        for line, expected in [("## chore/x...origin/chore/x", ("chore/x", True)),
+                               ("## chore/x...origin/chore/x [ahead 1]", ("chore/x", False)),
+                               ("## chore/x...origin/chore/x [gone]", ("chore/x", False)),
+                               ("## chore/x...origin/main", ("chore/x", False)),
+                               ("## chore/x", ("chore/x", False))]:
+            self.assertEqual(fleet._branch_line(line), expected, line)
+
+    def marker(self, slot, minutes_ago, pid=None, name="full:full"):
+        folder = slot / ".harness/run/running"
+        folder.mkdir(parents=True, exist_ok=True)
+        started = fleet._now() - datetime.timedelta(minutes=minutes_ago)
+        (folder / f"{pid or os.getpid()}-1.json").write_text(json.dumps(
+            {"name": name, "pid": pid or os.getpid(), "started": started.isoformat(timespec="seconds")}))
+
+    def quiet_for(self, minutes):
+        registry = self.registry()
+        registry["workers"]["T-1"]["spawned_at"] = (fleet._now() - datetime.timedelta(minutes=minutes)).isoformat()
+        fleet._save(self.cfg, registry)
+
+    def test_a_running_gate_is_not_silence_until_the_ceiling(self):
+        out, slot = self.spawn()
+        self.quiet_for(35)
+        self.marker(slot, 20)
+        self.assertIsNone(self.event()["event"])  # in a gate for 20 of the 40 minutes
+        self.assertEqual(fleet.inspect(self.cfg, "T-1", 5)["running_gate"]["name"], "full:full")
+        self.marker(slot, 45)
+        event = self.event()
+        self.assertEqual((event["event"], event["detail"]["gate"]["minutes"]), ("silent", 45))
+
+    def test_a_dead_runs_marker_does_not_hide_silence(self):
+        out, slot = self.spawn()
+        self.quiet_for(35)
+        self.marker(slot, 5, pid=2 ** 22 + 12345)  # no such process
+        self.assertEqual(self.event()["event"], "silent")
+
+    def test_a_long_run_leaves_a_marker_then_a_gate_run(self):
+        state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
+        with mock.patch.object(fleet.proc, "GATE_RUN_MINUTES", 0):
+            with fleet.proc.running(self.cfg, "full:full") as run:
+                self.assertEqual(len(list(fleet.proc.running_dir(self.cfg).glob("*.json"))), 1)
+                run.rc = 0
+        self.assertEqual(list(fleet.proc.running_dir(self.cfg).glob("*.json")), [])
+        (record,) = [r for r in signals.load(self.cfg) if r["type"] == "gate_run"]
+        self.assertEqual((record["ticket"], record["detail"]["name"], record["detail"]["rc"]), ("T-9", "full:full", 0))
+        err = io.StringIO()
+        with redirect_stderr(err):  # owned: the CLI refuses a hand emit
+            code = quiet(signals.main, self.cfg, ["emit", "--type", "gate_run", "--ticket", "T-9"])[0]
+        self.assertEqual(code, 2)
+
+    def test_the_scorecard_counts_late_answers_and_gate_runs(self):
+        start = datetime.datetime(2026, 11, 25, 9, 0, tzinfo=datetime.UTC)
+        at = lambda minutes: (start + datetime.timedelta(minutes=minutes)).isoformat()  # noqa: E731
+        signals.emit(self.cfg, "phase", "T-1", detail={"to": "g2"}, at=at(0))
+        signals.emit(self.cfg, "gate_run", "T-1", detail={"name": "full:full", "rc": 0, "minutes": 50,
+                                                          "started": at(5)}, at=at(55))
+        merge = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "merge", "question": "merge?"}, at=at(60))
+        signals.emit(self.cfg, "resolution", "-", detail={"ref": merge["id"], "resolution": "merged"}, at=at(500))
+        out = quiet(fleet.main, self.cfg, ["scorecard", "T-1"])[1]
+        self.assertEqual((out["total_minutes"], out["human_wait_minutes"]), (500, 440))
+        self.assertEqual(out["unattributed_gaps"], [])  # the 55 minutes were a gate
+
+    def test_a_quarantined_treehouse_slot_is_explained(self):
+        self.write(".harness/config.toml", self.config_text.replace('include = [".env.test"]',
+                                                                    'tool = "treehouse"\ninclude = [".env.test"]'))
+        cfg = config.load(self.root)
+        real = fleet._run
+        fake = lambda argv, cwd=None: ((1, "error: failed to seed worktree 1") if argv[:2] == ["treehouse", "get"]  # noqa: E731
+                                       else real(argv, cwd))
+        with mock.patch.object(fleet, "_run", fake):
+            code, out = quiet(fleet.main, cfg, ["spawn", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("quarantined", out["error"])
 
 class ScorecardAndScan(FleetCase):
     def records(self):

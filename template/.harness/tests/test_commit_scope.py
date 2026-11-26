@@ -61,6 +61,42 @@ class Gates(CommitCase):
         self.assertEqual(self.head(), "feat: AC-01")
         self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").split(), ["src/app/a.py"])
 
+    def test_a_removal_from_the_index_is_committed(self):
+        # A tracked file that .gitignore now ignores: `git rm --cached` keeps it on disk, and
+        # `git add` would refuse it as ignored. A file deleted from disk goes the same way.
+        self.write("src/app/cache.pyc", "bytecode")
+        self.write("src/app/old.py", "old\n")
+        self.commit_all("tracked by mistake")
+        ignore = self.root / ".gitignore"
+        self.write(".gitignore", (ignore.read_text() if ignore.exists() else "") + "*.pyc\n")
+        self.commit_all("ignore bytecode")
+        self.git("rm", "-q", "--cached", "src/app/cache.pyc")
+        (self.root / "src/app/old.py").unlink()
+        code, out, err = self.commit("T-1", "-m", "fix: untrack", "--", "src/app/cache.pyc", "src/app/old.py")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(sorted(self.git("show", "--name-status", "--format=", "HEAD").split()),
+                         sorted(["D", "src/app/cache.pyc", "D", "src/app/old.py"]))
+        self.assertTrue((self.root / "src/app/cache.pyc").is_file())  # untracked, still on disk
+        self.assertEqual(self.git("ls-files", "src/app/cache.pyc").strip(), "")
+
+    def test_a_file_already_removed_with_git_rm_is_committed(self):
+        self.write("src/app/old.py", "old\n")
+        self.commit_all("base")
+        self.git("rm", "-q", "src/app/old.py")  # gone from the index and the disk
+        code, out, err = self.commit("T-1", "-m", "fix: drop old", "--", "src/app/old.py")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.git("show", "--name-status", "--format=", "HEAD").split(), ["D", "src/app/old.py"])
+
+    def test_a_removal_with_other_staged_files_is_refused(self):
+        self.write("src/app/old.py", "old\n")
+        self.commit_all("base")
+        self.git("rm", "-q", "--cached", "src/app/old.py")
+        self.write("src/app/b.py", "staged but not listed\n")
+        self.git("add", "src/app/b.py")
+        code, out, err = self.commit("T-1", "-m", "fix", "--", "src/app/old.py")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("the index also holds src/app/b.py", err)
+
     def test_red_check_blocks_the_commit_and_emits_a_signal(self):
         self.write("src/app/a.py", "BAD\n")
         code, out, err = self.commit("T-1", "-m", "feat: AC-01", "--", "src/app/a.py")

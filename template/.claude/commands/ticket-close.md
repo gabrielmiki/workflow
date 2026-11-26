@@ -29,7 +29,11 @@ Use the **continuation** skill on the ticket's handoff:
   | FU-1 | `<signal id, F-NN or section>` | `new_ticket` · `comment_on <ID>` · `bundle_into FU-n` · `drop: <reason>` | `<ID>` or — |
 
   Search the tracker first for an issue that already owns the item: `comment_on` beats a new
-  ticket. Ask the human to confirm the routing in **one** question, recorded with
+  ticket. With a local tracker, a `comment_on <ID>` is appended to `<tracker dir>/comments/<ID>.md`
+  (create it; one dated block per comment, naming this ticket and its pause or FU id). **Never
+  edit another ticket's own file**: two chore PRs that both edit it conflict, while the comments
+  files merge by union (`.gitattributes`). A `new_ticket` under `/fleet` takes the id the lead
+  gives (`h fleet reserve-id`); outside it, the next free id of the tracker folder. Ask the human to confirm the routing in **one** question, recorded with
   `h review arbitrate <ID> --class routing --question-file -` and the table on stdin
   (`/ticket-run` "Every question to the human"). File the confirmed rows, then emit one
   signal per row:
@@ -71,8 +75,10 @@ row and a signal.
    pause. Paste its
    `exceptions` (`accepted_gap`, `g1_exception`) under **Evidence** in the PR body.
 4. **Push and open the PR** against the default branch. The body follows `/ticket-run` §5. The
-   ticket file, the handoff, its `mutants/` diffs and `work/signals/` stay off the feature branch: they ship in the
-   chore PR after the merge.
+   ticket file, the handoff, its `mutants/` diffs, its `evidence/` folder and `work/signals/` stay
+   off the feature branch: they ship in the chore PR after the merge. With `[review] forge =
+   "none"` there is no PR page: the body goes in the handoff, as its `## PR body` section, never in
+   `work/drafts/` (that folder is for changes the human applies by hand) or a scratch folder.
 5. **Move to `in_review`**, not `done`:
    ```bash
    python3 .harness/bin/h state set-status <ID> --status in_review
@@ -83,7 +89,8 @@ row and a signal.
 7. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and
    releases the guard (`done` is reachable only from `in_review`). Then ship the ticket file, the
    handoff, **every mutant diff of this ticket** (`<the handoff's folder>/mutants/<ID>-*.diff`, the
-   evidence G1 cites for a `pin+mutant` AC) and `work/signals/signals.jsonl` in a
+   evidence G1 cites for a `pin+mutant` AC), its evidence folder (`<the handoff's folder>/evidence/<ID>/`),
+   the comments it appended to other tickets (`<tracker dir>/comments/`) and `work/signals/signals.jsonl` in a
    `chore(<ID>): harness signals` PR cut from a fresh default branch. `git status --short` of the
    handoff folder must be empty after that commit. They are the audit trail: amendments, gate failures, verdicts, dispositions.
    `/harness-retro` learns only from what was shipped.

@@ -63,6 +63,13 @@ Check each AC:
      Refuse it when `probe` or `pin+mutant` fits.
    An AC with no `Proof:` line (when the others have one), or with a route that cannot reach it,
    gets `"route_plausible": false` and a `route_issue` naming the route that fits.
+   An AC that asks for N consecutive green gate runs must state: the head the runs are taken on
+   (the one the PR carries, after the close rebase), what an out-of-scope red run does to the
+   count, that a finished streak stands, and that each run is recorded on its own. Name each rule
+   that is missing in `route_issue`.
+   Evidence the plan cites (a log, a measurement, an external source) must be a path you can open
+   in the checkout, under the handoff's `evidence/<ID>/` folder. Report a citation you cannot
+   open as a finding, with the path that is missing.
 </plan_mode>
 
 <red_mode>

@@ -56,6 +56,7 @@ VALID_TYPES = frozenset(
         "agent_verdict",       # the SubagentStop hook: every reviewer verdict, BLOCKED included
         "run_audit",           # h audit: {ok, report_only, findings: ["<check>:<gate>"], exceptions}
         "checkpoint",          # a fleet worker waits at C1 or C3 for the lead to compact it: {name}
+        "gate_run",            # h quiet / h gate: a run of 10 minutes or more: {name, rc, minutes, started}
     }
 )
 
@@ -85,6 +86,7 @@ OWNED_TYPES = {
     "agent_verdict": "the SubagentStop hook",
     "run_audit": "h audit",
     "review_final": "h review final",
+    "gate_run": "h quiet and h gate",
 }
 
 

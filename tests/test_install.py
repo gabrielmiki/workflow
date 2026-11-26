@@ -99,6 +99,27 @@ class FreshInstall(InstallCase):
                              capture_output=True, text=True)
         self.assertIn("merge: union", res.stdout)
 
+    def test_two_branches_appending_comments_merge_by_union(self):
+        self.run_install("--ci", "none")
+        git = lambda *a: subprocess.run(["git", "-C", str(self.target), *a], check=True, capture_output=True,  # noqa: E731
+                                        text=True, env=self.env)
+        comments = self.target / "work/tickets/comments/T-4.md"
+        comments.parent.mkdir(parents=True)
+        comments.write_text("# Comments on T-4\n")
+        git("add", "-A")
+        git("commit", "-qm", "install")
+        git("branch", "one")
+        git("branch", "two")
+        for branch, line in (("one", "- from T-1: seen again\n"), ("two", "- from T-2: seen too\n")):
+            git("switch", "-q", branch)
+            comments.write_text(comments.read_text() + line)
+            git("commit", "-qam", f"comment from {branch}")
+        git("switch", "-q", "one")
+        git("merge", "-q", "--no-edit", "two")
+        text = comments.read_text()
+        self.assertIn("from T-1", text)
+        self.assertIn("from T-2", text)
+
     def test_rerun_is_a_no_op(self):
         self.run_install("--ci", "github")
         before = (self.target / ".gitignore").read_text()

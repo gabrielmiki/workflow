@@ -39,6 +39,20 @@ tagged `AC-NN`:
   routes at all. For each `pin+mutant` AC, name the broken variant in the plan (Step 4): the exact
   line and what it becomes.
 
+  **An AC that asks for N consecutive green runs of a gate** (a flake ticket: "five full-gate
+  runs exit 0") states its counting rules in the AC itself. Left out, each one becomes its own
+  question to the human, late:
+  - **the head**: the runs are taken on the head the PR carries, so after the close rebase;
+    runs on an earlier head are evidence for the diagnosis, not for the AC;
+  - **an out-of-scope red run** (a failure in a test outside `allowed_paths`, its log kept as
+    evidence): whether it restarts the count or is set aside and replaced;
+  - **a finished streak stands**: a later red run (after a push, say) does not cancel the N runs
+    already counted, unless the AC says it does;
+  - **how they run**: each one a separate recorded run (`h gate full <ID>`, or `h quiet` under
+    its own `--name`), one after another, stopping at the first red. No pipe, no `|| true`.
+  The plan (Step 4) puts the N runs **before G1**: a red run can reopen an approved AC, which is
+  cheap before the gates and costly after them.
+
 **Bug tickets** (type or label `bug`) get the diagnosis first, and the ACs come from it:
 1. a command that reproduces the bug, run and shown failing;
 2. the smallest input that still fails;
@@ -66,6 +80,14 @@ only what the change needs; a path you merely expect the guard to block is handl
 `h state amend`, with its reason.
 
 ### 1c. Review the draft, then approval
+**Evidence a question cites must be readable in the checkout.** Before you record the approval
+question (or any later one), copy every log, sample or measurement it rests on to
+`<the handoff's folder>/evidence/<ID>/` and name each path in the handoff. `.harness/run/` is ignored and a
+session's scratch folder is outside the repository: neither the arbiter nor the human can open
+what is there. An external source (a library, a database engine) is cited by project, version tag,
+file, function and line range, with those lines quoted in a file in the same folder. The folder
+ships with the handoff in the chore PR.
+
 **Before you ask anything**, so the human is asked once and not twice:
 1. Create a **DRAFT** handoff skeleton with the **continuation** skill at
    `work/handoffs/<area>/<ID>-<slug>.md`, its title line marked `DRAFT — not yet approved`, so every
@@ -134,6 +156,11 @@ Done when: `verdict require` exits 0 and no finding is open.
 ## Step 3: Impact analysis
 Write the `## Impact Analysis` section of the handoff: the modules and files touched, the riskiest
 points, and the blast radius across areas.
+
+**A promise is a plan item.** Anything this section says the ticket *will* pin, check or cover,
+and that no AC's Gherkin states, goes into the Step 4 plan as its own `- [ ]` line under the AC
+that carries it. Tick it when its test is green, and leave none unticked at C3: a promise no AC
+names surfaces only at G2, and then G0 to G1 run again.
 
 Now that you are reading the code, re-check for dependencies the ticket did not declare. Add each
 one to the manifest with its kind and action (same table as `/ticket-load`). A new

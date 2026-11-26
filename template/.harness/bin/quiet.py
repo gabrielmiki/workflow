@@ -6,6 +6,9 @@ Test runners, type checkers and full gates print hundreds of lines per run, many
 ticket, and every line stays in the session's context until a compaction. This prints the exit
 code and the log path, the lines that name a cause on failure (capped), and the last few lines
 (where every common tool prints its summary). The full log is under ``.harness/run/logs/``.
+While the command runs, a marker under ``.harness/run/running/`` says so (the fleet watcher
+reads it: a worker inside a long gate is not silent), and a run of 10 minutes or more under an
+armed ticket leaves a ``gate_run`` signal, so a scorecard can tell a gate from a silence.
 
 The command's exit code is returned **unchanged**, so this is safe where ``| tail`` is not: a
 pipe reports the exit code of ``tail`` and hides a red run. The command runs as an argv list
@@ -23,11 +26,13 @@ import proc
 
 
 def run(cfg, label: str, command: list[str]) -> int:
-    try:
-        done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 — the caller's argv
-        rc, output = done.returncode, (done.stdout or "") + (done.stderr or "")
-    except OSError as exc:
-        rc, output = 127, f"h quiet: cannot run {command[0]!r}: {exc}\n"
+    with proc.running(cfg, label) as run:
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 — the caller's argv
+            rc, output = done.returncode, (done.stdout or "") + (done.stderr or "")
+        except OSError as exc:
+            rc, output = 127, f"h quiet: cannot run {command[0]!r}: {exc}\n"
+        run.rc = rc
     print(proc.report(cfg, label, rc, output))
     return rc
 

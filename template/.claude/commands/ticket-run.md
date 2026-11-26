@@ -28,6 +28,10 @@ python3 .harness/bin/h review arbitrate <ID> --class <class> --question-file - <
 <the question as you will ask it, with its labelled options (A, B, …) and your recommendation>
 Q
 ```
+The question cites only evidence a reader of the checkout can open: copy logs and measurements to
+`<the handoff's folder>/evidence/<ID>/` first and name those paths (the rule is in
+`/ticket-normalize` 1c). A path under `.harness/run/` or a session's scratch folder is not
+evidence to the arbiter or the human.
 `<class>` is one of `ac_approval`, `technical`, `routing`, `mechanical`, `merge`, `foundation`,
 `compliance`, `adr`. It records the `human_pause` and prints its id. With `[review.arbiter]
 enabled` it also prints a second opinion from another model (never for `merge`, `foundation`,

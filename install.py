@@ -8,7 +8,8 @@ a no-op. It also:
 
 * appends a marked block to the target's ``.gitignore`` (runtime state and the fleet's drafts for
   the human stay out of git, the signal store stays in), and one to ``.gitattributes`` that merges
-  the signal store with ``merge=union``, so two signals PRs that both append keep both sides;
+  the signal store and the tickets' comments files with ``merge=union``, so two signals PRs that
+  both append keep both sides;
 * adds a CI workflow that runs ``h config``, ``h render --check`` and ``h selftest`` on every PR
   (``--ci github``, the default when the target uses GitHub), or prints those commands for another
   CI (``--ci none``);
@@ -52,6 +53,8 @@ ATTRIBUTES_BEGIN = "# >>> harness (install.py)"
 ATTRIBUTES_BLOCK = f"""{ATTRIBUTES_BEGIN}
 # Signals PRs only append: a local merge keeps both sides (GitHub's update button does not).
 {{store}} merge=union
+# A follow-up for another ticket is appended to its comments file, never written into it.
+{{tickets}}/comments/*.md merge=union
 {GITIGNORE_END}
 """
 CI_COMMANDS = ("python3 .harness/bin/h config", "python3 .harness/bin/h render --check",
@@ -144,7 +147,8 @@ def config_facts(config: Path | None) -> dict:
         raw = {}
     store = (raw.get("signals") or {}).get("store") or "work/signals/signals.jsonl"
     drafts = ((raw.get("fleet") or {}).get("drafts") or "work/drafts/").rstrip("/") + "/"
-    return {"store": store, "drafts": drafts}
+    tickets = ((raw.get("tracker") or {}).get("dir") or "work/tickets").rstrip("/")
+    return {"store": store, "drafts": drafts, "tickets": tickets}
 
 
 def _marked(path: Path, begin: str, block: str) -> str | None:
@@ -215,7 +219,7 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         if not dry_run:
             (target / ".gitignore").write_text(ignore)
     if attributes is not None:
-        out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store: merge=union)")
+        out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store, comments: merge=union)")
         if not dry_run:
             (target / ".gitattributes").write_text(attributes)
     if not new and ignore is None and attributes is None and not conflicts:

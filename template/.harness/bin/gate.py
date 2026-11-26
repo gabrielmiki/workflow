@@ -151,7 +151,9 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         return result
     red = []
     for name, command in checks:
-        rc, out = proc.sh(command, cfg.root)
+        with proc.running(cfg, f"{scope}:{name}") as run:
+            rc, out = proc.sh(command, cfg.root)
+            run.rc = rc
         if scope == "security":
             # Scanner output is evidence for security-reviewer: printed, not summarised.
             print(f"==> {name}: rc={rc}  ({command})")

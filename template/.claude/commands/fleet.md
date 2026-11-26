@@ -61,9 +61,9 @@ On every wake-up, in this order:
 | `review_done` | Nothing to ask. The merge question follows as its own event. From here `h fleet prs` lists this ticket's PR. |
 | `review_blocked`, `aborted` | Tell the human the ticket, the reason in the event, and the decision needed. |
 | `done` | Run `h fleet scorecard <ID>` and report the numbers and every entry of `unattributed_gaps` (a long silence that no question explains: say how long, and ask the human what it was if it is not obvious). Do not retire yet: the `chore_pr` event follows. |
-| `chore_pr` | The worker pushed its `chore(<ID>): harness signals` branch (`detail.branch`) and the slot is clean. **`detail.scan` is `failed`:** do not retire. `h fleet tell <ID> --text 'h fleet scan finds <detail.scan_findings> on your signals branch: reword those lines, never quote the flagged text, push'`, then run `h fleet prs` until that PR is green. **`ok`:** run `h fleet prs` once (the PR may be open, merged or closed already; never wait for "open"), `h fleet retire <ID>`, spawn the next queued ticket, and tell the human the chore PR number, to merge under the order in §3. **`detail.drafts` is set:** the worker left drafts for the human; `retire` copies them into this checkout (`drafts_saved`). Tell the human each path and that it is theirs to apply. |
+| `chore_pr` | The worker pushed its `chore(<ID>): harness signals` branch (`detail.branch`) under its own name and the slot is clean. **`detail.scan` is `failed`:** do not retire. `h fleet tell <ID> --text 'h fleet scan finds <detail.scan_findings> on your signals branch: reword those lines, never quote the flagged text, push'`, then run `h fleet prs` until that PR is green. **`ok`:** run `h fleet prs` once **and read it** (the PR may be open, merged or closed already; never wait for "open"). If it reports no PR (or `not pushed`) for the signals branch, tell the worker to push it and open its PR, and wait. Otherwise, **in a separate command**, never chained after `prs`, `h fleet retire <ID>` (it refuses a signals branch that is not on `origin` under its own name), spawn the next queued ticket, and tell the human the chore PR number, to merge under the order in §3. **`detail.drafts` is set:** the worker left drafts for the human; `retire` copies them into this checkout (`drafts_saved`). Tell the human each path and that it is theirs to apply. |
 | `dead` | The window is gone. The work is not: follow §4 "A dead worker". Never `spawn` the ticket again. |
-| `silent` | Nothing moved for `detail.minutes`. Follow §4 "A silent worker"; `detail.repeat` says how many times it was reported. |
+| `silent` | Nothing moved for `detail.minutes`. Follow §4 "A silent worker"; `detail.repeat` says how many times it was reported. A worker inside a gate (an `h quiet` or `h gate` run alive in its slot) is not reported; `detail.gate` is set when that gate has run `[fleet] gate_ceiling_minutes` (40) or more. |
 | `idle` | No worker left. Run `h fleet prs`: a signals PR of a retired worker may still be red, behind or conflicting. Report it with the scorecards, then stop. |
 
 **Before anything else on a turn the watcher did not start** (a message from the human, the turn
@@ -108,8 +108,10 @@ refuses to start twice.
   fresh run. A failure in code the diff does not touch: a stale base, so update the branch. Only a
   failure in the diff's own code gets a commit. Tell the worker which one it is (`h fleet tell`).
   If the worker is retired (a signals PR), fix it yourself in a scratch worktree of the main
-  checkout, never in a slot; a conflict in the signal store is a local
-  `git merge origin/<default branch>`, which keeps both sides (`.gitattributes` union merge).
+  checkout, never in a slot; a conflict in the signal store or a
+  ticket's comments file is a local `git merge origin/<default branch>`, which keeps both sides
+  (`.gitattributes` union merge). A conflict in a ticket's own file means a worker edited
+  another ticket's file: keep both sides by hand, and tell the human.
 
 ## 4. A stuck worker
 The rule under all of it: **what you see in a window is a sign, not the state.** The slot, the
@@ -117,12 +119,12 @@ ticket state and the signal store hold the work. Read them first:
 `python3 .harness/bin/h fleet inspect <ID>`.
 
 ### A silent worker
-1. `h fleet inspect <ID>`. Read `phase`, `quiet_minutes`, `last_signals` and `pane`.
+1. `h fleet inspect <ID>`. Read `phase`, `quiet_minutes`, `running_gate`, `last_signals` and `pane`.
 2. Decide which case it is, from the pane:
 
 | The pane shows | What you do |
 |---|---|
-| a gate or a review still running (the full gate, a test run, `h review review`, `gh pr checks --watch`) | Nothing. Start `watch` again. A gate can run many minutes, a review up to `[review] timeout`. |
+| a gate or a review still running (the full gate, a test run, `h review review`, `gh pr checks --watch`) | Nothing. Start `watch` again. A gate can run many minutes, a review up to `[review] timeout`. `running_gate` names a gate run through `h quiet` or `h gate` and its age, also when the pane shows an idle prompt (a background run). One past the ceiling: tell the human its name and age, and wait for their word. |
 | a permission prompt | Tell the human the exact command it asks for. You do not answer it: after the human's word, `h fleet tell <ID> --text '<their answer>'`. |
 | a question, but `open_question` is empty | The worker asked without recording it. `h fleet tell <ID> --text 'record that question with h review arbitrate, then wait'`. |
 | the idle prompt, mid-phase, nothing running | It stopped without saying why. `h fleet tell <ID> --text 'you stopped in <phase>: carry on from the handoff Next steps, or record a question'`. Once. |

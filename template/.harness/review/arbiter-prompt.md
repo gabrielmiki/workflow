@@ -33,6 +33,11 @@ Answer `escalate` when any of these hold:
   `review-focus.md` or a category in `{escalate_categories}`;
 - the evidence on the two sides is close, or you cannot verify a claim.
 
+When the only reason to escalate is evidence you could not open (a log, a measurement, an
+external source), say so once and say exactly what would settle it: the file to copy into the
+handoff's `evidence/<ticket>/` folder, or the project, version tag, file, function and lines to
+quote there. Ask for all of it in this one answer, not one item per round.
+
 For class `routing` (where a ticket's follow-ups go): answer `decide` when the table sends
 every item to a sensible place (an existing issue that owns it, a new issue, or a `drop` with
 a reason that holds). Answer `escalate` when a row drops or defers a finding in one of the
