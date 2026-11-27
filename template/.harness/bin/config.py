@@ -267,14 +267,6 @@ def load(root: Path | None = None) -> Config:
         allow=allow,
         signals_store=root / store,
     )
-    if "lenses" in (raw.get("review") or {}):
-        # The review's own check, so a bad [review.lenses] fails here and not at the lens step.
-        import review
-        import state as state_mod
-        try:
-            review.lens_settings(cfg)
-        except state_mod.StateError as exc:
-            raise ConfigError(str(exc)) from None
     return cfg
 
 
@@ -302,7 +294,7 @@ def section_errors(cfg: Config) -> list[str]:
 
 
 def check(cfg: Config) -> list[str]:
-    """Warnings: legal config that is probably a mistake. Errors were raised by ``load``."""
+    """Warnings: legal config that is probably a mistake. Errors come from ``load`` and ``section_errors``."""
     warnings = []
     for section in cfg.raw:
         if section not in KNOWN_SECTIONS:

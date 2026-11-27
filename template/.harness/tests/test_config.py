@@ -77,11 +77,14 @@ class ConfigRejects(RepoCase):
             "overlaps the denylist",
         )
 
-    def test_review_lens_rules_are_checked_at_load(self):
-        self.assertRejected(CONFIG + '\n[review.lenses.lenses.security]\npaths = { p = "^src/" }\n',
-                            "unknown lens ['lenses']")
-        self.assertRejected(CONFIG + '\n[review.lenses.security]\npaths = { p = "(" }\n', "invalid regex")
-        self.reload(CONFIG + '\n[review.lenses.security]\npaths = { p = "^src/" }\n')
+    def test_review_lens_rules_are_checked_by_h_config_not_at_load(self):
+        """The guard loads the config on every write: a bad lens table fails `h config`, not writes."""
+        for extra, why in [('\n[review.lenses.lenses.security]\npaths = { p = "^src/" }\n', "unknown lens ['lenses']"),
+                           ('\n[review.lenses.security]\npaths = { p = "(" }\n', "invalid regex")]:
+            with self.subTest(why):
+                errors = config.section_errors(self.reload(CONFIG + extra))
+                self.assertTrue(any(why in e for e in errors), errors)
+        self.assertEqual(config.section_errors(self.reload(CONFIG + '\n[review.lenses.security]\npaths = { p = "^src/" }\n')), [])
 
     def test_signal_store_must_be_tier_b(self):
         self.assertRejected(CONFIG + '\n[signals]\nstore = "logs/signals.jsonl"\n', "Tier B")
