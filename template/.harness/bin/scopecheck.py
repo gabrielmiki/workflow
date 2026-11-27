@@ -46,6 +46,8 @@ def evaluate(cfg, ticket: str, base: str | None = None) -> dict:
         placement = scope.classify(cfg, st, path)
         if placement.kind in (scope.FOUNDATION, scope.HARNESS):
             violations.append({"path": path, "reason": "denied", "matched": placement.matched})
+        elif placement.kind == scope.EVIDENCE:
+            violations.append({"path": path, "reason": "evidence", "matched": placement.matched})
         elif placement.kind == scope.OUT_OF_SCOPE:
             violations.append({"path": path, "reason": "out_of_scope"})
     return {"ok": not violations, "gate": "G0-scope", "ticket": ticket, "base": base,
@@ -74,6 +76,12 @@ def main(cfg, argv: list[str]) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     if not result["ok"]:
-        print("\nFix: revert the stray change, or amend the scope with `h state amend` if an AC "
-              "genuinely needs the file (then re-run).")
+        reasons = {v["reason"] for v in result["violations"]}
+        if reasons - {"evidence"}:
+            print("\nFix: revert the stray change, or amend the scope with `h state amend` if an AC "
+                  "genuinely needs the file (then re-run).")
+        if "evidence" in reasons:
+            print("\nEvidence files (handoff, ticket, drafts) ship in the post-merge chore PR, never on the "
+                  "feature branch, and `h commit` refuses them, so a hand commit put them here. Ask the human "
+                  "to take them off the branch (`git rm --cached <file>` and a commit), then re-run.")
     return 0 if result["ok"] else 1

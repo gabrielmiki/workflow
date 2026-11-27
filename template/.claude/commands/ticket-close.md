@@ -50,9 +50,10 @@ row and a signal.
    ```bash
    python3 .harness/bin/h scopecheck <ID>
    ```
-   Every file the branch changes must be inside `allowed_paths`, an amendment or `always_allow`.
-   A violation is usually a shell write outside scope. Revert it, or amend with the reason if the
-   AC truly needed it. Exit 0 is required.
+   Every file the branch changes must be inside `allowed_paths` or an amendment, and none may be
+   an evidence file (`always_allow`: they ship in the chore PR). A violation is usually a shell
+   write outside scope. Revert it, or amend with the reason if the AC truly needed it; an evidence
+   file on the branch came from a hand commit, so ask the human to take it off. Exit 0 is required.
 2. **Rebase and check the base:**
    ```bash
    git fetch origin && git rebase origin/<default_branch>

@@ -60,7 +60,8 @@ The diagnoses that matter are in the *pairings*, not in the raw counts:
   fixtures, a shared registry) is a systematic gap in the scope sweep, not five separate
   accidents.
 - **`scope_escape`**: a Bash write landed outside scope and only G0-scope caught it. Name the
-  shell shape the guard did not see.
+  shell shape the guard did not see. Reason `evidence`: an evidence file reached the branch
+  through a hand commit; name who committed it and why `h commit` was bypassed.
 - **`test_escape`**: tests were green and the running app was wrong. This is the sharpest signal
   in the store. It points at a *tier* the test strategy is blind to, not at one bug.
 - **`gate_failure` clustering on one check** (`summary.gate_failures`): that check is missing

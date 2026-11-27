@@ -158,13 +158,23 @@ class ScopeCheck(CommitCase):
         code, result = self.check()
         self.assertEqual(result["violations"][0]["reason"], "denied")
 
-    def test_amendment_and_always_allow_pass(self):
+    def test_amendment_passes(self):
         state.amend(self.cfg, "T-1", "src/shared/*.py", REASON)
         self.write("src/shared/h.py", "x")
-        self.write("work/handoffs/core/T-1.md", "x")
-        self.git("add", "src/shared/h.py", "work/handoffs/core/T-1.md")  # never the signal store
+        self.git("add", "src/shared/h.py")  # never the signal store
         self.git("commit", "-qm", "wip")
         self.assertEqual(self.check()[0], 0)
+
+    def test_an_evidence_file_on_the_branch_fails(self):
+        """`h commit` refuses evidence; a hand commit that slips one onto the branch is caught here."""
+        self.write("src/app/a.py", "x")
+        self.write("work/handoffs/core/T-1.md", "x")
+        self.git("add", "src/app/a.py", "work/handoffs/core/T-1.md")
+        self.git("commit", "-qm", "wip")
+        code, result = self.check()
+        self.assertEqual(code, 1)
+        self.assertEqual(result["violations"], [{"path": "work/handoffs/core/T-1.md", "reason": "evidence",
+                                                 "matched": "work/handoffs/**"}])
 
     def test_committing_the_signal_store_on_the_branch_is_denied(self):
         state.amend(self.cfg, "T-1", "src/shared/*.py", REASON)  # writes work/signals/

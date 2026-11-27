@@ -101,7 +101,8 @@ never declared (`undeclared`), red AC tests, or no tests collected. A `verify-on
 python3 .harness/bin/h scopecheck <ID>
 ```
 Exit 0 is required. Each violation is a `scope_escape` signal: a file changed outside scope,
-usually through a shell write. Revert it, or amend with the reason.
+usually through a shell write, or an evidence file committed on the branch. Revert it, or amend
+with the reason; an evidence file is the human's to take off the branch.
 
 ### G0b: other tests of every touched area (minutes)
 G0 runs only this ticket's tests, so it cannot see a break in another ticket's tests. G0b runs the

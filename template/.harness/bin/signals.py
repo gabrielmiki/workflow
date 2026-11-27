@@ -34,7 +34,7 @@ VALID_TYPES = frozenset(
     {
         "scope_block",         # a write was refused as out of scope
         "scope_amendment",     # scope was widened, with a justification
-        "scope_escape",        # G0-scope found a changed file outside scope (a Bash write)
+        "scope_escape",        # G0-scope found a changed file outside scope (a Bash write) or an evidence file
         "ac_iteration",        # an AC needed another GREEN attempt
         "test_escape",         # tests green, running app wrong: the sharpest signal there is
         "gate_failure",        # a gate went red after the agent believed it was done
