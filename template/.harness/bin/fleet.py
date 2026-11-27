@@ -74,8 +74,8 @@ import sys
 import time
 from pathlib import Path
 
+import forge as forge_mod
 import proc
-import review
 import scan
 import scope
 import scopecheck
@@ -1106,8 +1106,8 @@ def _branch_prs(cfg, forge, registry: dict) -> tuple[int, dict]:
 
 def prs(cfg) -> tuple[int, dict]:
     registry = load(cfg)
-    forge = review.forge_for(cfg)  # a bad [review] forge is refused there
-    if forge.name == "none":
+    forge = forge_mod.for_config(cfg)
+    if not forge.hosts_prs:
         return _branch_prs(cfg, forge, registry)
     rows = []
     for _, worker in sorted(registry["workers"].items()):

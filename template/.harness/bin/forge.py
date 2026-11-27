@@ -3,10 +3,11 @@
 
 The review reads a PR (``view``, ``diff``, ``merged``) and publishes to it (``find_review``,
 ``post_review``, ``find_comment``, ``post_comment``); every comment carries a hidden marker, and
-only markers from the forge's own account count. ``h fleet prs`` asks GitHub for a PR's status
-(``pr_status``) and git for a branch's (``branch_status``).
+only markers from the forge's own account count. ``h fleet prs`` asks a forge that hosts PRs
+(``hosts_prs``) for a PR's status (``pr_status``), and one that does not for a branch's
+(``branch_status``).
 
-Commands receive a forge (``review.forge_for`` builds the configured one); tests pass a fake.
+``for_config`` builds the configured forge, once per command; tests pass a fake instead.
 A forge that cannot answer raises ``BlockedError``: what relies on it is blocked, never "clean".
 """
 
@@ -38,6 +39,7 @@ class GitHubForge:
     """Everything that touches GitHub, through ``gh``. Only its own markers count."""
 
     name = "github"
+    hosts_prs = True
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -127,6 +129,7 @@ class LocalForge:
     """No PR host: the branch against the default branch; nothing is posted anywhere."""
 
     name = "none"
+    hosts_prs = False
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -189,3 +192,11 @@ class LocalForge:
 
 
 FORGES = {"github": GitHubForge, "none": LocalForge}
+
+
+def for_config(cfg):
+    """The forge ``[review] forge`` names (default ``github``). ``h config`` refuses an unknown one."""
+    name = (cfg.raw.get("review") or {}).get("forge", "github")
+    if name not in FORGES:
+        raise ValueError(f"review.forge must be one of {tuple(FORGES)}")
+    return FORGES[name](cfg)

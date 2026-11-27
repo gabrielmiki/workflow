@@ -83,7 +83,6 @@ DEFAULTS = {"forge": "github", "mode": "lenses", "model": "", "timeout": 1200, "
             "always_escalate": ["security", "data_loss"], "scan_patterns": {},
             "min_confidence": 60, "lens_workers": 6, "organiser_command": "", "node": "node",
             "builder_timeout": 300}
-FORGES = ("github", "none")
 LENSES = ("security", "requirements", "architecture", "test-coverage", "regression", "performance")
 #: Pause classes the arbiter never sees: they are the human's by definition.
 HUMAN_ONLY_CLASSES = frozenset({"merge", "foundation", "compliance", "adr"})
@@ -148,8 +147,8 @@ def settings(cfg) -> dict:
             "[review.lenses.*], [[review.lenses.sources]] and [review.lenses.layers], and node / "
             "builder_timeout to [review]; delete enabled, runtime and the shadow command")
     raw = {**DEFAULTS, **{k: v for k, v in review_raw.items() if k not in ("lenses", "arbiter")}}
-    if raw["forge"] not in FORGES:
-        raise state_mod.StateError(f"review.forge must be one of {FORGES}")
+    if raw["forge"] not in forge_mod.FORGES:
+        raise state_mod.StateError(f"review.forge must be one of {tuple(forge_mod.FORGES)}")
     if raw["mode"] not in MODES:
         raise state_mod.StateError(f"review.mode must be one of {MODES}")
     if not isinstance(raw["min_confidence"], int) or not 0 <= raw["min_confidence"] <= 100:
@@ -323,9 +322,6 @@ def _cell(text: str) -> str:
 # ── forges ──────────────────────────────────────────────────────────────────────────
 
 
-def forge_for(cfg):
-    """The configured forge (``[review] forge``). Commands take one; ``main`` builds it here."""
-    return forge_mod.FORGES[settings(cfg)["forge"]](cfg)
 
 
 # ── running a reviewer session ────────────────────────────────────────────────────────
@@ -764,10 +760,9 @@ def _require_in_review(cfg, ticket: str) -> dict:
     return st
 
 
-def review(cfg, ticket: str, pr: int, ac_file: Path | None = None, forge=None) -> int:
+def review(cfg, forge, ticket: str, pr: int, ac_file: Path | None = None) -> int:
     st = _require_in_review(cfg, ticket)
     prior = receipt_mod.of(st)
-    forge = forge or forge_for(cfg)
     head = None
     try:
         view = forge.view(pr)
@@ -924,7 +919,7 @@ def _by_lens(rows: list[dict]) -> dict[str, dict[str, int]]:
     return out
 
 
-def dispose(cfg, ticket: str, path: Path, forge=None) -> int:
+def dispose(cfg, forge, ticket: str, path: Path) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.PUBLISHED):
@@ -938,7 +933,6 @@ def dispose(cfg, ticket: str, path: Path, forge=None) -> int:
     by_id = {f["id"]: f for f in receipt["findings"]}
     needs_user = [d["id"] for d in dispositions if d["disposition"] == "escalated"
                   or (d["disposition"] == "rejected_with_evidence" and by_id[d["id"]]["severity"] == "blocking")]
-    forge = forge or forge_for(cfg)
     sha, model = receipt["reviewed_sha"], receipt["model"] or "The reviewer"
     head = forge.view(receipt["pr"])["headRefOid"]
     disposed_head = receipt_mod.first_dispose_head(receipt, head)
@@ -978,7 +972,7 @@ def dispose(cfg, ticket: str, path: Path, forge=None) -> int:
     return EXIT_OK
 
 
-def final(cfg, ticket: str, forge=None) -> int:
+def final(cfg, forge, ticket: str) -> int:
     """After the correction batch is pushed: record the head the human will merge.
 
     ``dispose`` reads the head when it runs; when it pauses for the human, the fixes that follow
@@ -988,7 +982,7 @@ def final(cfg, ticket: str, forge=None) -> int:
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
-    head = (forge or forge_for(cfg)).view(receipt["pr"])["headRefOid"]
+    head = forge.view(receipt["pr"])["headRefOid"]
     moved = head != receipt_mod.final_baseline(receipt)
     state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": _now()})
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
@@ -1256,7 +1250,7 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
 # ── finalize ──────────────────────────────────────────────────────────────────────────
 
 
-def finalize(cfg, ticket: str, forge=None) -> int:
+def finalize(cfg, forge, ticket: str) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
@@ -1265,7 +1259,7 @@ def finalize(cfg, ticket: str, forge=None) -> int:
             f"deliberately: h state set-status {ticket} --status done --reason '...'")
     if not receipt_mod.reached(receipt, receipt_mod.FINAL):
         raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
-    merged, merge = (forge or forge_for(cfg)).merged(receipt)
+    merged, merge = forge.merged(receipt)
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
     state_mod.record_review(cfg, ticket, {**receipt, "merge_commit": merge, "merged_verified_at": _now()})
@@ -1310,14 +1304,16 @@ def main(cfg, argv: list[str], forge=None) -> int:
     except SystemExit:
         return EXIT_USAGE
     try:
+        if args.cmd in ("review", "dispose", "final", "finalize"):
+            forge = forge or forge_mod.for_config(cfg)  # the one place a command's forge is built
         if args.cmd == "review":
-            if settings(cfg)["forge"] == "github" and args.pr <= 0:
-                raise state_mod.StateError("--pr <number> is required with forge github")
-            return review(cfg, args.ticket, args.pr, args.ac_file, forge)
+            if forge.hosts_prs and args.pr <= 0:
+                raise state_mod.StateError(f"--pr <number> is required with forge {forge.name}")
+            return review(cfg, forge, args.ticket, args.pr, args.ac_file)
         if args.cmd == "dispose":
-            return dispose(cfg, args.ticket, args.file, forge)
+            return dispose(cfg, forge, args.ticket, args.file)
         if args.cmd == "final":
-            return final(cfg, args.ticket, forge)
+            return final(cfg, forge, args.ticket)
         if args.cmd == "arbitrate":
             return arbitrate(cfg, args.ticket, args.pause_class, read_input(args.question_file))
         if args.cmd == "canary":
@@ -1325,9 +1321,9 @@ def main(cfg, argv: list[str], forge=None) -> int:
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return code
         if args.cmd == "finalize":
-            return finalize(cfg, args.ticket, forge)
+            return finalize(cfg, forge, args.ticket)
         return show(cfg, args.ticket)
-    except (state_mod.StateError, signals.SignalError, CanaryError) as exc:
+    except (state_mod.StateError, signals.SignalError, CanaryError, ValueError) as exc:
         print(f"h review: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except ReviewBlockedError as exc:

@@ -219,6 +219,7 @@ class FakeGitHub:
     """The GitHub forge's interface, in memory: a moving head and a picky inline API on demand."""
 
     name = "github"
+    hosts_prs = True
 
     def __init__(self, cfg):
         self.cfg = cfg
