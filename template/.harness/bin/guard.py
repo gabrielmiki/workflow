@@ -17,6 +17,7 @@ Invariants:
   ``in_progress`` nor ``in_review``) means only Tier A runs.
 * **Deny wins.** The denylist is checked before ``allowed_paths`` and before amendments, so
   no scope or amendment can reach it. An agent that can widen its own guard has no guard.
+  Where a path falls is ``scope.classify``; this module turns it into allow or block.
 * **Fail closed.** A malformed payload while armed, a path outside the repo (other than
   this session's own scratchpad), an unreadable state file or an invalid config blocks.
 
@@ -30,6 +31,8 @@ import os
 import re
 import sys
 from pathlib import Path
+
+import scope
 
 #: Root of Claude Code's per-session scratchpads: <base>/<project>/<session_id>/scratchpad.
 #: An armed run may write only into its own session's scratchpad. Tests rebind this.
@@ -48,85 +51,11 @@ GIT_COMMIT_RE = re.compile(
     r"(?:^|[\s;&|(`'\"])git(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+commit\b"
 )
 
-#: ``in_review`` is the PR-review correction batch: still the ticket's code and scope.
-ARMED_STATUSES = frozenset({"in_progress", "in_review"})
-
 H = "python3 .harness/bin/h"
 
 
 class GuardError(RuntimeError):
     """The guard cannot make a safe decision. Always resolved by blocking."""
-
-
-# ── globs ────────────────────────────────────────────────────────────────────────────────
-
-
-def glob_to_re(pattern: str) -> re.Pattern[str]:
-    """Translate a path glob to a regex where ``*`` does **not** cross a separator.
-
-    ``fnmatch`` is unusable here: its ``*`` matches ``/``, so ``src/tests/*.py`` would
-    authorise ``src/tests/deep/anything.py``. A trailing ``/`` means everything beneath;
-    ``**/`` also matches zero directories.
-    """
-    pattern = pattern.strip()
-    if pattern.endswith("/"):
-        pattern += "**"
-    out: list[str] = []
-    i, n = 0, len(pattern)
-    while i < n:
-        if pattern.startswith("**/", i):
-            out.append("(?:.*/)?")
-            i += 3
-        elif pattern.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(pattern[i]))
-            i += 1
-    return re.compile("".join(out) + r"\Z")
-
-
-def matches_any(path: str, patterns) -> str | None:
-    """The first pattern matching ``path``, or ``None``."""
-    for pattern in patterns:
-        if glob_to_re(pattern).match(path):
-            return pattern
-    return None
-
-
-def samples_for(pattern: str) -> tuple[str, ...]:
-    """Concrete paths that ``pattern`` matches, used to test amendment globs against it.
-
-    Asking "could glob X reach glob Y?" exactly is hard; testing X against a few concrete
-    members of Y catches ``**``, ``*.md`` and ``docs/**``. It is an early refusal only: the
-    guard re-checks the denylist on every write, before any amendment, so a glob that slips
-    past here still cannot write a denied path.
-    """
-    base = pattern.strip()
-    if base.endswith("/"):
-        base += "**"
-    out = []
-    for filler in ("x", "x.md", "x.py"):
-        sample = base.replace("**/", "").replace("**", filler).replace("*", filler).replace("?", "x")
-        if glob_to_re(pattern).match(sample):
-            out.append(sample)
-    return tuple(dict.fromkeys(out))
-
-
-def reaches_deny(pattern: str, deny) -> str | None:
-    """A denied path (or pattern) that glob ``pattern`` would grant, or ``None``."""
-    compiled = glob_to_re(pattern)
-    for denied in deny:
-        for sample in samples_for(denied):
-            if compiled.match(sample):
-                return sample
-    return matches_any(pattern, deny)
 
 
 # ── paths ────────────────────────────────────────────────────────────────────────────────
@@ -183,7 +112,7 @@ def _actor(payload: dict) -> str:
 def decide(payload: dict, cfg, state: dict | None) -> tuple[int, str]:
     """Pure decision: ``(exit_code, message)``. 0 allows, 2 blocks. No I/O."""
     tool = payload.get("tool_name", "")
-    armed = state is not None and state.get("status") in ARMED_STATUSES
+    armed = scope.is_armed(state)
     ticket = (state or {}).get("ticket", "<ticket>")
 
     if tool == "Bash":
@@ -227,10 +156,10 @@ def decide(payload: dict, cfg, state: dict | None) -> tuple[int, str]:
             "inside the working tree or this session's own scratchpad."
         )
 
-    denied = matches_any(path, cfg.foundation)
-    if denied is not None:
+    placement = scope.classify(cfg, state, path)
+    if placement.kind == scope.FOUNDATION:
         return 2, (
-            f"BLOCKED — '{path}' is a project foundation file (matched '{denied}'). It "
+            f"BLOCKED — '{path}' is a project foundation file (matched '{placement.matched}'). It "
             "changes by a reviewed PR (an ADR where one applies), not by an in-session edit. "
             "If that change is intended, a human edits paths.foundation first."
         )
@@ -238,19 +167,14 @@ def decide(payload: dict, cfg, state: dict | None) -> tuple[int, str]:
     if not armed:
         return 0, ""
 
-    denied = matches_any(path, cfg.harness)
-    if denied is not None:
+    if placement.kind == scope.HARNESS:
         return 2, (
-            f"BLOCKED — '{path}' is a harness path (matched '{denied}') and cannot be amended "
+            f"BLOCKED — '{path}' is a harness path (matched '{placement.matched}') and cannot be amended "
             "from inside a ticket run: it is part of what constrains this run. Harness "
             "changes go through /harness-retro, outside the loop."
         )
 
-    if matches_any(path, cfg.always_allow) is not None:
-        return 0, ""
-
-    amendments = [a.get("glob", "") for a in state.get("amendments", [])]
-    if matches_any(path, [*state.get("allowed_paths", []), *amendments]) is not None:
+    if placement.kind in (scope.EVIDENCE, scope.IN_SCOPE):
         return 0, ""
 
     used = state.get("counters", {}).get("amendments", 0)
@@ -290,19 +214,20 @@ def commit_kind(command: str) -> str:
     return "plain"
 
 
-def block_detail(payload: dict, cfg, message: str) -> tuple[str, str]:
-    """``(path, reason)`` recorded for a block. Outside-repo blocks keep their real path."""
+def block_detail(payload: dict, cfg, state: dict | None) -> tuple[str, str]:
+    """``(path, reason)`` recorded for a block that ``decide`` made with this ``state``.
+
+    The reason comes from ``scope.classify``, never from the message text. Outside-repo blocks
+    keep their real path.
+    """
     if payload.get("tool_name") == "Bash":
         return "<git commit>", "raw_commit:" + commit_kind((payload.get("tool_input") or {}).get("command") or "")
     raw = (payload.get("tool_input") or {}).get("file_path") or ""
     path = rel_path(raw, cfg.root)
     if path is None:
         return (raw or "<no file_path>"), "outside_repo"
-    if "foundation file" in message:
-        return path, "foundation"
-    if "harness path" in message:
-        return path, "harness"
-    return path, "out_of_scope"
+    kind = scope.classify(cfg, state, path).kind
+    return path, kind if kind in (scope.FOUNDATION, scope.HARNESS) else scope.OUT_OF_SCOPE
 
 
 # ── I/O shell ────────────────────────────────────────────────────────────────────────────
@@ -310,6 +235,9 @@ def block_detail(payload: dict, cfg, message: str) -> tuple[str, str]:
 
 def load_state(cfg) -> dict | None:
     """The armed ticket's state, or ``None`` if no ticket is armed.
+
+    Deliberately not ``state.read``: that pulls in ``signals``, and this runs on every write.
+    It raises its own ``GuardError`` so ``main`` can fail closed.
 
     An absent pointer or state file means "not running a ticket". A *present* but
     unreadable state file means a run is in flight with unknown scope: that raises.
@@ -402,6 +330,6 @@ def main(stdin=None) -> int:
     if code != 0:
         print(message, file=sys.stderr)
         if state is not None:
-            path, reason = block_detail(payload, cfg, message)
+            path, reason = block_detail(payload, cfg, state)
             _emit_block(cfg, state, payload, path, reason)
     return code

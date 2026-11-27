@@ -28,7 +28,7 @@ import re
 import sys
 from pathlib import Path
 
-import guard
+import scope
 import signals
 
 VALID_STATUSES = frozenset({"draft", "in_progress", "paused", "aborted", "in_review", "done"})
@@ -104,7 +104,7 @@ def _validate_glob(cfg, pattern: str, *, label: str) -> str:
     pattern = (pattern or "").strip()
     if not pattern:
         raise StateError(f"{label} must not be empty")
-    reached = guard.reaches_deny(pattern, cfg.deny_all)
+    reached = scope.reaches_deny(pattern, cfg.deny_all)
     if reached is not None:
         raise StateError(
             f"{label} {pattern!r} reaches the denylist (e.g. {reached!r}). "
@@ -135,7 +135,7 @@ def draft(cfg, ticket: str, area: str, handoff: str) -> dict:
     active = active_ticket(cfg)
     if active and active != ticket:
         other = read(cfg, active)
-        if other and other.get("status") in guard.ARMED_STATUSES:
+        if other and other.get("status") in scope.ARMED_STATUSES:
             raise StateError(f"{active} is still armed ({other['status']}); release it first")
     prior = prior or {}
     now = _now()
@@ -230,7 +230,7 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
     active = active_ticket(cfg)
     if active and active != ticket:
         other = read(cfg, active)
-        if other and other.get("status") in guard.ARMED_STATUSES:
+        if other and other.get("status") in scope.ARMED_STATUSES:
             raise StateError(f"{active} is still armed ({other['status']}); release it first")
 
     loop = (cfg.areas.get(area) or {}).get("loop", "tdd")
@@ -323,7 +323,7 @@ def _mirror_to_handoff(cfg, state: dict, entry: dict) -> bool:
 def _resolve_matching_block(cfg, ticket: str, pattern: str) -> None:
     """Link this amendment back to the block that provoked it. Best effort."""
     try:
-        compiled = guard.glob_to_re(pattern)
+        compiled = scope.glob_to_re(pattern)
         for record in reversed(signals.load(cfg)):
             if (
                 record.get("type") == "scope_block"

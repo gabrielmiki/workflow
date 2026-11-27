@@ -6,7 +6,7 @@ from pathlib import Path
 
 from support import RepoCase
 
-import guard
+import scope
 import signals
 import state
 import verdict
@@ -24,7 +24,7 @@ class Draft(RepoCase):
     def test_a_draft_is_not_armed_but_files_verdicts(self):
         st = state.read(self.cfg, "T-1")
         self.assertEqual((st["status"], st["phase"], st["allowed_paths"]), ("draft", "normalize", []))
-        self.assertNotIn("draft", guard.ARMED_STATUSES)
+        self.assertNotIn("draft", scope.ARMED_STATUSES)
         self.assertEqual(state.active_ticket(self.cfg), "T-1")
         verdict.file_verdict(self.cfg, "T-1", "tdd-reviewer", {"verdict": "READY", "findings": []})
         self.assertEqual(verdict.missing(self.cfg, "T-1", ["tdd-reviewer"])[1], [])

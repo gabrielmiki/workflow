@@ -15,8 +15,8 @@ from __future__ import annotations
 import argparse
 import json
 
-import guard
 import proc
+import scope
 import signals
 import state as state_mod
 
@@ -40,14 +40,13 @@ def evaluate(cfg, ticket: str, base: str | None = None) -> dict:
     if st is None:
         raise ValueError(f"no state for {ticket}")
     base = base or default_base(cfg)
-    scope = [*st.get("allowed_paths", []), *(a["glob"] for a in st.get("amendments", []))]
     violations = []
     files = changed_files(cfg, base)
     for path in files:
-        denied = guard.matches_any(path, cfg.deny_all)
-        if denied:
-            violations.append({"path": path, "reason": "denied", "matched": denied})
-        elif not guard.matches_any(path, [*scope, *cfg.always_allow]):
+        placement = scope.classify(cfg, st, path)
+        if placement.kind in (scope.FOUNDATION, scope.HARNESS):
+            violations.append({"path": path, "reason": "denied", "matched": placement.matched})
+        elif placement.kind == scope.OUT_OF_SCOPE:
             violations.append({"path": path, "reason": "out_of_scope"})
     return {"ok": not violations, "gate": "G0-scope", "ticket": ticket, "base": base,
             "changed": files, "violations": violations}

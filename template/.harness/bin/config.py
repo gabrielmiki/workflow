@@ -15,6 +15,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from scope import glob_to_re, matches_any
+
 CONFIG_REL = ".harness/config.toml"
 
 #: Tier B, built in: the harness's own machinery. A run must never be able to edit what is
@@ -138,7 +140,6 @@ def load(root: Path | None = None) -> Config:
                              ("work/handoffs/**", "work/retros/**", "work/tickets/**", "work/drafts/**"))
     harness = BUILTIN_HARNESS + _str_list(paths, "extra_harness_paths", "paths")
 
-    from guard import glob_to_re, matches_any  # local import: guard imports nothing from here at load
 
     for pattern_ in (*foundation, *harness, *always_allow):
         glob_to_re(pattern_)
@@ -295,7 +296,6 @@ def check(cfg: Config) -> list[str]:
                                 "and [gates] area_always is empty, so G0b passes having run nothing")
     if not cfg.foundation:
         warnings.append("paths.foundation is empty: Tier A protects nothing")
-    from guard import matches_any
 
     drafts = (cfg.raw.get("fleet") or {}).get("drafts", "work/drafts/").rstrip("/") + "/"
     if not matches_any(drafts + "x.md", cfg.always_allow):

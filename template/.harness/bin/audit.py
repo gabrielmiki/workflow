@@ -45,9 +45,9 @@ import re
 import sys
 
 import actrace
-import guard
 import proc
 import review
+import scope
 import scopecheck
 import signals
 import state as state_mod
@@ -84,8 +84,8 @@ def is_production(cfg, path: str, non_production) -> bool:
     test_globs = (cfg.raw.get("paths") or {}).get("test_globs", [])
     # Harness and foundation paths never ship in a feature commit (G0-scope catches them); tests,
     # evidence and the configured non-production paths cannot change what a gate measured.
-    return not (guard.matches_any(path, test_globs) or guard.matches_any(path, cfg.always_allow)
-                or guard.matches_any(path, cfg.deny_all) or guard.matches_any(path, non_production))
+    return not (scope.matches_any(path, test_globs) or scope.matches_any(path, cfg.always_allow)
+                or scope.matches_any(path, cfg.deny_all) or scope.matches_any(path, non_production))
 
 
 def commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
@@ -201,8 +201,7 @@ def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
     if not claimed:
         return [{"check": "evidence_missing", "gate": "G0",
                  "detail": "the PR body has no AC↦test table (rows `| AC-NN | `path/to/test` |`)"}]
-    scope = [*st.get("allowed_paths", []), *(a["glob"] for a in st.get("amendments", []))]
-    found, _ = actrace.scan(cfg, st["ticket"], scope)
+    found, _ = actrace.scan(cfg, st["ticket"], scope.globs(st))
     real = {(ac, e["file"]) for ac, entries in found.items() for e in entries}
     if claimed == real:
         return []

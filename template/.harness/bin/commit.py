@@ -36,8 +36,8 @@ import argparse
 import sys
 
 import actrace
-import guard
 import proc
+import scope
 import signals
 import state as state_mod
 
@@ -47,18 +47,16 @@ def refusal(cfg, st: dict | None, files: list[str]) -> str | None:
         return "no ticket state: run `h state init` first"
     if not files:
         return "no files listed: name every path to commit after `--`"
-    scope = [*st.get("allowed_paths", []), *(a["glob"] for a in st.get("amendments", []))]
     for raw in files:
         rel = proc.rel(cfg, raw)
         if rel is None:
             return f"{raw!r} is outside the repository"
-        hit = guard.matches_any(rel, cfg.deny_all)
-        if hit:
-            return f"{rel!r} is a harness or foundation path ({hit!r}); it never goes in a feature commit"
-        hit = guard.matches_any(rel, cfg.always_allow)
-        if hit:
-            return f"{rel!r} is an evidence file ({hit!r}); evidence ships in the post-merge chore PR"
-        if not guard.matches_any(rel, scope):
+        placement = scope.classify(cfg, st, rel)
+        if placement.kind in (scope.FOUNDATION, scope.HARNESS):
+            return f"{rel!r} is a harness or foundation path ({placement.matched!r}); it never goes in a feature commit"
+        if placement.kind == scope.EVIDENCE:
+            return f"{rel!r} is an evidence file ({placement.matched!r}); evidence ships in the post-merge chore PR"
+        if placement.kind == scope.OUT_OF_SCOPE:
             return f"{rel!r} is outside {st['ticket']} allowed_paths; amend the scope first if an AC needs it"
     return None
 
@@ -69,7 +67,7 @@ DEFAULT_CAUSE = {"light": "lint", "typecheck": "type"}
 
 def _selected(kind: str, gates: dict, files: list[str]):
     for index, entry in enumerate(proc.entries(gates.get(kind), f"gates.{kind}")):
-        if entry["when"] and not any(guard.matches_any(f, entry["when"]) for f in files):
+        if entry["when"] and not any(scope.matches_any(f, entry["when"]) for f in files):
             continue
         yield index, entry
 

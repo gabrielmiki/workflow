@@ -36,8 +36,8 @@ import os
 import sys
 from pathlib import Path
 
-import guard
 import proc
+import scope
 import scopecheck
 import signals
 import state as state_mod
@@ -62,7 +62,7 @@ def _selftest_on(gates: dict) -> bool:
 
 def _area_of(cfg, path: str) -> str | None:
     for name, area in cfg.areas.items():
-        if guard.matches_any(path, area.get("paths", [])):
+        if scope.matches_any(path, area.get("paths", [])):
             return name
     return None
 

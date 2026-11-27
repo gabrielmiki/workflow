@@ -49,8 +49,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-import guard
 import proc
+import scope
 import state as state_mod
 
 TAIL_LINES = 8
@@ -105,10 +105,10 @@ def check_request(cfg, st: dict, diff_raw: str, test: str) -> tuple[Path, list[s
     if not files:
         raise Refused("the diff changes no file")
     for name in files:
-        hit = guard.matches_any(name, cfg.deny_all) or guard.matches_any(name, cfg.always_allow)
+        hit = scope.matches_any(name, cfg.deny_all) or scope.matches_any(name, cfg.always_allow)
         if hit:
             raise Refused(f"a mutant never edits a harness, foundation or evidence path: {name} ({hit})")
-        if guard.matches_any(name, cfg.raw.get("paths", {}).get("test_globs", [])):
+        if scope.matches_any(name, cfg.raw.get("paths", {}).get("test_globs", [])):
             raise Refused(f"a mutant never edits test code: {name} (break the code under test instead)")
     if not test.strip() or test.startswith("/") or ".." in test or "\n" in test:
         raise Refused(f"--test must be one test id inside the repository, got {test!r}")

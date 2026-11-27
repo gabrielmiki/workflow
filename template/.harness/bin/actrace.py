@@ -31,8 +31,8 @@ import json
 import re
 import sys
 
-import guard
 import proc
+import scope
 import state as state_mod
 
 TAIL_CHARS = 2000
@@ -76,7 +76,7 @@ def candidate_files(cfg) -> list[str]:
     return sorted(files)
 
 
-def scan(cfg, ticket: str, scope: list[str]) -> tuple[dict[str, list[dict]], list[dict]]:
+def scan(cfg, ticket: str, allowed: list[str]) -> tuple[dict[str, list[dict]], list[dict]]:
     """``({AC-NN: [{file, line}]}, unnamespaced)`` over the ticket's own test files."""
     owned, bare = tag_regexes(cfg, ticket)
     test_globs = (cfg.raw.get("paths") or {}).get("test_globs") or []
@@ -85,7 +85,7 @@ def scan(cfg, ticket: str, scope: list[str]) -> tuple[dict[str, list[dict]], lis
     found: dict[str, list[dict]] = {}
     unnamespaced: list[dict] = []
     for rel in candidate_files(cfg):
-        if not guard.matches_any(rel, test_globs) or not guard.matches_any(rel, scope):
+        if not scope.matches_any(rel, test_globs) or not scope.matches_any(rel, allowed):
             continue
         try:
             text = (cfg.root / rel).read_text(encoding="utf-8", errors="replace")
@@ -143,8 +143,7 @@ def evaluate(cfg, ticket: str, expect: str = "green", only_ac: str | None = None
         if only_ac not in declared:
             raise TraceError(f"{only_ac} is not declared for {ticket} (declared: {declared})")
         declared = [only_ac]
-    scope = [*st.get("allowed_paths", []), *(a["glob"] for a in st.get("amendments", []))]
-    found, unnamespaced = scan(cfg, ticket, scope)
+    found, unnamespaced = scan(cfg, ticket, scope.globs(st))
 
     untested = [ac for ac in declared if ac not in found]
     undeclared = [ac for ac in sorted(found) if ac not in st.get("acceptance_criteria", [])]

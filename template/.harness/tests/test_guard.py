@@ -9,6 +9,7 @@ from pathlib import Path
 from support import RepoCase
 
 import guard
+import scope
 import state
 
 
@@ -32,7 +33,7 @@ class Globs(unittest.TestCase):
     def test_glob_matching_is_path_precise(self):
         for pattern, path, expected in self.CASES:
             with self.subTest(pattern=pattern, path=path):
-                self.assertIs(bool(guard.glob_to_re(pattern).match(path)), expected)
+                self.assertIs(bool(scope.glob_to_re(pattern).match(path)), expected)
 
 
 class GuardCase(RepoCase):
@@ -188,7 +189,7 @@ class Scratchpad(GuardCase):
         self.assertEqual(code, 2)
         self.assertIn("Memory queue", msg)
         self.assertNotIn("Bash", msg)
-        self.assertEqual(guard.block_detail(self.write_call(mem), self.cfg, msg)[1], "outside_repo")
+        self.assertEqual(guard.block_detail(self.write_call(mem), self.cfg, st)[1], "outside_repo")
 
 
 RAW_COMMITS = [
@@ -252,7 +253,7 @@ class CommitGuard(GuardCase):
             with self.subTest(command=command):
                 code, msg = self.decide(self.bash(command), st)
                 self.assertEqual(code, 2)
-                self.assertEqual(guard.block_detail(self.bash(command), self.cfg, msg), ("<git commit>", reason))
+                self.assertEqual(guard.block_detail(self.bash(command), self.cfg, st), ("<git commit>", reason))
 
     def test_the_block_message_says_how_to_pass_the_phrase_as_text(self):
         code, msg = self.decide(self.bash("grep 'git commit' x"), self.arm())

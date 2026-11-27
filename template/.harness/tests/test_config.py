@@ -3,7 +3,7 @@ import textwrap
 from support import CONFIG, RepoCase
 
 import config
-import guard
+import scope
 
 
 class ConfigLoad(RepoCase):
@@ -30,10 +30,10 @@ class ConfigLoad(RepoCase):
 
     def test_every_denied_glob_has_a_sample_it_matches(self):
         for pattern in self.cfg.deny_all:
-            samples = guard.samples_for(pattern)
+            samples = scope.samples_for(pattern)
             self.assertTrue(samples, pattern)
             for sample in samples:
-                self.assertTrue(guard.glob_to_re(pattern).match(sample), (pattern, sample))
+                self.assertTrue(scope.glob_to_re(pattern).match(sample), (pattern, sample))
 
 
 class ConfigRejects(RepoCase):

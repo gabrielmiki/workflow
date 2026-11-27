@@ -26,8 +26,8 @@ import shutil
 from pathlib import Path
 
 import config
-import guard
 import proc
+import scope
 import state as state_mod
 
 REQUIRED_TOOLS = ("git", "python3")
@@ -72,7 +72,7 @@ def _worktree(cfg, lines: list[str]) -> bool:
     dirty = []
     for line in out.splitlines():
         path = line[3:].split(" -> ")[-1].strip('"')
-        if path != store and not guard.matches_any(path, cfg.always_allow):
+        if path != store and not scope.matches_any(path, cfg.always_allow):
             dirty.append(path)
     if dirty:
         shown = ", ".join(dirty[:5]) + (f" (+{len(dirty) - 5} more)" if len(dirty) > 5 else "")

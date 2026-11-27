@@ -74,8 +74,8 @@ import sys
 import time
 from pathlib import Path
 
-import guard
 import proc
+import scope
 import scopecheck
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
@@ -955,7 +955,7 @@ def globs_collide(first: str, second: str) -> bool:
     """Whether one file can be in both scopes. Over-reports two wildcards under one folder on
     purpose: a false alarm costs one look, a missed overlap costs a conflicted rebase."""
     a, b = (g + "**" if g.endswith("/") else g for g in (first.strip(), second.strip()))
-    if a == b or guard.glob_to_re(a).match(b) or guard.glob_to_re(b).match(a):
+    if a == b or scope.glob_to_re(a).match(b) or scope.glob_to_re(b).match(a):
         return True
     if _WILD.search(a) and _WILD.search(b):
         pa, pb = _WILD.split(a, maxsplit=1)[0], _WILD.split(b, maxsplit=1)[0]
@@ -969,8 +969,7 @@ def overlap(cfg) -> list[dict]:
         state = _state(worker) if worker["state"] != "retired" else None
         if state is None or state.get("status") in ("done", "aborted"):
             continue
-        scope = [*state.get("allowed_paths", []), *(a["glob"] for a in state.get("amendments", []))]
-        armed.append((worker["spawned_at"], ticket, scope))
+        armed.append((worker["spawned_at"], ticket, scope.globs(state)))
     armed.sort()
     collisions = []
     for index, (_, later, later_scope) in enumerate(armed):
