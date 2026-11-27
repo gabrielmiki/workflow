@@ -1,4 +1,4 @@
-"""P6f: the fleet. Real git and git worktrees; fake ``tmux``, ``treehouse`` and ``gh`` on PATH.
+"""The fleet. Real git and git worktrees; fake ``tmux``, ``treehouse`` and ``gh`` on PATH.
 
 A worker is simulated by writing its state and signals into its slot, the way ``/ticket-run``
 would; the fake tmux records every window, keystroke and command line.

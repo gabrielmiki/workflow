@@ -1,4 +1,4 @@
-"""P6d: h audit checks the run's claims against what the harness recorded."""
+"""`h audit` checks the run's claims against what the harness recorded."""
 
 import contextlib
 import io

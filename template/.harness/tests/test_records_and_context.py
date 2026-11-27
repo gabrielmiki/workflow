@@ -1,4 +1,4 @@
-"""P6a: the AC attempt counter, phase history, pauses and follow-ups, verdict signals, quiet
+"""The AC attempt counter, phase history, pauses and follow-ups, verdict signals, quiet
 output and the context hook."""
 
 import contextlib

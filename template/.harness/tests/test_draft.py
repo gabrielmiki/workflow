@@ -1,4 +1,4 @@
-"""P6b: a draft state files the pre-approval review without arming the guard; prompt rules."""
+"""A draft state files the pre-approval review without arming the guard; prompt rules."""
 
 import json
 import unittest

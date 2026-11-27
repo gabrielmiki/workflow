@@ -1,4 +1,4 @@
-"""P6e: the six lenses are the review; proof by run; the final head; the arbiter; the canary.
+"""The six lenses are the review; proof by run; the final head; the arbiter; the canary.
 
 The reviewer is a fake script that answers as a lens, the organiser or the arbiter from a
 control file, so nothing here needs a model. Most tests replace the node evidence builder with a
@@ -30,7 +30,7 @@ CANARY = TEMPLATE / ".harness" / "review" / "canary"
 
 FAKE = r'''import json, os, re, shutil, sys
 prompt = sys.stdin.read()
-ctl = os.environ["P6E_CTRL"]
+ctl = os.environ["LENS_CTRL"]
 ctrl = json.load(open(ctl))
 def log(name):
     open(ctl + ".calls", "a").write(name + "\n")
@@ -98,7 +98,7 @@ def lf(file="src/app/a.py", line=1, severity="major", category="correctness", co
 
 class LensCase(ReviewCase):
     config_text = ReviewCase.config_text.replace('mode = "single"', 'mode = "lenses"').replace(
-        'command = "python3 \\"$REVIEW_TOOL\\" {output}"', 'command = "python3 \\"$P6E_TOOL\\" {output}"') + LENS_CONFIG
+        'command = "python3 \\"$REVIEW_TOOL\\" {output}"', 'command = "python3 \\"$LENS_TOOL\\" {output}"') + LENS_CONFIG
     real_builder = False
 
     def setUp(self):
@@ -110,8 +110,8 @@ class LensCase(ReviewCase):
         tool = self.write("tools/fake_lens.py", FAKE)
         self.lctrl = self.root / "lctrl.json"
         self.lens_control()
-        saved = {k: os.environ.get(k) for k in ("P6E_TOOL", "P6E_CTRL")}
-        os.environ.update({"P6E_TOOL": str(tool), "P6E_CTRL": str(self.lctrl)})
+        saved = {k: os.environ.get(k) for k in ("LENS_TOOL", "LENS_CTRL")}
+        os.environ.update({"LENS_TOOL": str(tool), "LENS_CTRL": str(self.lctrl)})
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in saved.items()])
         self.built = []

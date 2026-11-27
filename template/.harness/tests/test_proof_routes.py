@@ -1,4 +1,4 @@
-"""P6c: a proof route per AC, h mutant, h gate prepare, the evaluator's route record."""
+"""A proof route per AC, h mutant, h gate prepare, the evaluator's route record."""
 
 import contextlib
 import io
