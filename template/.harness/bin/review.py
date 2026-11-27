@@ -62,6 +62,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import proc
+import scan
 import signals
 import state as state_mod
 
@@ -97,17 +98,6 @@ _PR_URL_RE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/pull/\d+")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _NONCE_RE = re.compile(r"packet-nonce: ([0-9a-f]{32})")
 
-#: Credential shapes that must never reach a comment. Deliberately narrow and literal; people's
-#: data is the project's ``[review] scan_patterns``.
-SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
-    ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})")),
-    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
-    ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
-    ("API secret key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")),
-    ("service-account JSON", re.compile(r"\"type\"\s*:\s*\"service_account\"")),
-)
 #: Environment never handed to a reviewer: no paid-API fallback, no forge write credential.
 _ENV_DENY = re.compile(
     r"(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|_KEY$|^GH_|^GITHUB_|^OPENAI_|^ANTHROPIC_)", re.I
@@ -321,15 +311,6 @@ def _strings(obj) -> list[str]:
     if isinstance(obj, list):
         return [s for v in obj for s in _strings(v)]
     return []
-
-
-def scan(cfg, text: str) -> list[str]:
-    """What in ``text`` must not be published. Names the kind, never echoes the value."""
-    hits = [label for label, pattern in SECRET_PATTERNS if pattern.search(text)]
-    for name, pattern in sorted(settings(cfg)["scan_patterns"].items()):
-        if re.search(pattern, text):
-            hits.append(f"personal data ({name})")
-    return hits
 
 
 def _neutralise(text: str) -> str:
@@ -561,7 +542,7 @@ def _stderr_tail(cfg, stderr: str | None) -> str:
     tail = " ".join((stderr or "").split())[-400:]
     if not tail:
         return ""
-    hits = scan(cfg, tail)
+    hits = scan.find(cfg, tail)
     return f" (stderr withheld: {', '.join(hits)})" if hits else f" (stderr: {tail})"
 
 
@@ -785,7 +766,7 @@ def compose(raw: list[dict], groups: list[dict], escalate: set[str]) -> list[dic
 def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
     _write_inputs(cfg, worktree, diff, ac_text)
     data = run_reviewer(cfg, worktree, render_prompt(cfg, pr, base, head), head)
-    leaks = scan(cfg, "\n".join(_strings(data)))
+    leaks = scan.find(cfg, "\n".join(_strings(data)))
     if leaks:
         raise ReviewBlockedError(f"reviewer output failed the secret/personal-data scan: {', '.join(leaks)}; nothing published")
     escalate = set(settings(cfg)["always_escalate"])
@@ -797,11 +778,11 @@ def _lens_review(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, 
     conf = settings(cfg)
     results = lens_pass(cfg, worktree, diff, base, head, pr, ac_text)
     raw, meta = raw_findings(results, conf["min_confidence"])
-    leaks = scan(cfg, "\n".join(_strings(raw)))
+    leaks = scan.find(cfg, "\n".join(_strings(raw)))
     if leaks:
         raise ReviewBlockedError(f"lens output failed the secret/personal-data scan: {', '.join(leaks)}; nothing published")
     organised = organise(cfg, raw, pr, head)
-    leaks = scan(cfg, "\n".join(_strings(organised)))
+    leaks = scan.find(cfg, "\n".join(_strings(organised)))
     if leaks:
         raise ReviewBlockedError(f"organiser output failed the scan: {', '.join(leaks)}; nothing published")
     return {"summary": organised["summary"], "lenses": meta, "min_confidence": conf["min_confidence"],
@@ -890,7 +871,7 @@ def publish(cfg, forge, receipt: dict) -> dict:
     if existing is None:
         def post(rec):
             body, comments = build_review(rec)
-            leaks = scan(cfg, body + "\n" + "\n".join(c["body"] for c in comments))
+            leaks = scan.find(cfg, body + "\n" + "\n".join(c["body"] for c in comments))
             if leaks:
                 raise ReviewBlockedError(f"rendered review failed the scan: {', '.join(leaks)}; nothing published")
             return forge.post_review(rec, body, comments)
@@ -1122,7 +1103,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     marker = _marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
-    leaks = scan(cfg, body + "\n" + "\n".join(_strings(dispositions)))
+    leaks = scan.find(cfg, body + "\n" + "\n".join(_strings(dispositions)))
     if leaks:
         raise state_mod.StateError(f"disposition text failed the secret/personal-data scan: {', '.join(leaks)}")
     comment_id = forge.find_comment(receipt, marker)
@@ -1216,7 +1197,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
     question = question.strip()
     if not question:
         raise state_mod.StateError("the question is empty")
-    leaks = scan(cfg, question)
+    leaks = scan.find(cfg, question)
     if leaks:
         raise state_mod.StateError(f"the question failed the secret/personal-data scan: {', '.join(leaks)}; "
                                    "reword it, never quote the flagged text")
@@ -1246,7 +1227,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
                 answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
                                       validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
                                       tag="arbiter")
-            leaks = scan(cfg, "\n".join(_strings(answer)))
+            leaks = scan.find(cfg, "\n".join(_strings(answer)))
             if leaks:
                 raise ReviewBlockedError(f"arbiter output failed the scan: {', '.join(leaks)}")
             detail["arbiter"] = {k: v for k, v in answer.items() if k != "schema_version"}

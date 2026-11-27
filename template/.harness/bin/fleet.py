@@ -75,6 +75,7 @@ import time
 from pathlib import Path
 
 import proc
+import scan
 import scope
 import scopecheck
 
@@ -1257,23 +1258,15 @@ def scan_places(cfg, ticket: str, store: Path, handoff: Path | None) -> list[str
 
     The places and the kind only, never the value: the output goes to a terminal and a log.
     """
-    import review
+    def own(line: str) -> bool:
+        try:
+            return json.loads(line).get("ticket") == ticket
+        except (json.JSONDecodeError, AttributeError):
+            return False
 
-    patterns = list(review.SECRET_PATTERNS)
-    for name, rx in sorted(((cfg.raw.get("review") or {}).get("scan_patterns") or {}).items()):
-        patterns.append((f"personal data ({name})", re.compile(rx)))
-    places = []
-    if store.is_file():
-        for number, line in enumerate(store.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            try:
-                if json.loads(line).get("ticket") != ticket:
-                    continue
-            except (json.JSONDecodeError, AttributeError):
-                continue
-            places += [f"{store.name}:{number}: {label}" for label, rx in patterns if rx.search(line)]
-    if handoff is not None and handoff.is_file():
-        for number, line in enumerate(handoff.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            places += [f"{handoff.name}:{number}: {label}" for label, rx in patterns if rx.search(line)]
+    places = scan.find_in_file(cfg, store, keep=own)
+    if handoff is not None:
+        places += scan.find_in_file(cfg, handoff)
     return places
 
 
