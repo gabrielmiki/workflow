@@ -23,7 +23,7 @@ A model from another family reviews the PR head once; the implementer judges eac
 * ``final``     after the correction batch is pushed: record the head the human will merge.
 * ``arbitrate`` record a question for the human (a ``human_pause``) and, when ``[review.arbiter]``
   is enabled, attach a second opinion from another model. Advice only: the human answers.
-* ``canary``    (``canary.py``) the seeded-defect check of the lenses: plant known defects, run the lens pass the
+* ``canary``    (``canary.py``) the seeded-defect check of the lenses: plant known defects, run the six lenses the
   review runs, count what was caught. Publishes and records nothing.
 * ``finalize``  after the human merged: verify the merge, set ``done``, release the ticket.
 * ``show``      print the receipt.
@@ -502,7 +502,7 @@ def _run_lens(cfg, conf: dict, lens: str, worktree: Path, evidence: Path, nonce:
                         out_dir=evidence.parent, tag=f"lens {lens}")
 
 
-def lens_pass(cfg, worktree: Path, diff: str, base: str, head: str, pr: int, ac_text: str,
+def run_lenses(cfg, worktree: Path, diff: str, base: str, head: str, pr: int, ac_text: str,
               lens_conf: dict | None = None) -> dict[str, dict]:
     """The one way the lenses run: inputs in a checkout of ``head``, packets, six sessions.
 
@@ -625,7 +625,7 @@ def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, 
 
 def _lens_review(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
     conf = settings(cfg)
-    results = lens_pass(cfg, worktree, diff, base, head, pr, ac_text)
+    results = run_lenses(cfg, worktree, diff, base, head, pr, ac_text)
     raw, meta = raw_findings(results, conf["min_confidence"])
     leaks = scan.find(cfg, "\n".join(_strings(raw)))
     if leaks:
@@ -1023,11 +1023,16 @@ def cut_question(question: str) -> tuple[str, int]:
 
 
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
-    """Record a question for the human, with a second opinion when the arbiter is on. Never blocks.
+    """Record a question for the human, with a second opinion when the arbiter is on. An arbiter
+    that fails or times out never blocks: the question is recorded without its advice.
 
     Records one ``human_pause`` {class, question, arbiter | arbiter_status}, prints its id and,
     when there is one, a brief to attach to the question. The human answers in every class;
     afterwards ``h signal resolve --ref <id> --as '<the answer>'``.
+
+    The question itself must pass the secret/personal-data scan, before anything is recorded: it
+    goes into the signal store, which the chore PR commits and pushes, so a secret in it would be
+    published. The agent rewords it and asks again.
     """
     if pause_class not in signals.PAUSE_CLASSES:
         raise state_mod.StateError(f"class {pause_class!r} not in {sorted(signals.PAUSE_CLASSES)}")

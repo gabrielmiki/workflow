@@ -1,7 +1,7 @@
 # canary/ — does the review see a defect that is there?
 
 "No finding" looks the same for a clean PR and for a blind reviewer. `h review canary <case>`
-plants known defects, runs the same lens pass a review runs, and counts what was caught. It
+plants known defects, runs the same six lenses a review runs, and counts what was caught. It
 publishes nothing, records no signal and writes no ticket state. Each run is six reviewer
 sessions.
 

@@ -1,7 +1,7 @@
 """The canary: do the lenses report a defect that is there?
 
 ``h review canary <case>`` plants known defects (a ``tree/`` case, or ``base``/``head`` commits),
-runs the same six-lens review a ticket gets (``review.lens_pass``) on a clean checkout, and
+runs the same six-lens review a ticket gets (``review.run_lenses``) on a clean checkout, and
 scores what the lenses found against the case's ``expected`` list. It records nothing: no
 state, no signal, no comment.
 """
@@ -120,7 +120,7 @@ def _load_case(case_dir: Path) -> dict:
 
 
 def canary(cfg, case_dir: Path) -> tuple[int, dict]:
-    """Plant the case's defects, run the review's own lens pass on them, score the result.
+    """Plant the case's defects, run the review's own six lenses on them, score the result.
 
     Blind by construction: the reviewed checkout holds no case (refused if it has
     ``.harness/review/canary``), a planted commit reuses the head's own message and author (or
@@ -161,7 +161,7 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         lens_conf = None
         if tree_case:
             lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
-        results = review.lens_pass(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
+        results = review.run_lenses(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
     finally:
         review._cleanup(cfg, worktree)
     conf = review.settings(cfg)
