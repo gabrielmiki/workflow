@@ -86,6 +86,11 @@ _Avoid_: reviewer (for a lens), pass
 **Organiser**:
 The step that may only group the lenses' findings, never add or reword them.
 
+**Review receipt**:
+The record of a ticket's one cross-family review and the step it has reached: pending, blocked,
+published, disposed, final or merged.
+_Avoid_: review state, review result
+
 **Finding**:
 One defect a lens reports, with a severity and a confidence.
 _Avoid_: comment, issue

@@ -28,6 +28,7 @@ import re
 import sys
 from pathlib import Path
 
+import receipt
 import signals
 import state as state_mod
 
@@ -77,8 +78,7 @@ def unsafe_window(state: dict) -> str | None:
     """Why compacting now risks losing work that is not on disk, or None."""
     if str(state.get("phase") or "").startswith("g1"):
         return "inside G1: the evaluator iteration and its findings are not on disk yet"
-    review = state.get("review") or {}
-    if review.get("outcome") == "published" and "dispositions" not in review:
+    if receipt.phase(receipt.of(state)) == receipt.PUBLISHED:
         return "between the review and dispose: the judgements are not recorded yet"
     return None
 

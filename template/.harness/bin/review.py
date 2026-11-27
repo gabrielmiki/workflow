@@ -38,7 +38,8 @@ Everything a reviewer returns is untrusted data: scanned, neutralised, quoted, n
 Forges: ``github`` (through ``gh``) and ``none`` (no PR host: the review is of the local branch
 against the default branch, recorded in the state and printed, never posted).
 
-The receipt lives in the ticket state under ``review``, written through ``state.record_review``.
+The receipt lives in the ticket state under ``review``, written through ``state.record_review``;
+``receipt.py`` knows its keys and the step it has reached.
 
 Exit codes: 0 ok · 1 canary missed a defect · 2 usage/state error · 3 review blocked · 4 paused
 for the human.
@@ -48,7 +49,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import hashlib
 import json
 import os
 import re
@@ -62,6 +62,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import proc
+import receipt as receipt_mod
 import scan
 import signals
 import state as state_mod
@@ -436,7 +437,7 @@ class LocalForge:
         import scopecheck
 
         target = scopecheck.default_base(self.cfg)
-        head = receipt.get("final_head") or receipt["reviewed_sha"]
+        head = receipt_mod.merge_head(receipt)
         if proc.git(self.cfg.root, "merge-base", "--is-ancestor", head, target)[0] != 0:
             return False, None
         return True, self._git("rev-parse", target)
@@ -904,7 +905,7 @@ def _require_in_review(cfg, ticket: str) -> dict:
 
 def review(cfg, ticket: str, pr: int, ac_file: Path | None = None) -> int:
     st = _require_in_review(cfg, ticket)
-    prior = st.get("review") or {}
+    prior = receipt_mod.of(st)
     forge = forge_for(cfg)
     head = None
     try:
@@ -912,11 +913,11 @@ def review(cfg, ticket: str, pr: int, ac_file: Path | None = None) -> int:
         head = view["headRefOid"]
         if view.get("state") != "OPEN":
             raise ReviewBlockedError(f"PR #{pr} is {view.get('state')}, not OPEN")
-        if prior.get("outcome") == "published" and prior.get("pr") == pr:
+        if receipt_mod.reached(prior, receipt_mod.PUBLISHED) and prior.get("pr") == pr:
             # One review per ticket. Re-running after corrections never reviews again.
             print(f"already reviewed: PR #{pr} at {prior['reviewed_sha'][:12]} (review {prior.get('review_id')})")
             return EXIT_OK
-        if prior.get("outcome") == "pending" and prior.get("pr") == pr and prior.get("reviewed_sha") == head:
+        if receipt_mod.phase(prior) == receipt_mod.PENDING and prior.get("pr") == pr and prior.get("reviewed_sha") == head:
             receipt = prior
         else:
             receipt = fresh_review(cfg, forge, pr, view, ac_file)
@@ -1064,8 +1065,8 @@ def _by_lens(rows: list[dict]) -> dict[str, dict[str, int]]:
 
 def dispose(cfg, ticket: str, path: Path) -> int:
     st = _require_in_review(cfg, ticket)
-    receipt = st.get("review") or {}
-    if receipt.get("outcome") != "published":
+    receipt = receipt_mod.of(st)
+    if not receipt_mod.reached(receipt, receipt_mod.PUBLISHED):
         raise state_mod.StateError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
     data = json.loads(read_input(path))
     if "shadow_judgements" in data:
@@ -1079,9 +1080,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     forge = forge_for(cfg)
     sha, model = receipt["reviewed_sha"], receipt["model"] or "The reviewer"
     head = forge.view(receipt["pr"])["headRefOid"]
-    # A later dispose (after the human answered) must not move the baseline ``final`` compares
-    # against: the fixes between the two were never re-reviewed.
-    disposed_head = receipt.get("disposed_head") or head
+    disposed_head = receipt_mod.first_dispose_head(receipt, head)
     rows = [f"| {d['id']} | {by_id[d['id']].get('lens', '-')} | {by_id[d['id']]['severity']} | {d['disposition']} | "
             f"{_cell(d['note']) or '-'}{' (' + d['commit'][:12] + ')' if d['commit'] else ''} | {_proof_cell(d)} |"
             for d in dispositions]
@@ -1091,15 +1090,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
              "corrections were judged by the implementer."]
     if needs_user:
         lines += ["", f"Paused for a human decision on: {', '.join(needs_user)}."]
-    # A changed second dispose (after the human answered) is a new comment and a new record; an
-    # identical re-run finds the comment it already posted.
-    prior = receipt.get("dispositions")
-    if prior is None:
-        key = "dispositions"
-    elif prior == dispositions:
-        key = receipt.get("disposition_key", "dispositions")
-    else:
-        key = "dispositions-" + hashlib.sha256(json.dumps(dispositions, sort_keys=True).encode()).hexdigest()[:12]
+    key = receipt_mod.disposition_key(receipt, dispositions)
     marker = _marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
@@ -1133,11 +1124,11 @@ def final(cfg, ticket: str) -> int:
     the answer land later, so its head is stale. This records the real one.
     """
     st = _require_in_review(cfg, ticket)
-    receipt = st.get("review") or {}
-    if "dispositions" not in receipt:
+    receipt = receipt_mod.of(st)
+    if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
     head = forge_for(cfg).view(receipt["pr"])["headRefOid"]
-    moved = head != (receipt.get("disposed_head") or receipt.get("final_head"))
+    moved = head != receipt_mod.final_baseline(receipt)
     state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": _now()})
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
         "pr": receipt["pr"], "reviewed_sha": receipt["reviewed_sha"], "final_head": head,
@@ -1406,12 +1397,12 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
 
 def finalize(cfg, ticket: str) -> int:
     st = _require_in_review(cfg, ticket)
-    receipt = st.get("review") or {}
-    if receipt.get("outcome") != "published" or "dispositions" not in receipt:
+    receipt = receipt_mod.of(st)
+    if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
         raise state_mod.StateError(
             f"{ticket}: no published review with dispositions. If the human merged without one, record that "
             f"deliberately: h state set-status {ticket} --status done --reason '...'")
-    if not receipt.get("final_at"):
+    if not receipt_mod.reached(receipt, receipt_mod.FINAL):
         raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
     merged, merge = forge_for(cfg).merged(receipt)
     if not merged:
