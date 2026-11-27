@@ -393,6 +393,17 @@ class EscalatedThenDecided(LensCase):
         detail = [r for r in signals.load(self.cfg) if r["type"] == "review_final"][-1]["detail"]
         self.assertTrue(detail["moved_after_dispose"])
 
+    def test_a_dispose_after_final_needs_a_fresh_final(self):
+        """``final`` records the head the human merges; a dispose after it reopens that record."""
+        self.dispose_security({"disposition": "escalated", "note": "security: human decides"})
+        self.assertEqual(quiet(review.main, self.cfg, ["final", "T-1"])[0], 0)
+        decision = self.pause()
+        self.dispose_security({"disposition": "fixed", "commit": "abc1234", "proof": PROOF, "decision": decision})
+        self.assertNotIn("final_at", self.receipt())
+        code, out = quiet(review.main, self.cfg, ["finalize", "T-1"])
+        self.assertEqual(code, 2, out)
+        self.assertIn("h review final T-1", out)
+
 
 class Arbiter(LensCase):
     def enable(self, extra="enabled = true\n"):

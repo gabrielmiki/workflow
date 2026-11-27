@@ -48,6 +48,11 @@ class Heads(unittest.TestCase):
         older = {k: v for k, v in DISPOSED.items() if k != "disposed_head"}
         self.assertEqual(receipt.final_baseline(older), "b" * 40)
 
+    def test_a_dispose_reopens_a_final_receipt(self):
+        final = {**DISPOSED, "final_at": "t"}
+        self.assertEqual(receipt.phase(receipt.reopened(final)), receipt.DISPOSED)
+        self.assertEqual(final["final_at"], "t")  # the caller's receipt is not changed
+
     def test_merge_head(self):
         self.assertEqual(receipt.merge_head(PUBLISHED), "a" * 40)
         self.assertEqual(receipt.merge_head(DISPOSED), "b" * 40)

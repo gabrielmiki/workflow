@@ -134,7 +134,8 @@ JSON
   `always_escalate` finding, write its real outcome (`fixed` with commit and proof, or a
   rejection) and add `"decision": "<the answered pause id>"`. Without an answered pause for this
   ticket, anything but `escalated` is refused. `final` still compares against the head the first
-  `dispose` saw, so the fixes after the review show as unreviewed.
+  `dispose` saw, so the fixes after the review show as unreviewed. A `dispose` after `final`
+  undoes it: run `final` again before `finalize`.
 
 When every fix is pushed, record the head the human will merge:
 ```bash

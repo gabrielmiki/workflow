@@ -966,7 +966,7 @@ def dispose(cfg, ticket: str, path: Path, forge=None) -> int:
             "pr": receipt["pr"], "reviewed_sha": sha, "final_head": head, "disposed_head": disposed_head,
             "counts": {k: sum(1 for d in dispositions if d["disposition"] == k) for k in sorted(DISPOSITIONS)},
             "needs_user": needs_user, "findings": records, "by_lens": _by_lens(records)})
-    state_mod.record_review(cfg, ticket, {**receipt, "dispositions": dispositions, "final_head": head,
+    state_mod.record_review(cfg, ticket, {**receipt_mod.reopened(receipt), "dispositions": dispositions, "final_head": head,
                                           "disposed_head": disposed_head, "disposition_comment_id": comment_id,
                                           "disposition_key": key, "needs_user": needs_user})
     if needs_user:

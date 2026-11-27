@@ -67,6 +67,12 @@ def final_baseline(receipt: dict) -> str | None:
     return receipt.get("disposed_head") or receipt.get("final_head")
 
 
+def reopened(receipt: dict) -> dict:
+    """``receipt`` as a dispose leaves it: back to *disposed*. A dispose after ``final`` (the human
+    answered, fixes followed) moves the head, so ``finalize`` needs a fresh ``final`` first."""
+    return {k: v for k, v in receipt.items() if k != "final_at"}
+
+
 def merge_head(receipt: dict) -> str:
     """The head that must be in the default branch for the PR to count as merged."""
     return receipt.get("final_head") or receipt["reviewed_sha"]
