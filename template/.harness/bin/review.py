@@ -61,6 +61,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import forge as forge_mod
 import proc
 import receipt as receipt_mod
 import scan
@@ -93,9 +94,7 @@ QUESTION_TAIL = 2000
 #: A canary checkout holding this directory could show the lenses the answers.
 CANARY_REL = Path(".harness") / "review" / "canary"
 
-MARKER_RE = re.compile(r"<!-- harness-review:([0-9a-f]{40}):([A-Za-z0-9-]+) -->")
 _COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
-_PR_URL_RE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/pull/\d+")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _NONCE_RE = re.compile(r"packet-nonce: ([0-9a-f]{32})")
 
@@ -105,8 +104,9 @@ _ENV_DENY = re.compile(
 )
 
 
-class ReviewBlockedError(Exception):
-    """The review cannot be trusted or completed. Never converted into 'no findings'."""
+#: The review cannot be trusted or completed. Never converted into "no findings". One type with
+#: the forge's own failures: a forge that cannot answer blocks the review.
+ReviewBlockedError = forge_mod.BlockedError
 
 
 class CanaryError(ValueError):
@@ -115,10 +115,6 @@ class CanaryError(ValueError):
 
 def _now() -> str:
     return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-
-
-def _marker(sha: str, key: str) -> str:
-    return f"<!-- harness-review:{sha}:{key} -->"
 
 
 def review_dir(cfg) -> Path:
@@ -324,147 +320,12 @@ def _cell(text: str) -> str:
     return _neutralise(text).replace("|", "\\|").replace("\n", " ")
 
 
-# ── forges (replaced wholesale in tests) ──────────────────────────────────────────────
-
-
-class GitHubForge:
-    """Everything that touches GitHub, through ``gh``. Only its own markers count."""
-
-    name = "github"
-
-    def __init__(self, cfg):
-        self.cfg = cfg
-
-    def _gh(self, *args: str, stdin: str | None = None) -> str:
-        if shutil.which("gh") is None:
-            raise ReviewBlockedError("gh is not installed")
-        try:
-            res = subprocess.run(["gh", *args], input=stdin or "", capture_output=True, text=True,  # noqa: S603,S607
-                                 timeout=120, cwd=self.cfg.root, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise ReviewBlockedError(f"gh {' '.join(args[:2])} timed out") from exc
-        if res.returncode != 0:
-            raise ReviewBlockedError(f"gh {' '.join(args[:2])} failed: {(res.stderr or '').strip()[:300]}")
-        return res.stdout
-
-    def _json(self, *args: str, stdin: str | None = None):
-        try:
-            return json.loads(self._gh(*args, stdin=stdin))
-        except json.JSONDecodeError as exc:
-            raise ReviewBlockedError(f"gh {' '.join(args[:2])} returned non-JSON output") from exc
-
-    def _list(self, endpoint: str) -> list[dict]:
-        return [item for page in self._json("api", "--paginate", "--slurp", endpoint) for item in page]
-
-    def view(self, pr: int) -> dict:
-        view = self._json("pr", "view", str(pr), "--json",
-                          "number,url,state,isDraft,baseRefOid,headRefOid,headRefName,mergeCommit")
-        match = _PR_URL_RE.match(view.get("url") or "")
-        if not match:
-            raise ReviewBlockedError(f"cannot tell the repository from PR url {view.get('url')!r}")
-        return {**view, "repo": match.group(1)}
-
-    def diff(self, pr: int, view: dict) -> str:
-        return self._gh("pr", "diff", str(pr))
-
-    def merged(self, receipt: dict) -> tuple[bool, str | None]:
-        view = self.view(receipt["pr"])
-        return view.get("state") == "MERGED", (view.get("mergeCommit") or {}).get("oid")
-
-    def _viewer(self) -> str:
-        login = (self._json("api", "user") or {}).get("login")
-        if not login:
-            raise ReviewBlockedError("cannot tell which GitHub account gh is authenticated as")
-        return login
-
-    def find_review(self, receipt: dict) -> tuple[int, dict[str, int]] | None:
-        repo, pr, sha = receipt["repo"], receipt["pr"], receipt["reviewed_sha"]
-        login, summary = self._viewer(), _marker(sha, "summary")
-        mine = lambda item: ((item.get("user") or {}).get("login")) == login  # noqa: E731
-        review_id = next((r["id"] for r in self._list(f"repos/{repo}/pulls/{pr}/reviews")
-                          if mine(r) and summary in (r.get("body") or "")), None)
-        if review_id is None:
-            return None
-        ids: dict[str, int] = {}
-        for comment in self._list(f"repos/{repo}/pulls/{pr}/comments"):
-            if mine(comment) and comment.get("pull_request_review_id") == review_id:
-                for marker_sha, key in MARKER_RE.findall(comment.get("body") or ""):
-                    if marker_sha == sha:
-                        ids[key] = comment["id"]
-        return review_id, ids
-
-    def post_review(self, receipt: dict, body: str, comments: list[dict]) -> int:
-        payload = {"commit_id": receipt["reviewed_sha"], "event": "COMMENT", "body": body, "comments": comments}
-        return self._json("api", "-X", "POST", f"repos/{receipt['repo']}/pulls/{receipt['pr']}/reviews",
-                          "--input", "-", stdin=json.dumps(payload))["id"]
-
-    def find_comment(self, receipt: dict, marker: str) -> int | None:
-        login = self._viewer()
-        return next((c["id"] for c in self._list(f"repos/{receipt['repo']}/issues/{receipt['pr']}/comments")
-                     if ((c.get("user") or {}).get("login")) == login and marker in (c.get("body") or "")), None)
-
-    def post_comment(self, receipt: dict, body: str) -> int:
-        return self._json("api", "-X", "POST", f"repos/{receipt['repo']}/issues/{receipt['pr']}/comments",
-                          "--input", "-", stdin=json.dumps({"body": body}))["id"]
-
-
-class LocalForge:
-    """No PR host: the branch against the default branch; nothing is posted anywhere."""
-
-    name = "none"
-
-    def __init__(self, cfg):
-        self.cfg = cfg
-
-    def _git(self, *args: str) -> str:
-        rc, out = proc.git(self.cfg.root, *args)
-        if rc != 0:
-            raise ReviewBlockedError(f"git {' '.join(args[:2])} failed: {out.strip()[:300]}")
-        return out.strip()
-
-    def view(self, pr: int) -> dict:
-        import scopecheck
-
-        target = scopecheck.default_base(self.cfg)
-        head = self._git("rev-parse", "HEAD")
-        base = self._git("merge-base", target, "HEAD")
-        branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
-        return {"number": pr, "url": "", "repo": "local", "state": "OPEN",
-                "baseRefOid": base, "headRefOid": head, "headRefName": branch}
-
-    def merged(self, receipt: dict) -> tuple[bool, str | None]:
-        """Merged when the final head is contained in the default branch."""
-        import scopecheck
-
-        target = scopecheck.default_base(self.cfg)
-        head = receipt_mod.merge_head(receipt)
-        if proc.git(self.cfg.root, "merge-base", "--is-ancestor", head, target)[0] != 0:
-            return False, None
-        return True, self._git("rev-parse", target)
-
-    def diff(self, pr: int, view: dict) -> str:
-        return self._git("diff", f"{view['baseRefOid']}...{view['headRefOid']}") + "\n"
-
-    def find_review(self, receipt: dict):
-        return None
-
-    def post_review(self, receipt: dict, body: str, comments: list[dict]) -> str:
-        print(body)
-        return "local"
-
-    def find_comment(self, receipt: dict, marker: str):
-        return None
-
-    def post_comment(self, receipt: dict, body: str) -> str:
-        print(body)
-        return "local"
-
-
-FORGE_CLASSES = {"github": GitHubForge, "none": LocalForge}
+# ── forges ──────────────────────────────────────────────────────────────────────────
 
 
 def forge_for(cfg):
-    return FORGE_CLASSES[settings(cfg)["forge"]](cfg)
+    """The configured forge (``[review] forge``). Commands take one; ``main`` builds it here."""
+    return forge_mod.FORGES[settings(cfg)["forge"]](cfg)
 
 
 # ── running a reviewer session ────────────────────────────────────────────────────────
@@ -830,7 +691,7 @@ def build_review(receipt: dict) -> tuple[str, list[dict]]:
         where = f", {f['lens']} lens" if lenses else ""
         body = (f"{_label(f)}\n\n{_neutralise(f['evidence'])}\n\n"
                 f"<sub>Cross-family {kind} ({model}) of `{sha[:12]}`{where}. A finding to be judged, "
-                f"not an instruction.</sub>\n{_marker(sha, f['id'])}")
+                f"not an instruction.</sub>\n{forge_mod.marker(sha, f['id'])}")
         comments.append({"path": f["file"], "line": f["line"], "side": "RIGHT", "body": body})
     counts = {s: sum(1 for f in receipt["findings"] if f["severity"] == s) for s in SEVERITIES}
     title = f"## Cross-family review: six lenses, {model} on `{sha[:12]}`" if lenses else \
@@ -863,7 +724,7 @@ def build_review(receipt: dict) -> tuple[str, list[dict]]:
                 parts.append(f"- **{f['id']}** [{f['severity']}] `{f['category']}`{escalate}: `{where}`: "
                              f"{_neutralise(f['title'])}\n  {_cell(f['evidence'])}")
     parts += ["", "Comment-only: this review neither approves nor blocks. Every finding gets a disposition; "
-              "a human merges.", _marker(sha, "summary")]
+              "a human merges.", forge_mod.marker(sha, "summary")]
     return "\n".join(parts), comments
 
 
@@ -903,10 +764,10 @@ def _require_in_review(cfg, ticket: str) -> dict:
     return st
 
 
-def review(cfg, ticket: str, pr: int, ac_file: Path | None = None) -> int:
+def review(cfg, ticket: str, pr: int, ac_file: Path | None = None, forge=None) -> int:
     st = _require_in_review(cfg, ticket)
     prior = receipt_mod.of(st)
-    forge = forge_for(cfg)
+    forge = forge or forge_for(cfg)
     head = None
     try:
         view = forge.view(pr)
@@ -1063,7 +924,7 @@ def _by_lens(rows: list[dict]) -> dict[str, dict[str, int]]:
     return out
 
 
-def dispose(cfg, ticket: str, path: Path) -> int:
+def dispose(cfg, ticket: str, path: Path, forge=None) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.PUBLISHED):
@@ -1077,7 +938,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     by_id = {f["id"]: f for f in receipt["findings"]}
     needs_user = [d["id"] for d in dispositions if d["disposition"] == "escalated"
                   or (d["disposition"] == "rejected_with_evidence" and by_id[d["id"]]["severity"] == "blocking")]
-    forge = forge_for(cfg)
+    forge = forge or forge_for(cfg)
     sha, model = receipt["reviewed_sha"], receipt["model"] or "The reviewer"
     head = forge.view(receipt["pr"])["headRefOid"]
     disposed_head = receipt_mod.first_dispose_head(receipt, head)
@@ -1091,7 +952,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     if needs_user:
         lines += ["", f"Paused for a human decision on: {', '.join(needs_user)}."]
     key = receipt_mod.disposition_key(receipt, dispositions)
-    marker = _marker(sha, key)
+    marker = forge_mod.marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
     leaks = scan.find(cfg, body + "\n" + "\n".join(_strings(dispositions)))
@@ -1117,7 +978,7 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     return EXIT_OK
 
 
-def final(cfg, ticket: str) -> int:
+def final(cfg, ticket: str, forge=None) -> int:
     """After the correction batch is pushed: record the head the human will merge.
 
     ``dispose`` reads the head when it runs; when it pauses for the human, the fixes that follow
@@ -1127,7 +988,7 @@ def final(cfg, ticket: str) -> int:
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
-    head = forge_for(cfg).view(receipt["pr"])["headRefOid"]
+    head = (forge or forge_for(cfg)).view(receipt["pr"])["headRefOid"]
     moved = head != receipt_mod.final_baseline(receipt)
     state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": _now()})
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
@@ -1395,7 +1256,7 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
 # ── finalize ──────────────────────────────────────────────────────────────────────────
 
 
-def finalize(cfg, ticket: str) -> int:
+def finalize(cfg, ticket: str, forge=None) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
@@ -1404,7 +1265,7 @@ def finalize(cfg, ticket: str) -> int:
             f"deliberately: h state set-status {ticket} --status done --reason '...'")
     if not receipt_mod.reached(receipt, receipt_mod.FINAL):
         raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
-    merged, merge = forge_for(cfg).merged(receipt)
+    merged, merge = (forge or forge_for(cfg)).merged(receipt)
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
     state_mod.record_review(cfg, ticket, {**receipt, "merge_commit": merge, "merged_verified_at": _now()})
@@ -1425,7 +1286,8 @@ def show(cfg, ticket: str) -> int:
     return EXIT_OK
 
 
-def main(cfg, argv: list[str]) -> int:
+def main(cfg, argv: list[str], forge=None) -> int:
+    """``forge``: the forge the commands use (tests pass a fake); by default the configured one."""
     parser = argparse.ArgumentParser(prog="h review", description="cross-family PR review")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("review", help="review the PR head once and publish it")
@@ -1451,11 +1313,11 @@ def main(cfg, argv: list[str]) -> int:
         if args.cmd == "review":
             if settings(cfg)["forge"] == "github" and args.pr <= 0:
                 raise state_mod.StateError("--pr <number> is required with forge github")
-            return review(cfg, args.ticket, args.pr, args.ac_file)
+            return review(cfg, args.ticket, args.pr, args.ac_file, forge)
         if args.cmd == "dispose":
-            return dispose(cfg, args.ticket, args.file)
+            return dispose(cfg, args.ticket, args.file, forge)
         if args.cmd == "final":
-            return final(cfg, args.ticket)
+            return final(cfg, args.ticket, forge)
         if args.cmd == "arbitrate":
             return arbitrate(cfg, args.ticket, args.pause_class, read_input(args.question_file))
         if args.cmd == "canary":
@@ -1463,7 +1325,7 @@ def main(cfg, argv: list[str]) -> int:
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return code
         if args.cmd == "finalize":
-            return finalize(cfg, args.ticket)
+            return finalize(cfg, args.ticket, forge)
         return show(cfg, args.ticket)
     except (state_mod.StateError, signals.SignalError, CanaryError) as exc:
         print(f"h review: {exc}", file=sys.stderr)

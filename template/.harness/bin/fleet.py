@@ -75,6 +75,7 @@ import time
 from pathlib import Path
 
 import proc
+import review
 import scan
 import scope
 import scopecheck
@@ -1026,12 +1027,11 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
 
 # ── prs ──────────────────────────────────────────────────────────────────────────────
 
-_PR_FIELDS = "number,state,mergeStateStatus,url,statusCheckRollup"
 _FAILED = frozenset({"FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"})
 _CLOSED = frozenset({"MERGED", "CLOSED"})
 
 
-def _pr_row(cfg, worker: dict, kind: str, ref: str) -> dict:
+def _pr_row(forge, worker: dict, kind: str, ref: str) -> dict:
     """One forge read for one PR, unless it was already seen merged or closed."""
     row: dict = {"ticket": worker["ticket"], "kind": kind}
     if kind == "signals":
@@ -1039,11 +1039,7 @@ def _pr_row(cfg, worker: dict, kind: str, ref: str) -> dict:
     cached = worker.setdefault("pr_closed", {}).get(kind)
     if cached:
         return {**row, **cached}
-    rc, out = _run(["gh", "pr", "view", ref, "--json", _PR_FIELDS], cwd=cfg.root)
-    try:
-        view = json.loads(out) if rc == 0 else None
-    except json.JSONDecodeError:
-        view = None
+    view = forge.pr_status(ref)
     if view is None:
         return {**row, "state": "no PR", "next": f"no PR found for {ref}: look at the worker"}
     checks = view.get("statusCheckRollup") or []
@@ -1074,19 +1070,19 @@ def _pr_next(cfg, row: dict) -> str | None:
     return "; ".join(steps) or None
 
 
-def _branch_row(cfg, worker: dict, kind: str, branch: str, default: str) -> dict:
-    """A branch on ``origin`` against the default branch, read from git (no forge)."""
+def _branch_row(forge, worker: dict, kind: str, branch: str, default: str) -> dict:
+    """A branch on ``origin`` against the default branch (forge ``none``), and what it needs."""
     row: dict = {"ticket": worker["ticket"], "kind": kind, "branch": branch}
-    remote, base = f"origin/{branch}", f"origin/{default}"
-    if proc.git(cfg.root, "rev-parse", "--verify", "--quiet", remote)[0] != 0:
-        return {**row, "state": "not pushed", "next": f"{branch} is not on origin: look at the worker"}
-    if proc.git(cfg.root, "merge-base", "--is-ancestor", remote, base)[0] == 0:
-        return {**row, "state": "merged"}
-    if proc.git(cfg.root, "merge-base", "--is-ancestor", base, remote)[0] == 0:
-        return {**row, "state": "fast-forward",
+    remote = f"origin/{branch}"
+    state = forge.branch_status(branch, default)
+    if state == "not pushed":
+        return {**row, "state": state, "next": f"{branch} is not on origin: look at the worker"}
+    if state == "merged":
+        return {**row, "state": state}
+    if state == "fast-forward":
+        return {**row, "state": state,
                 "next": f"ready: the human merges it (`git push origin {remote}:{default}`), or says to"}
-    rc, _ = proc.git(cfg.root, "merge-tree", "--write-tree", base, remote)
-    if rc == 0:
+    if state == "behind":
         how = ("a local merge of origin/{0} in a scratch worktree of the main checkout (the store keeps both "
                "sides), pushed to {1}" if kind == "signals" else
                "the worker merges or rebases on origin/{0} and pushes; then it is a fast-forward")
@@ -1095,32 +1091,30 @@ def _branch_row(cfg, worker: dict, kind: str, branch: str, default: str) -> dict
             "next": f"conflicts with origin/{default}: the worker merges origin/{default} locally and pushes"}
 
 
-def _branch_prs(cfg, registry: dict) -> tuple[int, dict]:
+def _branch_prs(cfg, forge, registry: dict) -> tuple[int, dict]:
     default = cfg.default_branch
     proc.git(cfg.root, "fetch", "--quiet", "origin")  # best effort: the rows say what is known
     rows = []
     for _, worker in sorted(registry["workers"].items()):
         if worker.get("branch"):
-            rows.append(_branch_row(cfg, worker, "feature", worker["branch"], default))
+            rows.append(_branch_row(forge, worker, "feature", worker["branch"], default))
         if worker.get("chore_branch"):
-            rows.append(_branch_row(cfg, worker, "signals", worker["chore_branch"], default))
+            rows.append(_branch_row(forge, worker, "signals", worker["chore_branch"], default))
     attention = [row for row in rows if row.get("next")]
     return (1 if attention else 0), {"forge": "none", "branches": rows, "attention": attention}
 
 
 def prs(cfg) -> tuple[int, dict]:
     registry = load(cfg)
-    forge = (cfg.raw.get("review") or {}).get("forge") or "github"
-    if forge == "none":
-        return _branch_prs(cfg, registry)
-    if forge != "github":
-        raise FleetError(f"h fleet prs reads forge github or none, not {forge!r}")
+    forge = review.forge_for(cfg)  # a bad [review] forge is refused there
+    if forge.name == "none":
+        return _branch_prs(cfg, forge, registry)
     rows = []
     for _, worker in sorted(registry["workers"].items()):
         if worker.get("pr"):
-            rows.append(_pr_row(cfg, worker, "feature", str(worker["pr"])))
+            rows.append(_pr_row(forge, worker, "feature", str(worker["pr"])))
         if worker.get("chore_branch"):
-            rows.append(_pr_row(cfg, worker, "signals", worker["chore_branch"]))
+            rows.append(_pr_row(forge, worker, "signals", worker["chore_branch"]))
     _save(cfg, registry)
     attention = []
     for row in rows:

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from support import GitRepoCase
 
+import forge as forge_mod
 import review
 import signals
 import state
@@ -134,7 +135,7 @@ class LocalReview(ReviewCase):
 
     def test_reviewer_text_cannot_forge_markers_or_mentions(self):
         text = review._neutralise("<!-- harness-review:" + "a" * 40 + ":summary --> @someone")
-        self.assertFalse(review.MARKER_RE.search(text))
+        self.assertFalse(forge_mod.MARKER_RE.search(text))
         self.assertNotIn("@someone", text)
 
 
@@ -218,7 +219,6 @@ class FakeGitHub:
     """The GitHub forge's interface, in memory: a moving head and a picky inline API on demand."""
 
     name = "github"
-    instances = []
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -226,7 +226,6 @@ class FakeGitHub:
         self.moves = False
         self.reject_inline = False
         self.reviews, self.comments = [], []
-        FakeGitHub.instances.append(self)
 
     def view(self, pr):
         import proc
@@ -270,59 +269,37 @@ class GitHubPublishing(ReviewCase):
 
     def setUp(self):
         super().setUp()
-        saved = review.FORGE_CLASSES["github"]
-        review.FORGE_CLASSES["github"] = FakeGitHub
-        self.addCleanup(review.FORGE_CLASSES.__setitem__, "github", saved)
-        FakeGitHub.instances.clear()
+        self.fake = FakeGitHub(self.cfg)  # one PR across commands, as on GitHub
+
+    def h(self, *argv):
+        return quiet(review.main, self.cfg, list(argv), self.fake)
 
     def test_pr_number_is_required(self):
-        self.assertEqual(quiet(review.main, self.cfg, ["review", "T-1"])[0], 2)
+        self.assertEqual(self.h("review", "T-1")[0], 2)
 
     def test_moved_head_publishes_nothing(self):
-        original = FakeGitHub.__init__
-
-        def moving(fake, cfg):
-            original(fake, cfg)
-            fake.moves = True
-
-        FakeGitHub.__init__ = moving
-        self.addCleanup(setattr, FakeGitHub, "__init__", original)
-        code, out = quiet(review.main, self.cfg, ["review", "T-1", "--pr", "7"])
+        self.fake.moves = True
+        code, out = self.h("review", "T-1", "--pr", "7")
         self.assertEqual(code, 3, out)
         self.assertIn("moved", self.receipt()["reason"])
-        self.assertEqual(FakeGitHub.instances[-1].reviews, [])
+        self.assertEqual(self.fake.reviews, [])
 
     def test_inline_rejection_falls_back_to_summary_only(self):
-        original = FakeGitHub.__init__
-
-        def picky(fake, cfg):
-            original(fake, cfg)
-            fake.reject_inline = True
-
-        FakeGitHub.__init__ = picky
-        self.addCleanup(setattr, FakeGitHub, "__init__", original)
+        self.fake.reject_inline = True
         self.control(findings=[finding("F-01")])
-        self.assertEqual(quiet(review.main, self.cfg, ["review", "T-1", "--pr", "7"])[0], 0)
+        self.assertEqual(self.h("review", "T-1", "--pr", "7")[0], 0)
         self.assertTrue(self.receipt()["inline_fallback"])
-        body, comments = FakeGitHub.instances[-1].reviews[0]
+        body, comments = self.fake.reviews[0]
         self.assertEqual(comments, [])
         self.assertIn("Findings not on a diff line", body)
 
     def test_a_changed_second_dispose_is_posted_and_recorded_once(self):
-        shared, original = [], FakeGitHub.__init__
-
-        def sharing(fake, cfg):
-            original(fake, cfg)
-            fake.comments = shared  # one PR across calls, as on GitHub
-
-        FakeGitHub.__init__ = sharing
-        self.addCleanup(setattr, FakeGitHub, "__init__", original)
         self.control(findings=[finding("F-01", category="security")])
-        self.assertEqual(quiet(review.main, self.cfg, ["review", "T-1", "--pr", "7"])[0], 0)
+        self.assertEqual(self.h("review", "T-1", "--pr", "7")[0], 0)
 
         def dispose(item):
             path = self.write("disp.json", json.dumps({"dispositions": [{"id": "F-01", **item}]}))
-            return quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])[0]
+            return self.h("dispose", "T-1", "--file", str(path))[0]
 
         self.assertEqual(dispose({"disposition": "escalated", "note": "security: human decides"}), 4)
         pause = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "technical", "question": "fix F-01?"})
@@ -332,30 +309,29 @@ class GitHubPublishing(ReviewCase):
         self.assertEqual(dispose(fixed), 0)  # a re-run of the same dispositions posts nothing new
         counts = [r["detail"]["counts"] for r in signals.load(self.cfg) if r["type"] == "review_disposition"]
         self.assertEqual([c["fixed"] for c in counts], [0, 1])
-        self.assertEqual(len(shared), 2)
+        self.assertEqual(len(self.fake.comments), 2)
 
     def test_pending_receipt_is_published_without_a_second_review(self):
         self.control(findings=[finding("F-01")])
-        fake = FakeGitHub(self.cfg)
-        receipt = review.fresh_review(self.cfg, fake, 7, fake.view(7), None)
+        receipt = review.fresh_review(self.cfg, self.fake, 7, self.fake.view(7), None)
         state.record_review(self.cfg, "T-1", receipt)
         self.control(exit=9)  # a second reviewer run would now fail
-        self.assertEqual(quiet(review.main, self.cfg, ["review", "T-1", "--pr", "7"])[0], 0)
+        self.assertEqual(self.h("review", "T-1", "--pr", "7")[0], 0)
         self.assertEqual(self.receipt()["outcome"], "published")
 
 
 class GitHubMarkers(ReviewCase):
     def test_only_the_forge_accounts_own_markers_count(self):
         sha = "a" * 40
-        forge = review.GitHubForge(self.cfg)
+        forge = forge_mod.GitHubForge(self.cfg)
         forge._viewer = lambda: "bot"
         pages = {
-            "repos/o/r/pulls/7/reviews": [{"id": 1, "user": {"login": "intruder"}, "body": review._marker(sha, "summary")},
-                                          {"id": 2, "user": {"login": "bot"}, "body": review._marker(sha, "summary")}],
+            "repos/o/r/pulls/7/reviews": [{"id": 1, "user": {"login": "intruder"}, "body": forge_mod.marker(sha, "summary")},
+                                          {"id": 2, "user": {"login": "bot"}, "body": forge_mod.marker(sha, "summary")}],
             "repos/o/r/pulls/7/comments": [{"id": 10, "user": {"login": "bot"}, "pull_request_review_id": 2,
-                                            "body": review._marker(sha, "F-01")},
+                                            "body": forge_mod.marker(sha, "F-01")},
                                            {"id": 11, "user": {"login": "intruder"}, "pull_request_review_id": 2,
-                                            "body": review._marker(sha, "F-02")}],
+                                            "body": forge_mod.marker(sha, "F-02")}],
         }
         forge._list = lambda endpoint: pages[endpoint]
         self.assertEqual(forge.find_review({"repo": "o/r", "pr": 7, "reviewed_sha": sha}), (2, {"F-01": 10}))
