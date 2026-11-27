@@ -30,6 +30,8 @@ import sys
 import uuid
 from pathlib import Path
 
+import clock
+
 VALID_TYPES = frozenset(
     {
         "scope_block",         # a write was refused as out of scope
@@ -94,10 +96,6 @@ class SignalError(ValueError):
     """A record would violate the store's schema."""
 
 
-def _now() -> str:
-    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-
-
 def _check_detail(event_type: str, detail: dict) -> None:
     """Required fields for the types whose analysis depends on them."""
     if event_type == "human_pause":
@@ -132,7 +130,7 @@ def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: di
 
     record = {
         "id": uuid.uuid4().hex[:12],
-        "at": at or _now(),
+        "at": at or clock.stamp(),
         "type": event_type,
         "ticket": ticket,
         "phase": phase,
@@ -162,7 +160,7 @@ def resolve(cfg, ref: str, resolution: str) -> dict:
     by_id = {rec["id"]: rec for rec in _raw(cfg)}
     if ref not in by_id:
         raise SignalError(f"unknown signal id {ref!r}: nothing to resolve")
-    now = _now()
+    now = clock.stamp()
     detail = {"ref": ref, "resolution": resolution}
     if by_id[ref].get("type") == "human_pause":
         detail["answered_at"] = now
@@ -229,7 +227,7 @@ THIN_RECORDS, THIN_TICKETS = 30, 3
 
 def _ts(value: str | None) -> datetime.datetime | None:
     try:
-        return datetime.datetime.fromisoformat(value) if value else None
+        return clock.parse(value) if value else None
     except ValueError:
         return None
 

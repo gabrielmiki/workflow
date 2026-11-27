@@ -45,6 +45,7 @@ import re
 import sys
 
 import actrace
+import clock
 import proc
 import review
 import scope
@@ -70,8 +71,7 @@ def _when(stamp: str | None) -> datetime.datetime:
     """A record's time; a record with none counts as the oldest possible (so it is stale)."""
     if not stamp:
         return EPOCH
-    parsed = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
+    return clock.parse(stamp)
 
 
 def settings(cfg) -> dict:

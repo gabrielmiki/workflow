@@ -61,6 +61,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import clock
 import forge as forge_mod
 import proc
 import receipt as receipt_mod
@@ -110,10 +111,6 @@ ReviewBlockedError = forge_mod.BlockedError
 
 class CanaryError(ValueError):
     """The canary case cannot be run as written. Exit 2."""
-
-
-def _now() -> str:
-    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
 def review_dir(cfg) -> Path:
@@ -663,7 +660,7 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
                 for f in result.pop("findings")]
     return {"outcome": "pending", "mode": conf["mode"], "pr": pr, "repo": view["repo"], "forge": forge.name,
             "model": conf["model"], "base_sha": base, "reviewed_sha": head, **result, "findings": findings,
-            "summary_only": [f["id"] for f in findings if not f["inline"]], "reviewed_at": _now()}
+            "summary_only": [f["id"] for f in findings if not f["inline"]], "reviewed_at": clock.stamp()}
 
 
 def _label(f: dict) -> str:
@@ -747,7 +744,7 @@ def publish(cfg, forge, receipt: dict) -> dict:
         existing = forge.find_review(receipt) or (posted, {})
     review_id, ids = existing
     return {**receipt, "outcome": "published", "review_id": review_id,
-            "comment_ids": {k: v for k, v in ids.items() if k.startswith("F-")}, "published_at": _now()}
+            "comment_ids": {k: v for k, v in ids.items() if k.startswith("F-")}, "published_at": clock.stamp()}
 
 
 def _require_in_review(cfg, ticket: str) -> dict:
@@ -786,7 +783,7 @@ def review(cfg, forge, ticket: str, pr: int, ac_file: Path | None = None) -> int
         state_mod.record_review(cfg, ticket, receipt)
     except ReviewBlockedError as exc:
         state_mod.record_review(cfg, ticket, {"outcome": "blocked", "pr": pr, "reviewed_sha": head,
-                                              "reason": str(exc), "at": _now()})
+                                              "reason": str(exc), "at": clock.stamp()})
         signals.emit(cfg, "review_verdict", ticket, phase="pr-review",
                      detail={"outcome": "blocked", "pr": pr, "sha": head or "", "reason": str(exc)})
         print(f"BLOCKED: {exc}", file=sys.stderr)
@@ -984,7 +981,7 @@ def final(cfg, forge, ticket: str) -> int:
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
     head = forge.view(receipt["pr"])["headRefOid"]
     moved = head != receipt_mod.final_baseline(receipt)
-    state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": _now()})
+    state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": clock.stamp()})
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
         "pr": receipt["pr"], "reviewed_sha": receipt["reviewed_sha"], "final_head": head,
         "moved_after_dispose": moved,
@@ -1053,7 +1050,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
     if cut:
         print(f"warning: the question is {len(question)} characters; {cut} were cut from its middle in the "
               f"record (the first and last parts are kept). Shorten it if the middle matters.", file=sys.stderr)
-    detail: dict = {"class": pause_class, "question": recorded, "asked_at": _now()}
+    detail: dict = {"class": pause_class, "question": recorded, "asked_at": clock.stamp()}
     brief = ""
     if pause_class in HUMAN_ONLY_CLASSES:
         detail["arbiter_status"] = "human_only"
@@ -1262,7 +1259,7 @@ def finalize(cfg, forge, ticket: str) -> int:
     merged, merge = forge.merged(receipt)
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
-    state_mod.record_review(cfg, ticket, {**receipt, "merge_commit": merge, "merged_verified_at": _now()})
+    state_mod.record_review(cfg, ticket, {**receipt, "merge_commit": merge, "merged_verified_at": clock.stamp()})
     state_mod.set_status(cfg, ticket, "done", reason=f"PR #{receipt['pr']} merged as {merge}")
     released = state_mod.release(cfg, ticket)
     print(f"{ticket} -> done (PR #{receipt['pr']} merged as {(merge or '?')[:12]})"

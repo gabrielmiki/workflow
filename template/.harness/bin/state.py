@@ -22,12 +22,12 @@ one writer too.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import re
 import sys
 from pathlib import Path
 
+import clock
 import scope
 import signals
 
@@ -61,10 +61,6 @@ MIN_ROUTE_REASON_CHARS = 20
 
 class StateError(ValueError):
     """The operation would put the ticket state into an untrustworthy shape."""
-
-
-def _now() -> str:
-    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
 def state_path(cfg, ticket: str) -> Path:
@@ -138,7 +134,7 @@ def draft(cfg, ticket: str, area: str, handoff: str) -> dict:
         if other and other.get("status") in scope.ARMED_STATUSES:
             raise StateError(f"{active} is still armed ({other['status']}); release it first")
     prior = prior or {}
-    now = _now()
+    now = clock.stamp()
     state = _write(cfg, {
         "ticket": ticket,
         "area": area,
@@ -237,10 +233,10 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
     # A re-init (re-scope, an added AC) rewrites the state, but the run did not restart: keep
     # when it began and its phase history, or run duration is lost.
     prior = read(cfg, ticket) or {}
-    started_at = prior.get("started_at") or prior.get("created_at") or _now()
+    started_at = prior.get("started_at") or prior.get("created_at") or clock.stamp()
     history = list(prior.get("phase_history") or [])
     if not history or history[-1].get("phase") != "normalize":
-        history.append({"phase": "normalize", "at": _now()})
+        history.append({"phase": "normalize", "at": clock.stamp()})
     state = _write(
         cfg,
         {
@@ -249,10 +245,10 @@ def init(cfg, ticket: str, area: str, allowed_paths: list[str], acs: list[str], 
             "loop": loop,
             "status": "in_progress",
             "phase": "normalize",
-            "created_at": _now(),
+            "created_at": clock.stamp(),
             "started_at": started_at,
             "phase_history": history,
-            "status_changed_at": _now(),
+            "status_changed_at": clock.stamp(),
             "handoff": handoff,
             "allowed_paths": paths,
             "acceptance_criteria": list(acs),
@@ -363,7 +359,7 @@ def amend(cfg, ticket: str, glob: str, reason: str, agent_id: str | None = None,
             "ticket was scoped wrong: stop and re-scope."
         )
 
-    entry = {"glob": glob, "reason": reason, "agent_id": agent_id, "at": _now()}
+    entry = {"glob": glob, "reason": reason, "agent_id": agent_id, "at": clock.stamp()}
     if break_id is not None:
         entry["break"] = break_id
     state["amendments"].append(entry)
@@ -411,7 +407,7 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict
     if status == "aborted":
         state["aborted_from"] = current
     state["status"] = status
-    state["status_changed_at"] = _now()
+    state["status_changed_at"] = clock.stamp()
     if reason:
         state["abort_reason" if status == "aborted" else "status_reason"] = reason
     _write(cfg, state)
@@ -431,7 +427,7 @@ def set_phase(cfg, ticket: str, phase: str) -> dict:
     if previous == phase:
         return state
     state["phase"] = phase
-    state.setdefault("phase_history", []).append({"phase": phase, "at": _now()})
+    state.setdefault("phase_history", []).append({"phase": phase, "at": clock.stamp()})
     _write(cfg, state)
     _phase_signal(cfg, ticket, previous, phase)
     return state
@@ -451,7 +447,7 @@ def bump(cfg, ticket: str, counter: str, key: str | None = None, by: int = 1) ->
 def record_gate(cfg, ticket: str, gate: str, result: dict) -> dict:
     """Latest outcome of a mechanical gate (G0, RED, G0-scope, …), written by the gate itself."""
     state = _require(cfg, ticket)
-    state.setdefault("gates", {})[gate] = {**result, "phase": state.get("phase"), "at": _now()}
+    state.setdefault("gates", {})[gate] = {**result, "phase": state.get("phase"), "at": clock.stamp()}
     return _write(cfg, state)
 
 
@@ -466,7 +462,7 @@ def record_verdict(cfg, ticket: str, agent: str, digest: str, verdict=None, via:
     phase = state.get("phase")
     if any(v["agent"] == agent and v.get("phase") == phase and v["hash"] == digest for v in verdicts):
         return False
-    entry = {"agent": agent, "phase": phase, "hash": digest, "at": _now(), "via": via}
+    entry = {"agent": agent, "phase": phase, "hash": digest, "at": clock.stamp(), "via": via}
     if isinstance(verdict, (str, int, float, bool)):
         entry["verdict"] = verdict
     verdicts.append(entry)

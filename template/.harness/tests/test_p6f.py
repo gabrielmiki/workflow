@@ -17,6 +17,7 @@ from unittest import mock
 
 from support import GitRepoCase
 
+import clock
 import config
 import fleet
 import signals
@@ -323,11 +324,11 @@ class Events(FleetCase):
         self.assertEqual(self.event()["event"], "idle")
 
     def test_dead_and_silent(self):
-        old = (fleet._now() - datetime.timedelta(minutes=45)).isoformat(timespec="seconds")
+        old = (clock.now() - datetime.timedelta(minutes=45)).isoformat(timespec="seconds")
         registry = self.registry()
         registry["workers"]["T-1"]["spawned_at"] = old
         fleet._save(self.cfg, registry)
-        stamp = (fleet._now() - datetime.timedelta(minutes=45)).timestamp()
+        stamp = (clock.now() - datetime.timedelta(minutes=45)).timestamp()
         os.utime(self.scfg.signals_store, (stamp, stamp))
         event = self.event()
         self.assertEqual((event["event"], event["detail"]["repeat"]), ("silent", 1))
@@ -342,7 +343,7 @@ class Events(FleetCase):
     def test_one_watcher_and_a_visible_heartbeat(self):
         self.assertIn("NO WATCHER is running", quiet(fleet.main, self.cfg, ["status"])[1])
         fleet.fleet_dir(self.cfg).joinpath("watch.json").write_text(
-            json.dumps({"pid": os.getppid(), "at": fleet._now().isoformat(), "stopped_on": None}))
+            json.dumps({"pid": os.getppid(), "at": clock.now().isoformat(), "stopped_on": None}))
         code, out = quiet(fleet.main, self.cfg, ["watch", "--once"])
         self.assertEqual(code, 2)
         self.assertIn("already running", out["error"])
@@ -653,13 +654,13 @@ class FourthRunFixes(FleetCase):
     def marker(self, slot, minutes_ago, pid=None, name="full:full"):
         folder = slot / ".harness/run/running"
         folder.mkdir(parents=True, exist_ok=True)
-        started = fleet._now() - datetime.timedelta(minutes=minutes_ago)
+        started = clock.now() - datetime.timedelta(minutes=minutes_ago)
         (folder / f"{pid or os.getpid()}-1.json").write_text(json.dumps(
             {"name": name, "pid": pid or os.getpid(), "started": started.isoformat(timespec="seconds")}))
 
     def quiet_for(self, minutes):
         registry = self.registry()
-        registry["workers"]["T-1"]["spawned_at"] = (fleet._now() - datetime.timedelta(minutes=minutes)).isoformat()
+        registry["workers"]["T-1"]["spawned_at"] = (clock.now() - datetime.timedelta(minutes=minutes)).isoformat()
         fleet._save(self.cfg, registry)
 
     def test_a_running_gate_is_not_silence_until_the_ceiling(self):

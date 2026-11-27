@@ -74,6 +74,7 @@ import sys
 import time
 from pathlib import Path
 
+import clock
 import forge as forge_mod
 import proc
 import scan
@@ -159,10 +160,6 @@ def _run(argv, cwd=None) -> tuple[int, str]:
     return res.returncode, (res.stdout or "") + (res.stderr or "")
 
 
-def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.UTC)
-
-
 def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
@@ -177,11 +174,6 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
-
-
-def _when(stamp: str) -> datetime.datetime:
-    moment = datetime.datetime.fromisoformat(stamp)
-    return moment if moment.tzinfo else moment.replace(tzinfo=datetime.UTC)
 
 
 def _minutes(start: datetime.datetime, end: datetime.datetime) -> int:
@@ -319,7 +311,7 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
     paths = [_slot_store(cfg, worker)]
     paths += (PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", str(slot))).glob("*.jsonl")
     times = [p.stat().st_mtime for p in paths if p.is_file()]
-    spawned = _when(worker["spawned_at"])
+    spawned = clock.parse(worker["spawned_at"])
     if not times:
         return spawned
     return max(datetime.datetime.fromtimestamp(max(times), datetime.UTC), spawned)
@@ -335,14 +327,14 @@ def _running_gate(worker: dict) -> dict | None:
     for marker in sorted((Path(worker["slot"]) / ".harness" / "run" / "running").glob("*.json")):
         try:
             data = json.loads(marker.read_text(encoding="utf-8"))
-            started, pid, name = _when(data["started"]), int(data["pid"]), str(data["name"])
+            started, pid, name = clock.parse(data["started"]), int(data["pid"]), str(data["name"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if not _pid_alive(pid):
             continue  # a killed run leaves its marker behind
         if found is None or started < found[0]:
             found = (started, name)
-    return None if found is None else {"name": found[1], "minutes": _minutes(found[0], _now())}
+    return None if found is None else {"name": found[1], "minutes": _minutes(found[0], clock.now())}
 
 
 def _windows() -> set[str]:
@@ -520,7 +512,7 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     worker = {
         "ticket": ticket, "slot": str(slot), "lease_id": lease_id, "window": out.strip().splitlines()[-1],
         "model": model, "effort": effort, "permission_mode": permission_mode,
-        "spawned_at": _now().isoformat(timespec="seconds"),
+        "spawned_at": clock.now().isoformat(timespec="seconds"),
         # What an earlier run of this ticket left in the slot's store is not news.
         "seen": [r["id"] for r in signals.read(slot / _store_rel(cfg)) if r.get("ticket") == ticket and "id" in r],
         "state": "active", "silent_at": None, "silent_count": 0,
@@ -666,7 +658,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
                 found = {"event": "dead", "detail": {"window": worker["window"]}}
         if found is None:
             activity = _activity(cfg, worker)
-            quiet = _minutes(activity, _now())
+            quiet = _minutes(activity, clock.now())
             stamp = activity.isoformat()
             waiting = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
             if worker.get("silent_at") != stamp:
@@ -701,7 +693,7 @@ def _heartbeat(cfg) -> dict | None:
 def _beat(cfg, stopped_on: str | None) -> None:
     fleet_dir(cfg).mkdir(parents=True, exist_ok=True)
     tmp = fleet_dir(cfg) / "watch.json.tmp"
-    tmp.write_text(json.dumps({"pid": os.getpid(), "at": _now().isoformat(timespec="seconds"),
+    tmp.write_text(json.dumps({"pid": os.getpid(), "at": clock.now().isoformat(timespec="seconds"),
                                "stopped_on": stopped_on}) + "\n", encoding="utf-8")
     tmp.replace(fleet_dir(cfg) / "watch.json")
 
@@ -712,7 +704,7 @@ def _watcher(cfg) -> dict:
         return {"running": False, "stopped_on": None, "minutes_ago": None}
     running = beat.get("stopped_on") is None and _pid_alive(beat.get("pid", -1))
     return {"running": running, "stopped_on": None if running else (beat.get("stopped_on") or "died"),
-            "minutes_ago": _minutes(_when(beat["at"]), _now())}
+            "minutes_ago": _minutes(clock.parse(beat["at"]), clock.now())}
 
 
 def watch(cfg, interval: int, silent_minutes: int, once: bool) -> dict:
@@ -753,7 +745,7 @@ def status(cfg) -> dict:
         question = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
         row = {"ticket": ticket, "worker": worker["state"], "window_alive": worker["window"] in windows,
                "status": state.get("status"), "phase": state.get("phase"),
-               "quiet_minutes": _minutes(_activity(cfg, worker), _now()),
+               "quiet_minutes": _minutes(_activity(cfg, worker), clock.now()),
                "pr": worker.get("pr"), "chore_branch": worker.get("chore_branch")}
         if question:
             detail = question.get("detail") or {}
@@ -805,7 +797,7 @@ def answer(cfg, ticket: str, ref: str, text: str | None, resend: bool) -> dict:
             raise FleetError(f"{ref} is not {ticket}'s open question")
         # The durable record first. Only the worker writes to its own store.
         inbox.parent.mkdir(parents=True, exist_ok=True)
-        inbox.write_text(f"# Answer to {ref} ({ticket}), {_now().isoformat(timespec='seconds')}\n\n{text.strip()}\n",
+        inbox.write_text(f"# Answer to {ref} ({ticket}), {clock.now().isoformat(timespec='seconds')}\n\n{text.strip()}\n",
                          encoding="utf-8")
     delivered = _type(worker["window"], f"FLEET ANSWER {ref}: {_one_line(text)} (full text: {inbox})")
     out = {"ticket": ticket, "ref": ref, "inbox": str(inbox), "delivered": delivered}
@@ -846,8 +838,8 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
         "ticket": ticket, "slot": str(slot), "slot_exists": slot.is_dir(), "window_alive": alive,
         "registry_state": worker["state"], "relaunches": worker.get("relaunches", 0),
         "status": state.get("status"), "phase": state.get("phase"),
-        "minutes_in_phase": _minutes(_when(since), _now()) if since else None,
-        "quiet_minutes": _minutes(_activity(cfg, worker), _now()),
+        "minutes_in_phase": _minutes(clock.parse(since), clock.now()) if since else None,
+        "quiet_minutes": _minutes(_activity(cfg, worker), clock.now()),
         # An `h quiet` or `h gate` run alive in the slot: the worker is in a gate, whatever the pane shows.
         "running_gate": _running_gate(worker),
         "open_question": question.get("id") if question else None,
@@ -1165,7 +1157,7 @@ def reserve_id(cfg, ticket: str) -> dict:
     new = f"{prefix}{max(numbers, default=0) + 1}"
     if not cfg.is_ticket(new):
         raise FleetError(f"{new} does not match project.ticket_pattern: give the new ticket an id by hand")
-    registry.setdefault("reserved", {})[new] = {"for": ticket, "at": _now().isoformat(timespec="seconds")}
+    registry.setdefault("reserved", {})[new] = {"for": ticket, "at": clock.now().isoformat(timespec="seconds")}
     _save(cfg, registry)
     return {"ticket": ticket, "reserved": new, "next": f"put {new} in the answer to {ticket}'s routing question"}
 
@@ -1180,10 +1172,10 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
         raise FleetError(f"no signals for {ticket} in {store}")
     answered = {ref: r["at"] for ref, r in signals.resolutions(records).items() if r.get("at")}
     pauses = [r for r in mine if r["type"] == "human_pause"]
-    waits = [(_when(answered[p["id"]]) - _when(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
+    waits = [(clock.parse(answered[p["id"]]) - clock.parse(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
     # An answer may come hours after the ticket's own last record (it is the human's time,
     # recorded under the pause's ref): without it the total could be smaller than the wait.
-    times = [_when(r["at"]) for r in mine] + [_when(answered[p["id"]]) for p in pauses if p.get("id") in answered]
+    times = [clock.parse(r["at"]) for r in mine] + [clock.parse(answered[p["id"]]) for p in pauses if p.get("id") in answered]
     return {"ticket": ticket, "total_minutes": _minutes(min(times), max(times)),
             "human_wait_minutes": int(sum(waits) // 60), "pauses": len(pauses), "open_pauses": len(pauses) - len(waits),
             "failed_attempts": sum(1 for r in mine if r["type"] == "ac_iteration"),
@@ -1202,14 +1194,14 @@ def unattributed_gaps(records: list[dict], mine: list[dict], pauses: list[dict],
     answers = [r for r in records if r["type"] == "resolution" and r.get("at")
                and (r.get("detail") or {}).get("ref") in refs]
     points, seen = [], set()
-    for record in sorted([*mine, *answers], key=lambda r: _when(r["at"])):
+    for record in sorted([*mine, *answers], key=lambda r: clock.parse(r["at"])):
         if id(record) not in seen:
             seen.add(id(record))
             points.append(record)
-    open_spans = [(_when(p["at"]), _when(answered[p["id"]]) if p.get("id") in answered else None) for p in pauses]
+    open_spans = [(clock.parse(p["at"]), clock.parse(answered[p["id"]]) if p.get("id") in answered else None) for p in pauses]
     gaps = []
     for before, after in itertools.pairwise(points):
-        start, end = _when(before["at"]), _when(after["at"])
+        start, end = clock.parse(before["at"]), clock.parse(after["at"])
         if (end - start).total_seconds() <= gap_minutes * 60:
             continue
         if any(asked <= start and (done is None or start < done) for asked, done in open_spans):
@@ -1226,7 +1218,7 @@ def _gate_covers(record: dict, start: datetime.datetime, gap_minutes: int) -> bo
     if record.get("type") != "gate_run":
         return False
     try:
-        began = _when((record.get("detail") or {})["started"])
+        began = clock.parse((record.get("detail") or {})["started"])
     except (KeyError, TypeError, ValueError):
         return False
     return (began - start).total_seconds() <= gap_minutes * 60
