@@ -173,7 +173,7 @@ def _raw(cfg, stores=None) -> list[dict]:
     """Every parseable record, in write order. Corrupt lines are skipped, not fatal."""
     records, seen = [], set()
     for store in stores or [cfg.signals_store]:
-        for rec in _read(Path(store)):
+        for rec in read(Path(store)):
             if rec["id"] not in seen:
                 seen.add(rec["id"])
                 records.append(rec)
@@ -182,11 +182,16 @@ def _raw(cfg, stores=None) -> list[dict]:
     return records
 
 
-def _read(store: Path) -> list[dict]:
+def read(store: Path) -> list[dict]:
+    """One store's records in file order, resolutions included. The one parser of a store file.
+
+    A missing store has none. A half-written or corrupt line is skipped and undecodable bytes are
+    replaced: a store another checkout is still writing (a fleet slot's) must not blind the reader.
+    """
     if not store.is_file():
         return []
     records = []
-    for line in store.read_text(encoding="utf-8").splitlines():
+    for line in store.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -199,20 +204,22 @@ def _read(store: Path) -> list[dict]:
     return records
 
 
+def resolutions(records: list[dict]) -> dict[str, dict]:
+    """The ``resolution`` record that settles each ref, by the ref it names. A later one wins."""
+    return {(rec.get("detail") or {}).get("ref"): rec for rec in records if rec["type"] == "resolution"}
+
+
 def load(cfg, stores=None) -> list[dict]:
     """Records with resolutions folded in: each carries ``resolved`` (a string or ``None``)."""
     records = _raw(cfg, stores)
-    by_id = {rec["id"]: rec for rec in records}
+    settled = resolutions(records)
     folded = []
     for rec in records:
         if rec["type"] == "resolution":
-            target = by_id.get(rec.get("detail", {}).get("ref"))
-            if target is not None:
-                target["resolved"] = rec.get("detail", {}).get("resolution")
-                target["resolved_at"] = rec.get("at")
             continue
-        rec.setdefault("resolved", None)
-        rec.setdefault("resolved_at", None)
+        answer = settled.get(rec["id"])
+        rec["resolved"] = (answer.get("detail") or {}).get("resolution") if answer else rec.get("resolved")
+        rec["resolved_at"] = answer.get("at") if answer else rec.get("resolved_at")
         folded.append(rec)
     return folded
 

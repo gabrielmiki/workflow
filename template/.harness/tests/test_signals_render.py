@@ -60,6 +60,19 @@ class Signals(RepoCase):
             fh.write('{"half": \n')
         self.assertEqual(len(signals.load(self.cfg)), 1)
 
+    def test_read_keeps_resolutions_and_survives_a_half_written_store(self):
+        """The one parser of a store: what fleet reads from a slot another checkout is writing."""
+        rec = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "technical", "question": "q?"})
+        signals.resolve(self.cfg, rec["id"], "first")
+        latest = signals.resolve(self.cfg, rec["id"], "second")
+        with self.cfg.signals_store.open("ab") as fh:
+            fh.write(b'{"id": "x", "type": "abort", "note": "\xff\xfe cut')  # torn mid-write
+        records = signals.read(self.cfg.signals_store)
+        self.assertEqual([r["type"] for r in records], ["human_pause", "resolution", "resolution"])
+        self.assertEqual(signals.resolutions(records)[rec["id"]]["id"], latest["id"])  # a later one wins
+        self.assertEqual(signals.load(self.cfg)[0]["resolved"], "second")
+        self.assertEqual(signals.read(self.root / "missing.jsonl"), [])
+
     def test_cli_emit_round_trip_and_owned_types(self):
         code, out, _ = self.cli("emit", "--type", "test_escape", "--ticket", "T-1", "--kv", "ac=AC-01",
                                 "--detail-json", '{"n": 2}')

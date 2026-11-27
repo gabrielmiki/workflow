@@ -78,6 +78,7 @@ import proc
 import scan
 import scope
 import scopecheck
+import signals
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
@@ -268,27 +269,13 @@ def _slot_store(cfg, worker: dict) -> Path:
     return Path(worker["slot"]) / _store_rel(cfg)
 
 
-def _records(store: Path) -> list[dict]:
-    if not store.is_file():
-        return []
-    out = []
-    for line in store.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict) and "type" in record:
-            out.append(record)
-    return out
-
-
 def _answered(cfg, ticket: str) -> set:
     """Refs the lead has an inbox answer for. The worker's ``resolution`` may come later."""
     return {p.stem.removeprefix(f"{ticket}-") for p in (fleet_dir(cfg) / "inbox").glob(f"{ticket}-*.md")}
 
 
 def _resolved(cfg, records: list[dict], ticket: str) -> set:
-    return {(r.get("detail") or {}).get("ref") for r in records if r["type"] == "resolution"} | _answered(cfg, ticket)
+    return set(signals.resolutions(records)) | _answered(cfg, ticket)
 
 
 def _arbiter(detail: dict) -> dict:
@@ -536,7 +523,7 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
         "model": model, "effort": effort, "permission_mode": permission_mode,
         "spawned_at": _now().isoformat(timespec="seconds"),
         # What an earlier run of this ticket left in the slot's store is not news.
-        "seen": [r["id"] for r in _records(slot / _store_rel(cfg)) if r.get("ticket") == ticket and "id" in r],
+        "seen": [r["id"] for r in signals.read(slot / _store_rel(cfg)) if r.get("ticket") == ticket and "id" in r],
         "state": "active", "silent_at": None, "silent_count": 0,
     }
     registry["workers"][ticket] = worker
@@ -566,7 +553,7 @@ def _event_of(record: dict) -> str | None:
 
 def _next_signal(cfg, worker: dict) -> dict | None:
     """The first waking record of the ticket not reported yet, in file order, by id."""
-    records = _records(_slot_store(cfg, worker))
+    records = signals.read(_slot_store(cfg, worker))
     seen = set(worker.setdefault("seen", []))
     resolved = _resolved(cfg, records, worker["ticket"])
     for record in records:
@@ -598,7 +585,7 @@ def _next_signal(cfg, worker: dict) -> dict | None:
 def _trust_prompt(cfg, worker: dict) -> dict | None:
     """The window waits on the trust dialog. Looked for only before the worker's first signal."""
     if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"]
-                                           for r in _records(_slot_store(cfg, worker))):
+                                           for r in signals.read(_slot_store(cfg, worker))):
         return None
     rc, pane = _run(["tmux", "capture-pane", "-p", "-t", worker["window"]])
     if rc != 0 or not TRUST_DIALOG.search(pane):
@@ -682,7 +669,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
             activity = _activity(cfg, worker)
             quiet = _minutes(activity, _now())
             stamp = activity.isoformat()
-            waiting = _open_question(cfg, _records(_slot_store(cfg, worker)), ticket)
+            waiting = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
             if worker.get("silent_at") != stamp:
                 worker["silent_at"], worker["silent_count"] = stamp, 0
             # Reported again every `silent_minutes` while nothing moves: once is a long gate,
@@ -764,7 +751,7 @@ def status(cfg) -> dict:
         if worker["state"] == "retired":
             continue
         state = _state(worker) or {}
-        question = _open_question(cfg, _records(_slot_store(cfg, worker)), ticket)
+        question = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
         row = {"ticket": ticket, "worker": worker["state"], "window_alive": worker["window"] in windows,
                "status": state.get("status"), "phase": state.get("phase"),
                "quiet_minutes": _minutes(_activity(cfg, worker), _now()),
@@ -814,7 +801,7 @@ def answer(cfg, ticket: str, ref: str, text: str | None, resend: bool) -> dict:
             raise FleetError("give the answer with --text")
         if inbox.is_file():
             raise FleetError(f"{ref} already has an answer in {inbox}: use --resend")
-        question = _open_question(cfg, _records(_slot_store(cfg, worker)), ticket)
+        question = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
         if question is None or question.get("id") != ref:
             raise FleetError(f"{ref} is not {ticket}'s open question")
         # The durable record first. Only the worker writes to its own store.
@@ -843,7 +830,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     worker = _worker(load(cfg), ticket)
     slot = Path(worker["slot"])
     state = _state(worker) or {}
-    records = _records(_slot_store(cfg, worker))
+    records = signals.read(_slot_store(cfg, worker))
     mine = [r for r in records if r.get("ticket") == ticket]
     question = _open_question(cfg, records, ticket)
     history = state.get("phase_history") or []
@@ -927,7 +914,7 @@ def _waiting_checkpoint(records: list[dict], ticket: str) -> tuple[dict | None, 
 def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) -> tuple[int, dict]:
     worker = _worker(load(cfg), ticket)
     store = _slot_store(cfg, worker)
-    checkpoint, resumed = _waiting_checkpoint(_records(store), ticket)
+    checkpoint, resumed = _waiting_checkpoint(signals.read(store), ticket)
     if checkpoint is None or (resumed and not continue_only):
         raise FleetError(f"{ticket} is not waiting at a checkpoint: compact only after its `checkpoint` event")
     name = (checkpoint.get("detail") or {}).get("name")
@@ -938,7 +925,7 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
         while not resumed and waited < timeout:
             _sleep(interval)
             waited += interval
-            _, resumed = _waiting_checkpoint(_records(store), ticket)
+            _, resumed = _waiting_checkpoint(signals.read(store), ticket)
     if not resumed:
         return 1, {"ticket": ticket, "checkpoint": name, "compacted": False, "continued": False,
                    "next": f"no compaction_resumed signal in {store}: look at the window, then "
@@ -1195,11 +1182,11 @@ def reserve_id(cfg, ticket: str) -> dict:
 
 
 def scorecard(cfg, ticket: str, store: Path) -> dict:
-    records = _records(store)
+    records = signals.read(store)
     mine = [r for r in records if r.get("ticket") == ticket and r.get("at")]
     if not mine:
         raise FleetError(f"no signals for {ticket} in {store}")
-    answered = {(r.get("detail") or {}).get("ref"): r["at"] for r in records if r["type"] == "resolution" and r.get("at")}
+    answered = {ref: r["at"] for ref, r in signals.resolutions(records).items() if r.get("at")}
     pauses = [r for r in mine if r["type"] == "human_pause"]
     waits = [(_when(answered[p["id"]]) - _when(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
     # An answer may come hours after the ticket's own last record (it is the human's time,
