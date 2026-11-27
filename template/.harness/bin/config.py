@@ -82,6 +82,11 @@ class Config:
         """Never reachable from inside a ticket run, by ``allowed_paths`` or amendment."""
         return self.foundation + self.harness
 
+    @property
+    def default_branch(self) -> str:
+        """``[project] default_branch``: what tickets branch from and PRs merge into."""
+        return (self.raw.get("project") or {}).get("default_branch", "main")
+
     # ── ticket ids ───────────────────────────────────────────────────────────────────
     def is_ticket(self, value: str) -> bool:
         return isinstance(value, str) and re.fullmatch(self.ticket_pattern, value) is not None
@@ -271,6 +276,29 @@ def load(root: Path | None = None) -> Config:
         except state_mod.StateError as exc:
             raise ConfigError(str(exc)) from None
     return cfg
+
+
+def section_errors(cfg: Config) -> list[str]:
+    """Errors from each section's own parser, so ``h config`` and preflight catch a bad ``[review]``,
+    ``[review.arbiter]``, ``[fleet]`` or scan pattern before the step that reads it.
+
+    The parsers stay with what they configure (``review``, ``fleet``, ``scan``). ``load`` does not
+    run them: the guard loads the config on every write and must stay light.
+    """
+    import fleet
+    import review
+    import scan
+    import state as state_mod
+
+    errors = []
+    for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns):
+        try:
+            parse(cfg)
+        except (state_mod.StateError, fleet.FleetError, ValueError) as exc:
+            errors.append(str(exc))
+        except (OSError, KeyError) as exc:  # the review schema the categories come from
+            errors.append(f"{parse.__module__}.{parse.__name__}: cannot read what it checks against: {exc}")
+    return list(dict.fromkeys(errors))  # the arbiter's parser runs the review's first: one report each
 
 
 def check(cfg: Config) -> list[str]:

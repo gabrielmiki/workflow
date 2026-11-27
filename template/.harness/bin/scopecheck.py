@@ -22,7 +22,7 @@ import state as state_mod
 
 
 def default_base(cfg) -> str:
-    branch = (cfg.raw.get("project") or {}).get("default_branch", "main")
+    branch = cfg.default_branch
     remote = f"origin/{branch}"
     rc, _ = proc.git(cfg.root, "rev-parse", "--verify", "--quiet", remote)
     return remote if rc == 0 else branch

@@ -143,3 +143,37 @@ class G0bSelectsNothing(RepoCase):
 
     def test_quiet_without_an_area_gate(self):
         self.assertEqual(self.warnings(gates=""), [])
+
+
+class SectionErrors(RepoCase):
+    """`h config` runs each section's own parser: a bad value fails there, not at the step that reads it."""
+
+    def errors(self, extra=""):
+        self.write(".harness/config.toml", self.config_text + extra)
+        return config.section_errors(config.load(self.root))
+
+    def test_the_template_and_the_test_config_are_clean(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_each_section_is_checked(self):
+        cases = {
+            "review.forge": "\n[review]\nforge = 'gitlab'\n",
+            "review.min_confidence": "\n[review]\nmin_confidence = 101\n",
+            "review.arbiter.enabled": "\n[review.arbiter]\nenabled = 'yes'\n",
+            "fleet.effort": "\n[fleet]\neffort = 'maximal'\n",
+            "review.scan_patterns.id": "\n[review]\nscan_patterns = { id = '(' }\n",
+        }
+        for where, extra in cases.items():
+            with self.subTest(where):
+                found = self.errors(extra)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(where, found[0])
+
+    def test_a_missing_review_schema_is_an_error(self):
+        (self.root / ".harness/review/lens-schema.json").unlink()
+        self.assertTrue(any("cannot read" in e for e in self.errors()))
+
+    def test_default_branch(self):
+        self.assertEqual(self.cfg.default_branch, "main")
+        self.write(".harness/config.toml", self.config_text.replace("[project]", "[project]\ndefault_branch = \"trunk\"", 1))
+        self.assertEqual(config.load(self.root).default_branch, "trunk")

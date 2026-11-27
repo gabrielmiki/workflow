@@ -15,6 +15,8 @@ if str(BIN) not in sys.path:
 
 import config  # noqa: E402
 
+REVIEW_SCHEMAS = ("review-schema.json", "lens-schema.json")
+
 CONFIG = textwrap.dedent(
     """
     [project]
@@ -55,6 +57,8 @@ class RepoCase(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix="harness-test-")).resolve()
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         self.write(".harness/config.toml", self.config_text)
+        for name in REVIEW_SCHEMAS:  # an install always has them; `h config` reads the categories
+            self.write(f".harness/review/{name}", (BIN.parent / "review" / name).read_text(encoding="utf-8"))
         self.cfg = config.load(self.root)
 
     def write(self, rel: str, text: str = "") -> Path:

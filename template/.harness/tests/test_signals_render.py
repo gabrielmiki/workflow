@@ -187,6 +187,12 @@ class EntryPoint(RepoCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.h("state", "active").stdout.strip(), "T-3")
 
+    def test_h_config_exits_2_on_a_bad_section(self):
+        self.write(".harness/config.toml", self.config_text + "\n[review]\nforge = 'gitlab'\n")
+        res = self.h("config")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("review.forge must be one of", res.stderr)
+
     def test_hook_shim_blocks_out_of_scope_write(self):
         self.h("state", "init", "T-3", "--area", "core", "--allowed-path", "src/**", "--ac", "AC-01=probe")
         shim = BIN.parent.parent / ".claude" / "hooks" / "pretooluse.py"

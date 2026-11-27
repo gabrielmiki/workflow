@@ -119,6 +119,9 @@ def _active(cfg, lines: list[str]) -> bool:
 
 def run(cfg) -> tuple[bool, list[str]]:
     lines, ok = [], True
+    for error in config.section_errors(cfg):
+        ok = False
+        lines.append(f"  FAIL config: {error}")
     for warning in config.check(cfg):
         lines.append(f"  warn {warning}")
     for tool in REQUIRED_TOOLS:

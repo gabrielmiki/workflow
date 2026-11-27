@@ -60,6 +60,11 @@ def main(argv: list[str]) -> int:
 
             print(json.dumps(cfg.raw, indent=2, default=str))
             return 0
+        errors = config.section_errors(cfg)
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        if errors:
+            return 2
         for warning in config.check(cfg):
             print(f"warning: {warning}")
         print(f"config ok: {cfg.name}")

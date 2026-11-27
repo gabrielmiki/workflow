@@ -25,10 +25,20 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 
 def patterns(cfg) -> list[tuple[str, re.Pattern[str]]]:
-    """The credential shapes, then ``[review] scan_patterns`` by name, each as ``(label, regex)``."""
+    """The credential shapes, then ``[review] scan_patterns`` by name, each as ``(label, regex)``.
+
+    Raises ``ValueError`` on a malformed pattern table or regex (``h config`` reports it).
+    """
     configured = (cfg.raw.get("review") or {}).get("scan_patterns") or {}
-    return [*SECRET_PATTERNS,
-            *((f"personal data ({name})", re.compile(rx)) for name, rx in sorted(configured.items()))]
+    if not isinstance(configured, dict):
+        raise ValueError("review.scan_patterns must be a table of name = 'regex'")
+    found = list(SECRET_PATTERNS)
+    for name, rx in sorted(configured.items()):
+        try:
+            found.append((f"personal data ({name})", re.compile(rx)))
+        except (re.error, TypeError) as exc:
+            raise ValueError(f"review.scan_patterns.{name}: invalid regex: {exc}") from None
+    return found
 
 
 def find(cfg, text: str) -> list[str]:

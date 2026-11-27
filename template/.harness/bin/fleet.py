@@ -204,8 +204,6 @@ def settings(cfg) -> dict:
                 "gate_ceiling_minutes"):
         if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 1:
             raise FleetError(f"fleet.{key} must be a positive integer")
-    if not isinstance(raw["slot_dir"], str):
-        raise FleetError("fleet.slot_dir must be a folder path (empty = .harness/run/fleet/slots)")
     if not str(raw["drafts"]).endswith("/"):
         raw["drafts"] = str(raw["drafts"]) + "/"
     return raw
@@ -396,7 +394,7 @@ def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
         slot.parent.mkdir(parents=True, exist_ok=True)
         if slot.exists():
             raise FleetError(f"{slot} already exists: retire the earlier worker or remove it by hand")
-        branch = (cfg.raw.get("project") or {}).get("default_branch", "main")
+        branch = cfg.default_branch
         proc.git(cfg.root, "fetch", "--quiet", "origin", branch)  # best effort: offline still works
         rc, out = proc.git(cfg.root, "worktree", "add", "--detach", str(slot), scopecheck.default_base(cfg))
         if rc != 0:
@@ -442,7 +440,7 @@ def _furnish(cfg, slot: Path) -> list[str]:
 
 def _claude(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str, tail: list) -> str:
     """The worker's command line: the same model, effort, mode and rules at spawn and relaunch."""
-    branch = (cfg.raw.get("project") or {}).get("default_branch", "main")
+    branch = cfg.default_branch
     rules = WORKER_RULES.format(ticket=ticket, slot=slot, branch=branch, drafts=conf["drafts"])
     head = shlex.split(conf["claude"])  # an executable, or a command with its own arguments
     if model:
@@ -1064,7 +1062,7 @@ def _pr_next(cfg, row: dict) -> str | None:
         return row["next"]
     if row["state"] != "OPEN":
         return None
-    branch = (cfg.raw.get("project") or {}).get("default_branch", "main")
+    branch = cfg.default_branch
     steps = []
     if row["merge_state"] == "DIRTY":
         steps.append(f"conflict: git merge origin/{branch} locally (the store keeps both sides), push")
@@ -1098,7 +1096,7 @@ def _branch_row(cfg, worker: dict, kind: str, branch: str, default: str) -> dict
 
 
 def _branch_prs(cfg, registry: dict) -> tuple[int, dict]:
-    default = (cfg.raw.get("project") or {}).get("default_branch", "main")
+    default = cfg.default_branch
     proc.git(cfg.root, "fetch", "--quiet", "origin")  # best effort: the rows say what is known
     rows = []
     for _, worker in sorted(registry["workers"].items()):
