@@ -194,7 +194,9 @@ def decide(payload: dict, cfg, state: dict | None) -> tuple[int, str]:
                 "wrapper; it runs the configured light and typecheck gates and commits only "
                 "when every check is green:\n"
                 f"  {H} commit {ticket} -m '<message>' -- <file>…\n"
-                "List the files explicitly; harness paths and -a are refused."
+                "List the files explicitly; harness paths and -a are refused.\n"
+                "If the phrase is only text (a grep pattern, a question, a heredoc body), pass that "
+                "text through a file or stdin instead (e.g. `--question-file - < q.md`)."
             )
         return 0, ""
     if tool not in WRITE_TOOLS:
@@ -266,10 +268,32 @@ def decide(payload: dict, cfg, state: dict | None) -> tuple[int, str]:
     )
 
 
+def commit_kind(command: str) -> str:
+    """Why a raw-commit block fired, for the record only (it never changes what is allowed).
+
+    ``amend``: rewriting a commit (``--amend``, or a rebase that runs one). ``quoted``: the phrase
+    sits inside an open quote or a heredoc body, so it is probably text, not a command.
+    ``plain``: anything else. The command text itself is never recorded: it can carry secrets.
+    """
+    match = GIT_COMMIT_RE.search(command)
+    if not match:
+        return "plain"
+    if "--amend" in command[match.end():] or re.search(r"\brebase\b", command):
+        return "amend"
+    start = command.index("git", match.start())
+    before = command[:start]
+    if before.count("'") % 2 or before.count('"') % 2:
+        return "quoted"
+    heredoc = command.find("<<")
+    if 0 <= heredoc < start and "\n" in command[heredoc:start]:
+        return "quoted"
+    return "plain"
+
+
 def block_detail(payload: dict, cfg, message: str) -> tuple[str, str]:
     """``(path, reason)`` recorded for a block. Outside-repo blocks keep their real path."""
     if payload.get("tool_name") == "Bash":
-        return "<git commit>", "raw_commit"
+        return "<git commit>", "raw_commit:" + commit_kind((payload.get("tool_input") or {}).get("command") or "")
     raw = (payload.get("tool_input") or {}).get("file_path") or ""
     path = rel_path(raw, cfg.root)
     if path is None:

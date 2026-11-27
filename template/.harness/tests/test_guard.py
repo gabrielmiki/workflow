@@ -236,6 +236,29 @@ class CommitGuard(GuardCase):
             with self.subTest(command=command):
                 self.assertEqual(self.decide(self.bash(command), st)[0], 0)
 
+    def test_a_raw_commit_block_records_why_without_the_command_text(self):
+        """The guard still blocks every shape; the record only says which kind it was."""
+        st = self.arm()
+        cases = {
+            "git commit -m x": "raw_commit:plain",
+            "GIT_AUTHOR_NAME=x git commit -m y": "raw_commit:plain",
+            "git commit --amend --no-edit": "raw_commit:amend",
+            "git rebase -i HEAD~2 -x 'git commit --amend --no-edit'": "raw_commit:amend",
+            "grep -rn 'git commit' docs/": "raw_commit:quoted",
+            'h review arbitrate T-1 --question "why does git commit fail?"': "raw_commit:quoted",
+            "cat > q.md <<'EOF'\nThe guard refuses\ngit commit -m x here\nEOF": "raw_commit:quoted",
+        }
+        for command, reason in cases.items():
+            with self.subTest(command=command):
+                code, msg = self.decide(self.bash(command), st)
+                self.assertEqual(code, 2)
+                self.assertEqual(guard.block_detail(self.bash(command), self.cfg, msg), ("<git commit>", reason))
+
+    def test_the_block_message_says_how_to_pass_the_phrase_as_text(self):
+        code, msg = self.decide(self.bash("grep 'git commit' x"), self.arm())
+        self.assertEqual(code, 2)
+        self.assertIn("stdin", msg)
+
 
 class Main(GuardCase):
     """The I/O shell: config loading, state loading, fail-closed paths, block signals."""

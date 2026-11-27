@@ -8,7 +8,8 @@ store excepted) and an armed ticket must resolve to its state and handoff; then 
 All checks run and are all reported; the exit is non-zero if any failed.
 
 Optional tools degrade loudly, never silently: a configured worktree tool or reviewer CLI that is
-not installed is reported as a warning naming the fallback.
+not installed is reported as a warning naming the fallback. So is a tracked file that
+``.gitignore`` covers: every test run dirties it.
 
 The workspace trust check is a warning too, and read-only: until a human has accepted Claude
 Code's trust dialog for this checkout, a headless ``claude -p`` ignores the project's
@@ -81,6 +82,19 @@ def _worktree(cfg, lines: list[str]) -> bool:
     return True
 
 
+def _tracked_ignored(cfg, lines: list[str], shown: int = 5) -> None:
+    """Warn, never fail: a tracked file ``.gitignore`` covers (say ``__pycache__``) dirties every test run.
+
+    Install warns once; this catches one committed later. The fix is a chore ticket that untracks it.
+    """
+    rc, out = proc.git(cfg.root, "ls-files", "-ci", "--exclude-standard")
+    files = [line for line in out.splitlines() if line.strip()] if rc == 0 else []
+    if files:
+        more = f" (+{len(files) - shown} more)" if len(files) > shown else ""
+        lines.append(f"  warn {len(files)} tracked file(s) are ignored by .gitignore and get dirtied by test runs; "
+                     f"untrack them in a chore ticket (`git rm --cached`): {', '.join(files[:shown])}{more}")
+
+
 def _active(cfg, lines: list[str]) -> bool:
     """An armed ticket must still have its state, and the handoff it names must exist."""
     ticket = state_mod.active_ticket(cfg)
@@ -122,6 +136,7 @@ def run(cfg) -> tuple[bool, list[str]]:
 
     _trust(cfg, lines)
     ok = _worktree(cfg, lines) and ok
+    _tracked_ignored(cfg, lines)
     ok = _active(cfg, lines) and ok
 
     checks = (cfg.raw.get("preflight") or {}).get("checks", [])

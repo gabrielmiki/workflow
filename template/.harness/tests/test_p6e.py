@@ -336,6 +336,64 @@ class ProofAndFinal(LensCase):
         self.assertIn("record the dispositions first", out)
 
 
+class EscalatedThenDecided(LensCase):
+    """A security finding goes to the human; once the human has answered, its outcome is recorded."""
+
+    def setUp(self):
+        super().setUp()
+        self.lens_control(findings={"security": [lf(category="security")], "regression": [lf(line=2)],
+                                    "performance": [lf(line=2, severity="minor", title="slow")]})
+        self.assertEqual(self.run_review()[0], 0)
+        self.ids = {f["lens"]: f["id"] for f in self.receipt()["findings"]}
+
+    def pause(self, answered=True):
+        rec = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "technical",
+                                                                    "question": "F-01: fix the timeouts?"})
+        if answered:
+            signals.resolve(self.cfg, rec["id"], "A: fix it")
+        return rec["id"]
+
+    def dispose_security(self, security):
+        items = [{"id": self.ids["security"], **security},
+                 {"id": self.ids["regression"], "disposition": "fixed", "commit": "abc1234", "proof": PROOF},
+                 {"id": self.ids["performance"], "disposition": "fixed", "commit": "abc1234", "proof": PROOF}]
+        path = self.write("disp.json", json.dumps({"dispositions": items}))
+        return quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])
+
+    def test_fixed_needs_the_answered_human_decision(self):
+        fixed = {"disposition": "fixed", "commit": "abc1234", "proof": PROOF}
+        open_pause, other = self.pause(answered=False), "000000000000"
+        for name, extra in {"no decision": {}, "unknown decision": {"decision": other},
+                            "unanswered decision": {"decision": open_pause}}.items():
+            with self.subTest(name):
+                code, out = self.dispose_security({**fixed, **extra})
+                self.assertEqual(code, 2, out)
+                self.assertIn("must be escalated", out)
+
+    def test_an_answered_decision_records_the_fix_and_needs_no_pause(self):
+        decision = self.pause()
+        code, out = self.dispose_security({"disposition": "fixed", "commit": "abc1234", "proof": PROOF,
+                                           "decision": decision})
+        self.assertEqual(code, 0, out)
+        kept = {d["id"]: d for d in self.receipt()["dispositions"]}
+        self.assertEqual(kept[self.ids["security"]]["decision"], decision)
+        detail = [r for r in signals.load(self.cfg) if r["type"] == "review_disposition"][-1]["detail"]
+        self.assertEqual(detail["counts"]["fixed"], 3)
+        self.assertEqual(detail["needs_user"], [])
+
+    def test_a_second_dispose_keeps_the_head_the_first_one_saw(self):
+        self.dispose_security({"disposition": "escalated", "note": "security: human decides"})
+        first = self.git("rev-parse", "HEAD").strip()
+        decision = self.pause()
+        self.write("src/app/a.py", "one\ntwo fixed\n")
+        self.commit_all("fix after the human answered")
+        self.dispose_security({"disposition": "fixed", "commit": "abc1234", "proof": PROOF, "decision": decision})
+        self.assertEqual(quiet(review.main, self.cfg, ["final", "T-1"])[0], 0)
+        self.assertEqual(self.receipt()["disposed_head"], first)
+        detail = [r for r in signals.load(self.cfg) if r["type"] == "review_final"][-1]["detail"]
+        self.assertTrue(detail["moved_after_dispose"])
+
+
 class Arbiter(LensCase):
     def enable(self, extra="enabled = true\n"):
         self.write(".harness/config.toml", self.config_text + "\n[review.arbiter]\n" + extra)

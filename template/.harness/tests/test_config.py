@@ -105,3 +105,41 @@ class ConfigWarnings(RepoCase):
         self.assertIn("[runtime] is not configured", warnings)
         self.assertIn("[unknwon]", warnings)
         self.assertIn("Tier A protects nothing", warnings)
+
+
+class G0bSelectsNothing(RepoCase):
+    """A tdd area with an area gate but no test_dirs makes G0b pass having run nothing."""
+
+    base = textwrap.dedent(
+        """
+        [project]
+        name = "g0b"
+        ticket_pattern = 'G-\\d+'
+        [areas.core]
+        paths = ["src/**"]
+        loop = "tdd"
+        {core}
+        [areas.ops]
+        paths = ["ops/**"]
+        loop = "verify-only"
+        verify = ["echo ok"]
+        [gates]
+        {gates}
+        """
+    )
+
+    def warnings(self, core="", gates='area = "pytest {dirs}"'):
+        self.write(".harness/config.toml", self.base.format(core=core, gates=gates))
+        return [w for w in config.check(config.load(self.root)) if "G0b will select" in w]
+
+    def test_warns_for_a_tdd_area_without_test_dirs(self):
+        found = self.warnings()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("area core", found[0])
+
+    def test_quiet_when_test_dirs_or_area_always_is_set(self):
+        self.assertEqual(self.warnings(core='test_dirs = ["tests"]'), [])
+        self.assertEqual(self.warnings(gates='area = "pytest {dirs}"\narea_always = ["tests"]'), [])
+
+    def test_quiet_without_an_area_gate(self):
+        self.assertEqual(self.warnings(gates=""), [])

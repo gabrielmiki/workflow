@@ -266,6 +266,20 @@ class PreflightWorktree(GitRepoCase):
         self.write("work/handoffs/core/T-1-x.md", "x")
         self.assertTrue(preflight.run(self.cfg)[0])
 
+    def test_tracked_files_that_gitignore_covers_are_a_warning_not_a_failure(self):
+        ok, lines = preflight.run(self.cfg)
+        self.assertFalse([line for line in lines if "ignored by .gitignore" in line])
+        self.write("src/app/__pycache__/m.cpython-312.pyc", "x")
+        self.commit_all("tracked bytecode")
+        self.write(".gitignore", "__pycache__/\n")
+        self.commit_all("ignore bytecode")
+        ok, lines = preflight.run(self.cfg)
+        self.assertTrue(ok, lines)
+        warned = [line for line in lines if "ignored by .gitignore" in line]
+        self.assertEqual(len(warned), 1, lines)
+        self.assertIn("warn", warned[0])
+        self.assertIn("src/app/__pycache__/m.cpython-312.pyc", warned[0])
+
 
 class Cycle(GitRepoCase):
     def fake_agent(self, script):

@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -1016,7 +1017,13 @@ def _proof_cell(disposition: dict) -> str:
     return f"`{_cell(proof['command']).replace('`', chr(39))}`{test}"
 
 
-def validate_dispositions(receipt: dict, items) -> list[dict]:
+def validate_dispositions(receipt: dict, items, decisions: frozenset[str] = frozenset()) -> list[dict]:
+    """``decisions``: ids of this ticket's answered ``human_pause`` records.
+
+    A must-escalate finding (security, data loss) is ``escalated`` until the human answers. After
+    that its outcome may be recorded, but only naming the answered question (``decision``): the
+    agent never settles one on its own.
+    """
     if not isinstance(items, list):
         raise state_mod.StateError("dispositions must be a list")
     by_id = {f["id"]: f for f in receipt["findings"]}
@@ -1030,15 +1037,19 @@ def validate_dispositions(receipt: dict, items) -> list[dict]:
         finding, kind, note = by_id[fid], item.get("disposition"), (item.get("note") or "").strip()
         if kind not in DISPOSITIONS:
             raise state_mod.StateError(f"{fid}: disposition {kind!r} not in {sorted(DISPOSITIONS)}")
-        if finding["must_escalate"] and kind != "escalated":
+        decision = item.get("decision")
+        if finding["must_escalate"] and kind != "escalated" and decision not in decisions:
             raise state_mod.StateError(f"{fid} is category {finding['category']!r}: it must be escalated "
-                                       f"to the human, not {kind}")
+                                       f"to the human, not {kind}. Once the human has answered, record the "
+                                       "outcome with \"decision\": \"<the answered human_pause id>\"")
         if kind == "fixed" and not _COMMIT_RE.match(item.get("commit") or ""):
             raise state_mod.StateError(f"{fid}: 'fixed' needs the commit SHA that fixes it")
         if kind == "rejected_with_evidence" and len(note) < MIN_REJECTION_CHARS:
             raise state_mod.StateError(f"{fid}: a rejection needs evidence (at least {MIN_REJECTION_CHARS} chars: "
                                        "what the run shows)")
         record = {"id": fid, "disposition": kind, "note": note, "commit": item.get("commit")}
+        if decision and finding["must_escalate"] and kind != "escalated":
+            record["decision"] = decision
         if kind in PROOF_DISPOSITIONS:
             record["proof"] = _proof(fid, item.get("proof"))
         seen[fid] = record
@@ -1078,13 +1089,18 @@ def dispose(cfg, ticket: str, path: Path) -> int:
     data = json.loads(read_input(path))
     if "shadow_judgements" in data:
         raise state_mod.StateError("shadow_judgements are retired with the shadow review; drop them")
-    dispositions = validate_dispositions(receipt, data.get("dispositions"))
+    answered = frozenset(r["id"] for r in signals.load(cfg)
+                         if r["type"] == "human_pause" and r.get("ticket") == ticket and r.get("resolved"))
+    dispositions = validate_dispositions(receipt, data.get("dispositions"), answered)
     by_id = {f["id"]: f for f in receipt["findings"]}
     needs_user = [d["id"] for d in dispositions if d["disposition"] == "escalated"
                   or (d["disposition"] == "rejected_with_evidence" and by_id[d["id"]]["severity"] == "blocking")]
     forge = forge_for(cfg)
     sha, model = receipt["reviewed_sha"], receipt["model"] or "The reviewer"
     head = forge.view(receipt["pr"])["headRefOid"]
+    # A later dispose (after the human answered) must not move the baseline ``final`` compares
+    # against: the fixes between the two were never re-reviewed.
+    disposed_head = receipt.get("disposed_head") or head
     rows = [f"| {d['id']} | {by_id[d['id']].get('lens', '-')} | {by_id[d['id']]['severity']} | {d['disposition']} | "
             f"{_cell(d['note']) or '-'}{' (' + d['commit'][:12] + ')' if d['commit'] else ''} | {_proof_cell(d)} |"
             for d in dispositions]
@@ -1094,7 +1110,16 @@ def dispose(cfg, ticket: str, path: Path) -> int:
              "corrections were judged by the implementer."]
     if needs_user:
         lines += ["", f"Paused for a human decision on: {', '.join(needs_user)}."]
-    marker = _marker(sha, "dispositions")
+    # A changed second dispose (after the human answered) is a new comment and a new record; an
+    # identical re-run finds the comment it already posted.
+    prior = receipt.get("dispositions")
+    if prior is None:
+        key = "dispositions"
+    elif prior == dispositions:
+        key = receipt.get("disposition_key", "dispositions")
+    else:
+        key = "dispositions-" + hashlib.sha256(json.dumps(dispositions, sort_keys=True).encode()).hexdigest()[:12]
+    marker = _marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
     leaks = scan(cfg, body + "\n" + "\n".join(_strings(dispositions)))
@@ -1105,11 +1130,12 @@ def dispose(cfg, ticket: str, path: Path) -> int:
         comment_id = forge.post_comment(receipt, body)
         records = finding_records(receipt, dispositions)
         signals.emit(cfg, "review_disposition", ticket, phase="pr-review", detail={
-            "pr": receipt["pr"], "reviewed_sha": sha, "final_head": head,
+            "pr": receipt["pr"], "reviewed_sha": sha, "final_head": head, "disposed_head": disposed_head,
             "counts": {k: sum(1 for d in dispositions if d["disposition"] == k) for k in sorted(DISPOSITIONS)},
             "needs_user": needs_user, "findings": records, "by_lens": _by_lens(records)})
     state_mod.record_review(cfg, ticket, {**receipt, "dispositions": dispositions, "final_head": head,
-                                          "disposition_comment_id": comment_id, "needs_user": needs_user})
+                                          "disposed_head": disposed_head, "disposition_comment_id": comment_id,
+                                          "disposition_key": key, "needs_user": needs_user})
     if needs_user:
         print(f"PAUSED: a human must decide on {', '.join(needs_user)} before merge. Record each question "
               f"with: h review arbitrate {ticket} --class technical --question-file -", file=sys.stderr)
@@ -1130,7 +1156,7 @@ def final(cfg, ticket: str) -> int:
     if "dispositions" not in receipt:
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
     head = forge_for(cfg).view(receipt["pr"])["headRefOid"]
-    moved = head != receipt.get("final_head")
+    moved = head != (receipt.get("disposed_head") or receipt.get("final_head"))
     state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": _now()})
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
         "pr": receipt["pr"], "reviewed_sha": receipt["reviewed_sha"], "final_head": head,

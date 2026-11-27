@@ -308,6 +308,32 @@ class GitHubPublishing(ReviewCase):
         self.assertEqual(comments, [])
         self.assertIn("Findings not on a diff line", body)
 
+    def test_a_changed_second_dispose_is_posted_and_recorded_once(self):
+        shared, original = [], FakeGitHub.__init__
+
+        def sharing(fake, cfg):
+            original(fake, cfg)
+            fake.comments = shared  # one PR across calls, as on GitHub
+
+        FakeGitHub.__init__ = sharing
+        self.addCleanup(setattr, FakeGitHub, "__init__", original)
+        self.control(findings=[finding("F-01", category="security")])
+        self.assertEqual(quiet(review.main, self.cfg, ["review", "T-1", "--pr", "7"])[0], 0)
+
+        def dispose(item):
+            path = self.write("disp.json", json.dumps({"dispositions": [{"id": "F-01", **item}]}))
+            return quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])[0]
+
+        self.assertEqual(dispose({"disposition": "escalated", "note": "security: human decides"}), 4)
+        pause = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "technical", "question": "fix F-01?"})
+        signals.resolve(self.cfg, pause["id"], "A: fix it")
+        fixed = {"disposition": "fixed", "commit": "abc1234", "proof": PROOF, "decision": pause["id"]}
+        self.assertEqual(dispose(fixed), 0)
+        self.assertEqual(dispose(fixed), 0)  # a re-run of the same dispositions posts nothing new
+        counts = [r["detail"]["counts"] for r in signals.load(self.cfg) if r["type"] == "review_disposition"]
+        self.assertEqual([c["fixed"] for c in counts], [0, 1])
+        self.assertEqual(len(shared), 2)
+
     def test_pending_receipt_is_published_without_a_second_review(self):
         self.control(findings=[finding("F-01")])
         fake = FakeGitHub(self.cfg)

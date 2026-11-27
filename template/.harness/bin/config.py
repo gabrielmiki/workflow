@@ -287,6 +287,12 @@ def check(cfg: Config) -> list[str]:
         warnings.append("runtime.required = false: G1 failures will not block the PR")
     if not cfg.areas:
         warnings.append("no [areas.*] defined: handoffs go to work/handoffs/_default and G0b has nothing to run")
+    gates = cfg.raw.get("gates") or {}
+    if gates.get("area") and not gates.get("area_always"):
+        for name, area in sorted(cfg.areas.items()):
+            if area.get("loop", "tdd") == "tdd" and not area.get("test_dirs"):
+                warnings.append(f"G0b will select no test directory for area {name}: it has no test_dirs "
+                                "and [gates] area_always is empty, so G0b passes having run nothing")
     if not cfg.foundation:
         warnings.append("paths.foundation is empty: Tier A protects nothing")
     from guard import matches_any

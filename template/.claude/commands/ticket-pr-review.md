@@ -130,6 +130,11 @@ JSON
   regulatory call), then ask with the arbiter's brief attached if it printed one (`/ticket-run`
   "Every question to the human"). After the answer, `h signal resolve --ref <pause id> --as
   '<the answer>'`. Record their decision in the handoff, and push any fix it leads to.
+- After the answer, run `dispose` again so the record says what happened. For an
+  `always_escalate` finding, write its real outcome (`fixed` with commit and proof, or a
+  rejection) and add `"decision": "<the answered pause id>"`. Without an answered pause for this
+  ticket, anything but `escalated` is refused. `final` still compares against the head the first
+  `dispose` saw, so the fixes after the review show as unreviewed.
 
 When every fix is pushed, record the head the human will merge:
 ```bash
