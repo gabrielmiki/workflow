@@ -23,7 +23,7 @@ A model from another family reviews the PR head once; the implementer judges eac
 * ``final``     after the correction batch is pushed: record the head the human will merge.
 * ``arbitrate`` record a question for the human (a ``human_pause``) and, when ``[review.arbiter]``
   is enabled, attach a second opinion from another model. Advice only: the human answers.
-* ``canary``    the seeded-defect check of the lenses: plant known defects, run the lens pass the
+* ``canary``    (``canary.py``) the seeded-defect check of the lenses: plant known defects, run the lens pass the
   review runs, count what was caught. Publishes and records nothing.
 * ``finalize``  after the human merged: verify the merge, set ``done``, release the ticket.
 * ``show``      print the receipt.
@@ -48,7 +48,6 @@ for the human.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import os
 import re
@@ -57,7 +56,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -91,8 +89,6 @@ ARBITER_DEFAULTS = {"enabled": False, "command": "", "model": "", "timeout": 600
 #: A recorded question keeps its head and its tail: the options are at the end.
 QUESTION_CHARS = 8000
 QUESTION_TAIL = 2000
-#: A canary checkout holding this directory could show the lenses the answers.
-CANARY_REL = Path(".harness") / "review" / "canary"
 
 _COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -109,8 +105,6 @@ _ENV_DENY = re.compile(
 ReviewBlockedError = forge_mod.BlockedError
 
 
-class CanaryError(ValueError):
-    """The canary case cannot be run as written. Exit 2."""
 
 
 def review_dir(cfg) -> Path:
@@ -1095,155 +1089,6 @@ def _arbiter_problems(cfg, data) -> list[str]:
     return problems
 
 
-# ── canary: do the lenses report a defect that is there? ───────────────────────────────
-
-
-def _git_ok(cwd: Path, *args, env: dict | None = None) -> str:
-    full_env = {**os.environ, **env} if env else None
-    res = subprocess.run(["git", *[str(a) for a in args]], cwd=cwd, capture_output=True, text=True,  # noqa: S603,S607
-                         timeout=300, check=False, env=full_env)
-    if res.returncode != 0:
-        raise CanaryError(f"git {args[0]} failed: {(res.stderr or res.stdout or '').strip()[:300]}")
-    return res.stdout if args[0] == "diff" else res.stdout.strip()
-
-
-_CANARY_IDENTITY = ("-c", "user.name=harness-canary", "-c", "user.email=canary@localhost.invalid")
-
-
-def _tree_commit(cfg, tree: Path) -> str:
-    """A commit of ``tree`` in this repository's object store, with no ref: the case's base."""
-    git_dir = _git_ok(cfg.root, "rev-parse", "--absolute-git-dir")
-    with tempfile.TemporaryDirectory(prefix="harness-canary-index-") as tmp:
-        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index"), "GIT_DIR": git_dir, "GIT_WORK_TREE": str(tree.resolve())}
-        _git_ok(tree, "add", "-A", "--force", ".", env=env)
-        tree_id = _git_ok(tree, "write-tree", env=env)
-    return _git_ok(cfg.root, *_CANARY_IDENTITY, "commit-tree", tree_id, "-m", "base")
-
-
-def score(expected: list[dict], results: dict[str, dict], min_confidence: int) -> dict:
-    """Caught and missed per planted defect, what the bar hid, and every other finding."""
-
-    def matches(defect: dict, lens: str, finding: dict) -> bool:
-        if finding["file"] != defect["file"] or lens not in defect.get("lenses", LENSES):
-            return False
-        first, last = defect["lines"]
-        return finding["line"] is None or first <= finding["line"] <= last
-
-    rows = [{"id": d["id"], "what": d["what"], "caught": False, "lenses": [], "confidences": [], "below_bar": []}
-            for d in expected]
-    extra, dropped = [], 0
-    for lens in LENSES:
-        for finding in results[lens]["findings"]:
-            kept = finding["confidence"] >= min_confidence
-            dropped += 0 if kept else 1
-            hit = False
-            for defect, row in zip(expected, rows, strict=True):
-                if not matches(defect, lens, finding):
-                    continue
-                hit = True
-                if kept:
-                    row["caught"] = True
-                    row["confidences"].append(finding["confidence"])
-                    if lens not in row["lenses"]:
-                        row["lenses"].append(lens)
-                else:
-                    row["below_bar"].append({"lens": lens, "confidence": finding["confidence"]})
-            if not hit:
-                extra.append({"lens": lens, "file": finding["file"], "line": finding["line"],
-                              "confidence": finding["confidence"], "title": finding["title"]})
-    return {"min_confidence": min_confidence, "caught": sum(1 for r in rows if r["caught"]), "of": len(rows),
-            "defects": rows, "extra": extra, "dropped_low_confidence": dropped}
-
-
-def _load_case(case_dir: Path) -> dict:
-    try:
-        case = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))
-        case["ac_text"] = (case_dir / "ac.md").read_text(encoding="utf-8")
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CanaryError(f"{case_dir} is not a case: {exc}") from exc
-    has_tree, has_commits = (case_dir / "tree").is_dir(), bool(case.get("head"))
-    if has_tree == has_commits:
-        raise CanaryError(f"{case_dir}: a case has either a tree/ directory or base/head commits, not both or neither")
-    if has_commits and not case.get("base"):
-        raise CanaryError(f"{case_dir}: a commit case needs base and head")
-    case["lens_rules"] = None
-    rules_file = case_dir / "lenses.toml"
-    if rules_file.is_file():
-        if has_commits:
-            raise CanaryError(f"{case_dir}: lenses.toml is for a tree/ case; a commit case is reviewed with the "
-                              "project's own [review.lenses]")
-        try:
-            raw = tomllib.loads(rules_file.read_text(encoding="utf-8"))
-            noted = sorted(lens for lens, extra in raw.items() if isinstance(extra, dict) and "notes" in extra)
-            if noted:
-                raise CanaryError(f"{case_dir}: lenses.toml gives notes for {noted}: a lens reads notes, so they "
-                                  "could tell it the answer. Use path or hunk rules only")
-            case["lens_rules"] = parse_lens_rules(raw, f"{case_dir.name}/lenses.toml")
-        except (OSError, tomllib.TOMLDecodeError, state_mod.StateError) as exc:
-            raise CanaryError(f"{case_dir}: {exc}") from None
-    for i, d in enumerate(case.get("expected", [])):
-        lines = d.get("lines")
-        if not (d.get("id") and d.get("what") and d.get("file") and isinstance(lines, list) and len(lines) == 2):
-            raise CanaryError(f"{case_dir}: expected[{i}] needs id, what, file and lines [first, last]")
-        if set(d.get("lenses", LENSES)) - set(LENSES):
-            raise CanaryError(f"{case_dir}: expected[{i}] names an unknown lens")
-    return case
-
-
-def canary(cfg, case_dir: Path) -> tuple[int, dict]:
-    """Plant the case's defects, run the review's own lens pass on them, score the result.
-
-    Blind by construction: the reviewed checkout holds no case (refused if it has
-    ``.harness/review/canary``), a planted commit reuses the head's own message and author (or
-    a neutral message for a tree case), and scoring happens here, outside what a lens reads.
-    A ``tree/`` case is reviewed with its own ``lenses.toml`` rules, or with the builder's
-    default selectors when it has none: the project's ``[review.lenses]`` rules are written for
-    the project's paths, not the case's. A commit case uses the project's rules.
-    """
-    case_dir = Path(case_dir)
-    case = _load_case(case_dir)
-    patches = [case_dir / name for name in ("change.patch", "seeded.patch") if (case_dir / name).is_file()]
-    tree_case = (case_dir / "tree").is_dir()
-    if tree_case:
-        base = _tree_commit(cfg, case_dir / "tree")
-        head = base
-    else:
-        base, head = case["base"], case["head"]
-    worktree = _checkout(cfg, head)
-    started = datetime.datetime.now(datetime.UTC)
-    try:
-        if (worktree / CANARY_REL).exists():
-            raise CanaryError(f"the checkout of {head[:12]} holds {CANARY_REL}: the lenses would not be blind. "
-                              "Use a head from before the cases existed")
-        if tree_case:
-            for patch in patches:
-                _git_ok(worktree, "apply", "--index", patch.resolve())
-            if patches:
-                _git_ok(worktree, *_CANARY_IDENTITY, "commit", "--quiet", "--no-verify", "-m", "change")
-        elif (case_dir / "seeded.patch").is_file():
-            _git_ok(worktree, "apply", "--index", (case_dir / "seeded.patch").resolve())
-            # The head's own message and author: nothing in the history says "planted".
-            _git_ok(worktree, "-c", "user.name=harness-canary", "-c", "user.email=canary@localhost.invalid",
-                    "commit", "--quiet", "--no-verify", "-C", head)
-        reviewed = _git_ok(worktree, "rev-parse", "HEAD")
-        if reviewed == base:
-            raise CanaryError(f"{case_dir}: the case changes nothing (give change.patch or seeded.patch)")
-        diff = _git_ok(worktree, "diff", base, reviewed)
-        lens_conf = None
-        if tree_case:
-            lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
-        results = lens_pass(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
-    finally:
-        _cleanup(cfg, worktree)
-    conf = settings(cfg)
-    report = {"case": case.get("name") or case_dir.name, "base": base, "reviewed": reviewed,
-              "planted": (case_dir / "seeded.patch").is_file(), "model": conf["model"],
-              "lens_rules": ("case" if case["lens_rules"] else "default") if tree_case else "project",
-              "seconds": round((datetime.datetime.now(datetime.UTC) - started).total_seconds()),
-              **score(case.get("expected", []), results, conf["min_confidence"])}
-    return (EXIT_OK if report["caught"] == report["of"] else EXIT_MISSED), report
-
-
 # ── finalize ──────────────────────────────────────────────────────────────────────────
 
 
@@ -1314,13 +1159,15 @@ def main(cfg, argv: list[str], forge=None) -> int:
         if args.cmd == "arbitrate":
             return arbitrate(cfg, args.ticket, args.pause_class, read_input(args.question_file))
         if args.cmd == "canary":
-            code, report = canary(cfg, args.case)
+            import canary  # its own module; it imports this one
+
+            code, report = canary.canary(cfg, args.case)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return code
         if args.cmd == "finalize":
             return finalize(cfg, forge, args.ticket)
         return show(cfg, args.ticket)
-    except (state_mod.StateError, signals.SignalError, CanaryError, ValueError) as exc:
+    except (state_mod.StateError, signals.SignalError, ValueError) as exc:  # ValueError: also a CanaryError
         print(f"h review: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except ReviewBlockedError as exc:

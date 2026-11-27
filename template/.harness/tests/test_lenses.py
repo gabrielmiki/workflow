@@ -19,6 +19,7 @@ from unittest import mock
 from test_review import PROOF, ReviewCase, quiet
 
 import config
+import canary
 import review
 import signals
 import state
@@ -560,8 +561,8 @@ class Canary(LensCase):
         shutil.rmtree(case / "tree")
         data = json.loads((case / "case.json").read_text())
         (case / "case.json").write_text(json.dumps({**data, "base": "HEAD~1", "head": "HEAD"}))
-        with self.assertRaises(review.CanaryError) as ctx:
-            review._load_case(case)
+        with self.assertRaises(canary.CanaryError) as ctx:
+            canary._load_case(case)
         self.assertIn("tree/ case", str(ctx.exception))
 
     def test_the_clean_case_counts_noise(self):
@@ -616,9 +617,9 @@ class Canary(LensCase):
         results = {lens: {"findings": []} for lens in review.LENSES}
         results["security"]["findings"] = [lf("f.py", None, confidence=70)]
         results["regression"]["findings"] = [lf("f.py", 4)]
-        out = review.score(expected, results, 60)
+        out = canary.score(expected, results, 60)
         self.assertEqual((out["caught"], len(out["extra"])), (1, 1))
-        self.assertEqual(review.score(expected, results, 80)["defects"][0]["below_bar"],
+        self.assertEqual(canary.score(expected, results, 80)["defects"][0]["below_bar"],
                          [{"lens": "security", "confidence": 70}])
 
 
@@ -680,5 +681,5 @@ class Shipped(unittest.TestCase):
         self.assertEqual(cases, ["pagination-clean", "pagination-seeded", "sharing-clean", "sharing-seeded"])
         for case in cases:
             with self.subTest(case):
-                loaded = review._load_case(CANARY / case)
+                loaded = canary._load_case(CANARY / case)
                 self.assertTrue(loaded["ac_text"].strip())
