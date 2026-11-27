@@ -73,6 +73,13 @@ class Signals(RepoCase):
         self.assertEqual(signals.load(self.cfg)[0]["resolved"], "second")
         self.assertEqual(signals.read(self.root / "missing.jsonl"), [])
 
+    def test_emit_or_warn_never_raises(self):
+        self.assertEqual(signals.emit_or_warn(self.cfg, "h x", "abort", "T-1")["type"], "abort")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertIsNone(signals.emit_or_warn(self.cfg, "h x", "no_such_type", "T-1"))
+        self.assertIn("h x: signal not recorded", err.getvalue())
+
     def test_cli_emit_round_trip_and_owned_types(self):
         code, out, _ = self.cli("emit", "--type", "test_escape", "--ticket", "T-1", "--kv", "ac=AC-01",
                                 "--detail-json", '{"n": 2}')

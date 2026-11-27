@@ -295,8 +295,9 @@ def _open_question(cfg, records: list[dict], ticket: str) -> dict | None:
     return None
 
 
-def _state(worker: dict) -> dict | None:
-    path = Path(worker["slot"]) / ".harness" / "run" / "state" / f"{worker['ticket']}.json"
+def _state(cfg, worker: dict) -> dict | None:
+    """The worker's ticket state, read from its slot (another checkout, same layout)."""
+    path = Path(worker["slot"]) / cfg.state_dir.relative_to(cfg.root) / f"{worker['ticket']}.json"
     if not path.is_file():
         return None
     try:
@@ -619,7 +620,7 @@ def _chore_pr(cfg, worker: dict) -> dict | None:
     if not pushed or not branch.startswith("chore/"):
         return None
     worker["chore_reported"], worker["chore_branch"] = True, branch
-    state = _state(worker) or {}
+    state = _state(cfg, worker) or {}
     places = scan_places(cfg, worker["ticket"], _slot_store(cfg, worker),
                          Path(worker["slot"]) / state["handoff"] if state.get("handoff") else None)
     detail = {"branch": branch, "scan": "failed" if places else "ok"}
@@ -643,7 +644,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
             worker["status_reported"] = "aborted"
         if found is None:
             # `done` has no signal of its own, and an abort may be set without one.
-            current = (_state(worker) or {}).get("status")
+            current = (_state(cfg, worker) or {}).get("status")
             if current in ("done", "aborted") and worker.get("status_reported") != current:
                 worker["status_reported"] = current
                 found = {"event": current, "detail": {"status": current}}
@@ -741,7 +742,7 @@ def status(cfg) -> dict:
     for ticket, worker in sorted(load(cfg)["workers"].items()):
         if worker["state"] == "retired":
             continue
-        state = _state(worker) or {}
+        state = _state(cfg, worker) or {}
         question = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
         row = {"ticket": ticket, "worker": worker["state"], "window_alive": worker["window"] in windows,
                "status": state.get("status"), "phase": state.get("phase"),
@@ -820,7 +821,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     """What is true now about one worker. Reads only: a dead window is not lost work."""
     worker = _worker(load(cfg), ticket)
     slot = Path(worker["slot"])
-    state = _state(worker) or {}
+    state = _state(cfg, worker) or {}
     records = signals.read(_slot_store(cfg, worker))
     mine = [r for r in records if r.get("ticket") == ticket]
     question = _open_question(cfg, records, ticket)
@@ -866,7 +867,7 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
     if worker["window"] in _windows():
         raise FleetError(f"{ticket}'s window is alive: a live agent still owns the slot. Use `tell`, or "
                          "`interrupt` first; relaunch is for a dead window only")
-    current = (_state(worker) or {}).get("status")
+    current = (_state(cfg, worker) or {}).get("status")
     if current in ("done", "aborted"):
         raise FleetError(f"{ticket} is {current}: there is nothing to resume")
     slot = Path(worker["slot"])
@@ -945,7 +946,7 @@ def globs_collide(first: str, second: str) -> bool:
 def overlap(cfg) -> list[dict]:
     armed = []
     for ticket, worker in load(cfg)["workers"].items():
-        state = _state(worker) if worker["state"] != "retired" else None
+        state = _state(cfg, worker) if worker["state"] != "retired" else None
         if state is None or state.get("status") in ("done", "aborted"):
             continue
         armed.append((worker["spawned_at"], ticket, scope.globs(state)))
@@ -980,7 +981,7 @@ def _save_drafts(cfg, slot: Path, drafts: list[str]) -> str | None:
 def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
     registry = load(cfg)
     worker = _worker(registry, ticket)
-    current = (_state(worker) or {}).get("status")
+    current = (_state(cfg, worker) or {}).get("status")
     if not force and current not in ("done", "aborted"):
         raise FleetError(f"{ticket} is {current or 'not armed yet'}: retire only a done or aborted ticket "
                          "(or --force, on the human's word)")

@@ -91,13 +91,6 @@ def build_fixers(cfg, files: list[str]) -> list[tuple[str, str]]:
     return [(f"fix[{i}]", proc.fill(e["run"], files=proc.quote(files))) for i, e in _selected("fix", gates, files)]
 
 
-def _emit(cfg, kind: str, ticket: str, phase, detail: dict) -> None:
-    try:
-        signals.emit(cfg, kind, ticket, phase=phase, detail=detail)
-    except Exception as exc:  # telemetry never decides the commit
-        print(f"h commit: could not record signal ({exc})", file=sys.stderr)
-
-
 def run_ac_tests(cfg, st: dict, ac: str) -> int | None:
     """Run the AC's tests. ``None`` when green; else the exit code to return."""
     ticket = st["ticket"]
@@ -115,7 +108,7 @@ def run_ac_tests(cfg, st: dict, ac: str) -> int | None:
         return None
     attempt = state_mod.bump(cfg, ticket, "ac_iterations", key=ac)["counters"]["ac_iterations"][ac]
     cap = cfg.caps["ac_iterations"]
-    _emit(cfg, "ac_iteration", ticket, st.get("phase"),
+    signals.emit_or_warn(cfg, "h commit", "ac_iteration", ticket, st.get("phase"),
           {"ac": ac, "attempt": attempt, "cause": "test", "failure": result["run_tail"][-proc.DETAIL_CHARS:]})
     if attempt >= cap:
         print(f"h commit: {ac} has used {attempt}/{cap} attempts. ABORT the run (/ticket-run): "
@@ -195,7 +188,7 @@ def main(cfg, argv: list[str]) -> int:
             detail = {"check": name, "rc": rc, "cause": cause, "detail": out.strip()[-proc.DETAIL_CHARS:]}
             if args.ac:
                 detail["ac"] = args.ac
-            _emit(cfg, "gate_failure", args.ticket, st.get("phase"), detail)
+            signals.emit_or_warn(cfg, "h commit", "gate_failure", args.ticket, st.get("phase"), detail)
 
     if red and args.ac:
         state_mod.bump(cfg, args.ticket, "commit_refusals", key=args.ac)

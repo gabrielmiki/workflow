@@ -164,12 +164,8 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         if rc != 0:
             red.append(name)
             if scope != "security":
-                try:
-                    signals.emit(cfg, "gate_failure", ticket, phase=st.get("phase"),
-                                 detail={"check": f"{scope}:{name}", "rc": rc,
-                                         "detail": out.strip()[-proc.DETAIL_CHARS:]})
-                except Exception as exc:  # telemetry never decides the gate
-                    print(f"h gate: could not record signal ({exc})", file=sys.stderr)
+                signals.emit_or_warn(cfg, "h gate", "gate_failure", ticket, st.get("phase"),
+                                     {"check": f"{scope}:{name}", "rc": rc, "detail": out.strip()[-proc.DETAIL_CHARS:]})
     result = {"ok": not red, "ran": [n for n, _ in checks], "red": red}
     state_mod.record_gate(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")

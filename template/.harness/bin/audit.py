@@ -263,13 +263,6 @@ def signal_detail(result: dict) -> dict:
     return detail
 
 
-def _emit(cfg, ticket: str, result: dict) -> None:
-    try:
-        signals.emit(cfg, "run_audit", ticket, phase="close", detail=signal_detail(result))
-    except Exception as exc:  # the verdict matters more than its record
-        print(f"h audit: signal not recorded ({exc})", file=sys.stderr)
-
-
 def main(cfg, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="h audit", description="check a run's gate claims")
     parser.add_argument("ticket")
@@ -289,12 +282,12 @@ def main(cfg, argv: list[str]) -> int:
     except (AuditError, OSError, state_mod.StateError, actrace.TraceError, ValueError) as exc:
         result = {"ok": False, "ticket": args.ticket, "error": str(exc)}
         print(json.dumps(result, indent=2, sort_keys=True))
-        _emit(cfg, args.ticket, result)
+        signals.emit_or_warn(cfg, "h audit", "run_audit", args.ticket, "close", signal_detail(result))
         return 2
     warmup = settings(cfg)["warmup"]
     result["report_only"] = args.report_only or audited_before(cfg, args.ticket) < warmup
     if result["report_only"] and not args.report_only:
         result["note"] = f"warm-up: report-only until {warmup} tickets have been audited"
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
-    _emit(cfg, args.ticket, result)
+    signals.emit_or_warn(cfg, "h audit", "run_audit", args.ticket, "close", signal_detail(result))
     return 0 if result["ok"] or result["report_only"] else 1

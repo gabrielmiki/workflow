@@ -151,6 +151,17 @@ def emit(cfg, event_type: str, ticket: str, phase: str | None = None, detail: di
     return record
 
 
+def emit_or_warn(cfg, who: str, event_type: str, ticket: str, phase: str | None = None,
+                 detail: dict | None = None) -> dict | None:
+    """``emit``, for a command whose own result matters more than its record: a failure is
+    printed (``<who>: signal not recorded (...)``) and ``None`` returned, never raised."""
+    try:
+        return emit(cfg, event_type, ticket, phase=phase, detail=detail)
+    except Exception as exc:  # telemetry never decides a commit, a gate or an audit
+        print(f"{who}: signal not recorded ({exc})", file=sys.stderr)
+        return None
+
+
 def resolve(cfg, ref: str, resolution: str) -> dict:
     """Append a record stating how an earlier signal turned out. The referent is never touched.
 
