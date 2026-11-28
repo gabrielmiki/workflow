@@ -30,6 +30,10 @@ The approved `allowed_paths` of a ticket; the only places its run may write.
 A ticket whose scope is enforced by the guard (status in_progress or in_review).
 _Avoid_: active, locked
 
+**Live**:
+A ticket not yet done or aborted, armed or not; its scope still holds back colliding parallel work.
+_Avoid_: open, active
+
 **Amendment**:
 A recorded, reasoned and budgeted widening of an armed scope.
 _Avoid_: scope change, override

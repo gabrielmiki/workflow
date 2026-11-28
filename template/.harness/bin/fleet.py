@@ -81,6 +81,7 @@ import scan
 import scope
 import scopecheck
 import signals
+import state as state_mod
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
@@ -162,18 +163,6 @@ def _run(argv, cwd=None) -> tuple[int, str]:
 
 def _sleep(seconds: float) -> None:
     time.sleep(seconds)
-
-
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def _minutes(start: datetime.datetime, end: datetime.datetime) -> int:
@@ -296,12 +285,9 @@ def _open_question(cfg, records: list[dict], ticket: str) -> dict | None:
 
 
 def _state(cfg, worker: dict) -> dict | None:
-    """The worker's ticket state, read from its slot (another checkout, same layout)."""
-    path = Path(worker["slot"]) / cfg.state_dir.relative_to(cfg.root) / f"{worker['ticket']}.json"
-    if not path.is_file():
-        return None
+    """The worker's ticket state, read from its slot. A half-written file reads as none yet."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return state_mod.read(cfg, worker["ticket"], root=worker["slot"])
     except json.JSONDecodeError:
         return None
 
@@ -318,24 +304,14 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
     return max(datetime.datetime.fromtimestamp(max(times), datetime.UTC), spawned)
 
 
-def _running_gate(worker: dict) -> dict | None:
+def _running_gate(cfg, worker: dict) -> dict | None:
     """The oldest ``h quiet`` or ``h gate`` run still alive in the slot: ``{name, minutes}``.
 
     A worker inside a long gate in a background shell shows an idle prompt and writes no
     transcript line: without this it reads as silent.
     """
-    found = None
-    for marker in sorted((Path(worker["slot"]) / ".harness" / "run" / "running").glob("*.json")):
-        try:
-            data = json.loads(marker.read_text(encoding="utf-8"))
-            started, pid, name = clock.parse(data["started"]), int(data["pid"]), str(data["name"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        if not _pid_alive(pid):
-            continue  # a killed run leaves its marker behind
-        if found is None or started < found[0]:
-            found = (started, name)
-    return None if found is None else {"name": found[1], "minutes": _minutes(found[0], clock.now())}
+    alive = proc.runs(cfg, worker["slot"])
+    return {"name": alive[0]["name"], "minutes": _minutes(alive[0]["started"], clock.now())} if alive else None
 
 
 def _windows() -> set[str]:
@@ -470,8 +446,6 @@ def _open_window(conf: dict, ticket: str, slot, command: str) -> tuple[int, str]
 
 def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
           permission_mode: str | None = None) -> dict:
-    import state as state_mod
-
     conf = settings(cfg)
     if not cfg.is_ticket(ticket):
         raise FleetError(f"{ticket!r} does not match project.ticket_pattern")
@@ -645,7 +619,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         if found is None:
             # `done` has no signal of its own, and an abort may be set without one.
             current = (_state(cfg, worker) or {}).get("status")
-            if current in ("done", "aborted") and worker.get("status_reported") != current:
+            if current in state_mod.TERMINAL_STATUSES and worker.get("status_reported") != current:
                 worker["status_reported"] = current
                 found = {"event": current, "detail": {"status": current}}
         if found is None and worker.get("status_reported") == "done":
@@ -669,7 +643,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
             count = worker.get("silent_count", 0)
             # A gate still running is not silence, up to the ceiling: past it, it is reported
             # with the gate named.
-            gate = _running_gate(worker)
+            gate = _running_gate(cfg, worker)
             in_gate = gate is not None and gate["minutes"] < settings(cfg)["gate_ceiling_minutes"]
             if quiet >= silent_minutes * (count + 1) and not waiting and not in_gate:
                 worker["silent_count"] = count + 1
@@ -703,14 +677,14 @@ def _watcher(cfg) -> dict:
     beat = _heartbeat(cfg)
     if beat is None:
         return {"running": False, "stopped_on": None, "minutes_ago": None}
-    running = beat.get("stopped_on") is None and _pid_alive(beat.get("pid", -1))
+    running = beat.get("stopped_on") is None and proc.pid_alive(beat.get("pid", -1))
     return {"running": running, "stopped_on": None if running else (beat.get("stopped_on") or "died"),
             "minutes_ago": _minutes(clock.parse(beat["at"]), clock.now())}
 
 
 def watch(cfg, interval: int, silent_minutes: int, once: bool) -> dict:
     beat = _heartbeat(cfg)
-    if beat and beat.get("stopped_on") is None and beat.get("pid") != os.getpid() and _pid_alive(beat.get("pid", -1)):
+    if beat and beat.get("stopped_on") is None and beat.get("pid") != os.getpid() and proc.pid_alive(beat.get("pid", -1)):
         raise FleetError(f"a watcher is already running (pid {beat['pid']}): two would take each other's events")
     while True:
         registry = load(cfg)
@@ -842,7 +816,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
         "minutes_in_phase": _minutes(clock.parse(since), clock.now()) if since else None,
         "quiet_minutes": _minutes(_activity(cfg, worker), clock.now()),
         # An `h quiet` or `h gate` run alive in the slot: the worker is in a gate, whatever the pane shows.
-        "running_gate": _running_gate(worker),
+        "running_gate": _running_gate(cfg, worker),
         "open_question": question.get("id") if question else None,
         "last_signals": [{"type": r["type"], "at": r.get("at")} for r in mine[-5:]],
         "git": {"branch": porcelain[0].removeprefix("## ") if porcelain else None,
@@ -868,7 +842,7 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
         raise FleetError(f"{ticket}'s window is alive: a live agent still owns the slot. Use `tell`, or "
                          "`interrupt` first; relaunch is for a dead window only")
     current = (_state(cfg, worker) or {}).get("status")
-    if current in ("done", "aborted"):
+    if current in state_mod.TERMINAL_STATUSES:
         raise FleetError(f"{ticket} is {current}: there is nothing to resume")
     slot = Path(worker["slot"])
     if not slot.is_dir():
@@ -944,16 +918,16 @@ def globs_collide(first: str, second: str) -> bool:
 
 
 def overlap(cfg) -> list[dict]:
-    armed = []
+    live = []
     for ticket, worker in load(cfg)["workers"].items():
         state = _state(cfg, worker) if worker["state"] != "retired" else None
-        if state is None or state.get("status") in ("done", "aborted"):
+        if state is None or state.get("status") in state_mod.TERMINAL_STATUSES:
             continue
-        armed.append((worker["spawned_at"], ticket, scope.globs(state)))
-    armed.sort()
+        live.append((worker["spawned_at"], ticket, scope.globs(state)))
+    live.sort()
     collisions = []
-    for index, (_, later, later_scope) in enumerate(armed):
-        for _, earlier, earlier_scope in armed[:index]:
+    for index, (_, later, later_scope) in enumerate(live):
+        for _, earlier, earlier_scope in live[:index]:
             paths = [[x, y] for x in later_scope for y in earlier_scope if globs_collide(x, y)]
             if paths:
                 collisions.append({"hold": later, "with": earlier, "paths": paths})
@@ -982,7 +956,7 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
     registry = load(cfg)
     worker = _worker(registry, ticket)
     current = (_state(cfg, worker) or {}).get("status")
-    if not force and current not in ("done", "aborted"):
+    if not force and current not in state_mod.TERMINAL_STATUSES:
         raise FleetError(f"{ticket} is {current or 'not armed yet'}: retire only a done or aborted ticket "
                          "(or --force, on the human's word)")
     slot = Path(worker["slot"])
@@ -1339,8 +1313,6 @@ def _dispatch(cfg, args) -> tuple[int, dict | str]:
     if args.cmd == "scorecard":
         return 0, scorecard(cfg, args.ticket, _store_for(cfg, args.ticket, args.store))
     # scan: in any checkout (a worker runs it on itself before it pushes its signals branch)
-    import state as state_mod
-
     handoff = args.handoff
     if handoff is None:
         st = state_mod.read(cfg, args.ticket) or {}

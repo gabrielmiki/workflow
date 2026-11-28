@@ -32,6 +32,15 @@ class Init(StateCase):
         self.assertEqual(st["acceptance_criteria"], ["AC-01", "AC-02"])
         self.assertEqual(state.active_ticket(self.cfg), "T-1")
 
+    def test_read_finds_the_state_in_another_checkout_of_the_same_layout(self):
+        other = self.root / "slot"
+        target = state.state_path(self.cfg, "T-1", root=other)
+        self.assertEqual(target.relative_to(other), state.state_path(self.cfg, "T-1").relative_to(self.root))
+        target.parent.mkdir(parents=True)
+        target.write_text(json.dumps({"ticket": "T-1", "status": "paused"}), encoding="utf-8")
+        self.assertEqual(state.read(self.cfg, "T-1", root=other)["status"], "paused")
+        self.assertEqual(state.read(self.cfg, "T-1")["status"], "in_progress")
+
     def test_verify_only_area_is_recorded(self):
         state.release(self.cfg, "T-1")
         self.assertEqual(state.init(self.cfg, "T-2", "ops", ["ops/x/**"], ["AC-01"])["loop"], "verify-only")

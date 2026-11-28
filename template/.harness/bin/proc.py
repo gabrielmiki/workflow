@@ -7,10 +7,14 @@ owns them, the harness only fills placeholders and runs them from the repo root.
 from __future__ import annotations
 
 import datetime
+import json
+import os
 import re
 import shlex
 import subprocess
 from pathlib import Path
+
+import clock
 
 #: Kept per failing check in a signal: enough to name the error, not a log dump.
 DETAIL_CHARS = 300
@@ -68,9 +72,42 @@ def sh(command: str, cwd: Path, timeout: float | None = None, env: dict | None =
 GATE_RUN_MINUTES = 10
 
 
-def running_dir(cfg) -> Path:
-    """While a command runs through ``h quiet`` or ``h gate``, a marker here says so."""
-    return cfg.run_dir / "running"
+def running_dir(cfg, root: Path | str | None = None) -> Path:
+    """While a command runs through ``h quiet`` or ``h gate``, a marker here says so.
+
+    ``root``: the same place in another checkout of the same layout (a fleet slot).
+    """
+    folder = cfg.run_dir if root is None else Path(root) / cfg.run_dir.relative_to(cfg.root)
+    return folder / "running"
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def runs(cfg, root: Path | str | None = None) -> list[dict]:
+    """The runs still alive under :func:`running_dir`, oldest first: ``[{name, started}]``.
+
+    A killed run leaves its marker behind, and a marker may be half written: both are skipped.
+    """
+    found = []
+    for marker in running_dir(cfg, root).glob("*.json"):
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+            started, pid, name = clock.parse(data["started"]), int(data["pid"]), str(data["name"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if pid_alive(pid):
+            found.append({"name": name, "started": started})
+    return sorted(found, key=lambda run: run["started"])
 
 
 class running:

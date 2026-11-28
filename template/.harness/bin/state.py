@@ -32,6 +32,9 @@ import scope
 import signals
 
 VALID_STATUSES = frozenset({"draft", "in_progress", "paused", "aborted", "in_review", "done"})
+#: A ticket in one of these is finished; in any other it is live: its scope still holds back
+#: colliding fleet work, armed or not.
+TERMINAL_STATUSES = frozenset({"done", "aborted"})
 
 #: ``done`` is reachable only from ``in_review``, so nothing is finished without review.
 #: ``aborted`` resumes into ``in_review`` only when it was entered from there.
@@ -63,14 +66,16 @@ class StateError(ValueError):
     """The operation would put the ticket state into an untrustworthy shape."""
 
 
-def state_path(cfg, ticket: str) -> Path:
+def state_path(cfg, ticket: str, root: Path | str | None = None) -> Path:
+    """Where the ticket's state lives; under ``root`` for another checkout of the same layout."""
     if not cfg.is_ticket(ticket):
         raise StateError(f"{ticket!r} does not match project.ticket_pattern")
-    return cfg.state_dir / f"{ticket}.json"
+    folder = cfg.state_dir if root is None else Path(root) / cfg.state_dir.relative_to(cfg.root)
+    return folder / f"{ticket}.json"
 
 
-def read(cfg, ticket: str) -> dict | None:
-    path = state_path(cfg, ticket)
+def read(cfg, ticket: str, root: Path | str | None = None) -> dict | None:
+    path = state_path(cfg, ticket, root)
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))

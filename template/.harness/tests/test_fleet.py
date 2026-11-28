@@ -679,6 +679,13 @@ class FourthRunFixes(FleetCase):
         self.marker(slot, 5, pid=2 ** 22 + 12345)  # no such process
         self.assertEqual(self.event()["event"], "silent")
 
+    def test_runs_reads_back_the_marker_a_running_command_writes(self):
+        with fleet.proc.running(self.cfg, "full:full"):
+            (run,) = fleet.proc.runs(self.cfg)
+            self.assertEqual(run["name"], "full:full")
+            self.assertEqual(fleet.proc.runs(self.cfg, root=self.root), [run])
+        self.assertEqual(fleet.proc.runs(self.cfg), [])
+
     def test_a_long_run_leaves_a_marker_then_a_gate_run(self):
         state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
         with mock.patch.object(fleet.proc, "GATE_RUN_MINUTES", 0):
