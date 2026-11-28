@@ -17,7 +17,6 @@ import tomllib
 from pathlib import Path
 
 import review
-import state as state_mod
 
 #: A canary checkout holding this directory could show the lenses the answers.
 CANARY_REL = Path(".harness") / "review" / "canary"
@@ -108,7 +107,7 @@ def _load_case(case_dir: Path) -> dict:
                 raise CanaryError(f"{case_dir}: lenses.toml gives notes for {noted}: a lens reads notes, so they "
                                   "could tell it the answer. Use path or hunk rules only")
             case["lens_rules"] = review.parse_lens_rules(raw, f"{case_dir.name}/lenses.toml")
-        except (OSError, tomllib.TOMLDecodeError, state_mod.StateError) as exc:
+        except (OSError, tomllib.TOMLDecodeError, ValueError) as exc:  # ValueError: a ConfigError
             raise CanaryError(f"{case_dir}: {exc}") from None
     for i, d in enumerate(case.get("expected", [])):
         lines = d.get("lines")

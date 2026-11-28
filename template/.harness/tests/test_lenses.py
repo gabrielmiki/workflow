@@ -236,7 +236,7 @@ class Settings(LensCase):
 
     def test_the_shadow_section_is_refused_with_a_pointer(self):
         cfg = self.reload(self.config_text + "\n[review.shadow]\nenabled = true\n")
-        with self.assertRaises(state.StateError) as caught:
+        with self.assertRaises(config.ConfigError) as caught:
             review.settings(cfg)
         self.assertIn("[review.lenses", str(caught.exception))
 
@@ -247,7 +247,7 @@ class Settings(LensCase):
             "workers": self.config_text.replace('mode = "lenses"', 'mode = "lenses"\nlens_workers = 0'),
         }.items():
             with self.subTest(name):
-                with self.assertRaises(state.StateError):
+                with self.assertRaises(config.ConfigError):
                     review.settings(self.reload(text))
         for name, extra in {
             "unknown lens": "[review.lenses.style]\npaths = { a = 'x' }\n",

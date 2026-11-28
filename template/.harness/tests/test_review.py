@@ -347,7 +347,7 @@ class Helpers(ReviewCase):
         self.write(".harness/config.toml", self.config_text.replace('"isolation"]', '"tenant_isolation"]'))
         import config
 
-        with self.assertRaises(state.StateError):
+        with self.assertRaises(config.ConfigError):
             review.settings(config.load(self.root))
 
     def test_prompt_has_no_unfilled_placeholders(self):

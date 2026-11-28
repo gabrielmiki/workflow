@@ -280,13 +280,12 @@ def section_errors(cfg: Config) -> list[str]:
     import fleet
     import review
     import scan
-    import state as state_mod
 
     errors = []
     for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns):
         try:
             parse(cfg)
-        except (state_mod.StateError, fleet.FleetError, ValueError) as exc:
+        except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's
             errors.append(str(exc))
         except (OSError, KeyError) as exc:  # the review schema the categories come from
             errors.append(f"{parse.__module__}.{parse.__name__}: cannot read what it checks against: {exc}")

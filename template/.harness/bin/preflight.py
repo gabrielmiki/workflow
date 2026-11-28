@@ -21,24 +21,17 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import shutil
 from pathlib import Path
 
 import config
+import fleet
 import proc
+import review
 import scope
 import state as state_mod
 
 REQUIRED_TOOLS = ("git", "python3")
-
-
-def _first_word(command: str) -> str | None:
-    try:
-        words = shlex.split(command)
-    except ValueError:
-        return None
-    return words[0] if words else None
 
 
 def claude_state_file() -> Path:
@@ -128,14 +121,16 @@ def run(cfg) -> tuple[bool, list[str]]:
         if shutil.which(tool) is None:
             ok = False
             lines.append(f"  FAIL {tool} is not installed")
-    worktree = (cfg.raw.get("worktree") or {}).get("tool")
-    if worktree and worktree != "git" and shutil.which(worktree) is None:
-        lines.append(f"  warn worktree.tool {worktree!r} is not installed: parallel work falls back to `git worktree`")
-    review = (cfg.raw.get("review") or {}).get("command")
-    if review:
-        exe = _first_word(review)
-        if exe and shutil.which(exe) is None:
-            lines.append(f"  warn review CLI {exe!r} is not installed: the cross-family review will be blocked")
+    configured, used = fleet.worktree_tool(cfg)
+    if configured != used:
+        lines.append(f"  warn worktree.tool {configured!r} is not installed: parallel work falls back to `git worktree`")
+    try:
+        needed = review.executables(cfg)
+    except (config.ConfigError, OSError, KeyError):
+        needed = []  # a bad [review] is already a FAIL above
+    for program, purpose in needed:
+        if shutil.which(program) is None:
+            lines.append(f"  warn {program!r} is not installed: {purpose} will block the cross-family review")
 
     _trust(cfg, lines)
     ok = _worktree(cfg, lines) and ok

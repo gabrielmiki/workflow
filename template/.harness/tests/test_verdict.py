@@ -171,7 +171,32 @@ class SettingsAndPreflight(GitRepoCase):
         self.assertTrue(ok)
         text = "\n".join(lines)
         self.assertIn("falls back to `git worktree`", text)
-        self.assertIn("review CLI 'no-such-cli-xyz'", text)
+        self.assertIn("'no-such-cli-xyz' is not installed: the reviewer sessions", text)
+
+    def test_preflight_names_every_program_the_lens_review_runs(self):
+        self.write(".harness/config.toml", self.config_text + '\n[review]\ncommand = "rev-xyz exec -"\n'
+                   'node = "node-xyz"\norganiser_command = "org-xyz -"\n'
+                   '[review.arbiter]\nenabled = true\ncommand = "rev-xyz --arbiter"\n')
+        self.commit_all()
+        import config
+        import review
+
+        cfg = config.load(self.root)
+        self.assertEqual(review.executables(cfg), [("node-xyz", "the evidence builder"),
+                                                   ("rev-xyz", "the reviewer sessions, the arbiter"),
+                                                   ("org-xyz", "the organiser")])
+        text = "\n".join(preflight.run(cfg)[1])
+        self.assertIn("'node-xyz' is not installed: the evidence builder", text)
+        self.assertIn("'org-xyz' is not installed: the organiser", text)
+
+    def test_a_single_review_needs_only_its_command(self):
+        self.write(".harness/config.toml", self.config_text
+                   + '\n[review]\nmode = "single"\ncommand = "rev-xyz exec -"\nnode = "node-xyz"\n')
+        self.commit_all()
+        import config
+        import review
+
+        self.assertEqual(review.executables(config.load(self.root)), [("rev-xyz", "the review")])
 
     def test_preflight_warns_when_the_workspace_is_untrusted(self):
         from unittest import mock

@@ -341,9 +341,15 @@ def _is_main_checkout(path: Path) -> bool:
     return (path / ".git").is_dir()
 
 
-def _tool(cfg) -> str:
+def worktree_tool(cfg) -> tuple[str, str]:
+    """``(configured, used)``: ``[worktree] tool``, and what a slot is made with. A tool that is not
+    installed falls back to ``git worktree``."""
     tool = (cfg.raw.get("worktree") or {}).get("tool") or "git"
-    return tool if tool == "git" or shutil.which(tool) else "git"
+    return tool, tool if tool == "git" or shutil.which(tool) else "git"
+
+
+def _tool(cfg) -> str:
+    return worktree_tool(cfg)[1]
 
 
 def _lease(cfg, ticket: str) -> tuple[Path, str | None]:

@@ -52,6 +52,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import clock
+import config
 import forge as forge_mod
 import proc
 import receipt as receipt_mod
@@ -132,23 +134,23 @@ def _review_raw(cfg) -> dict:
 def settings(cfg) -> dict:
     review_raw = _review_raw(cfg)
     if "shadow" in review_raw:
-        raise state_mod.StateError(
+        raise config.ConfigError(
             "[review.shadow] is retired: the six lenses are the review now. Move "
             "[review.shadow.lenses.*], [[review.shadow.sources]] and [review.shadow.layers] to "
             "[review.lenses.*], [[review.lenses.sources]] and [review.lenses.layers], and node / "
             "builder_timeout to [review]; delete enabled, runtime and the shadow command")
     raw = {**DEFAULTS, **{k: v for k, v in review_raw.items() if k not in ("lenses", "arbiter")}}
     if raw["forge"] not in forge_mod.FORGES:
-        raise state_mod.StateError(f"review.forge must be one of {tuple(forge_mod.FORGES)}")
+        raise config.ConfigError(f"review.forge must be one of {tuple(forge_mod.FORGES)}")
     if raw["mode"] not in MODES:
-        raise state_mod.StateError(f"review.mode must be one of {MODES}")
+        raise config.ConfigError(f"review.mode must be one of {MODES}")
     if not isinstance(raw["min_confidence"], int) or not 0 <= raw["min_confidence"] <= 100:
-        raise state_mod.StateError("review.min_confidence must be an integer 0..100")
+        raise config.ConfigError("review.min_confidence must be an integer 0..100")
     if not isinstance(raw["lens_workers"], int) or not 1 <= raw["lens_workers"] <= len(LENSES):
-        raise state_mod.StateError(f"review.lens_workers must be an integer 1..{len(LENSES)}")
+        raise config.ConfigError(f"review.lens_workers must be an integer 1..{len(LENSES)}")
     unknown = sorted(set(raw["always_escalate"]) - set(categories(cfg, raw["mode"])))
     if unknown:
-        raise state_mod.StateError(f"review.always_escalate has categories the schema lacks: {unknown}")
+        raise config.ConfigError(f"review.always_escalate has categories the schema lacks: {unknown}")
     return raw
 
 
@@ -160,24 +162,24 @@ def lens_settings(cfg) -> dict:
 def parse_lens_rules(raw, where: str) -> dict:
     """Check lens selectors (``[review.lenses]``, or a canary case's ``lenses.toml``)."""
     if not isinstance(raw, dict):
-        raise state_mod.StateError(f"[{where}] must be a table")
+        raise config.ConfigError(f"[{where}] must be a table")
     sources, layers = raw.get("sources") or [], raw.get("layers") or {}
     lenses = {k: v for k, v in raw.items() if k not in ("sources", "layers")}
     unknown = sorted(set(lenses) - set(LENSES))
     if unknown:
-        raise state_mod.StateError(f"{where}: unknown lens {unknown}; lenses are {list(LENSES)}")
+        raise config.ConfigError(f"{where}: unknown lens {unknown}; lenses are {list(LENSES)}")
     rules = [(f"{lens}.{kind}.{rid}", rx) for lens, extra in lenses.items()
              for kind in ("paths", "hunks") for rid, rx in ((extra or {}).get(kind) or {}).items()]
     rules += [(f"layers.{name}", rx) for name, rx in layers.items()]
     for i, src in enumerate(sources):
         if src.get("lens") not in (*LENSES, "all") or not src.get("source"):
-            raise state_mod.StateError(f"{where}.sources[{i}] needs a lens (or 'all'), paths and source")
+            raise config.ConfigError(f"{where}.sources[{i}] needs a lens (or 'all'), paths and source")
         rules.append((f"sources[{i}].paths", src.get("paths")))
     for rule_at, rx in rules:
         try:
             re.compile(rx)
         except (re.error, TypeError) as exc:
-            raise state_mod.StateError(f"{where}.{rule_at}: invalid regex: {exc}") from None
+            raise config.ConfigError(f"{where}.{rule_at}: invalid regex: {exc}") from None
     return {"lenses": lenses, "sources": sources, "layers": layers}
 
 
@@ -186,10 +188,31 @@ def arbiter_settings(cfg) -> dict:
     base = settings(cfg)
     raw = {**ARBITER_DEFAULTS, **(_review_raw(cfg).get("arbiter") or {})}
     if not isinstance(raw["enabled"], bool):
-        raise state_mod.StateError("review.arbiter.enabled must be true or false")
+        raise config.ConfigError("review.arbiter.enabled must be true or false")
     raw["command"] = raw["command"] or base.get("command", "")
     raw["model"] = raw["model"] or base["model"]
     return raw
+
+
+def executables(cfg) -> list[tuple[str, str]]:
+    """``(program, what needs it)`` for each program the configured review runs, so preflight can
+    name a missing one before the review blocks on it. A bad ``[review]`` raises ``ConfigError``."""
+    conf, arbiter = settings(cfg), arbiter_settings(cfg)
+    lenses = conf["mode"] == "lenses"
+    commands = [(conf.get("command"), "the reviewer sessions" if lenses else "the review")]
+    if lenses:
+        commands.append((conf["organiser_command"], "the organiser"))
+    if arbiter["enabled"]:
+        commands.append((arbiter["command"], "the arbiter"))
+    found = {conf["node"]: ["the evidence builder"]} if lenses else {}
+    for command, purpose in commands:
+        try:
+            words = shlex.split(command or "")
+        except ValueError:
+            continue
+        if words:
+            found.setdefault(words[0], []).append(purpose)
+    return [(program, ", ".join(purposes)) for program, purposes in found.items()]
 
 
 def lens_config(conf: dict) -> dict:
