@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 
+import gates
 import proc
 import scope
 import signals
@@ -50,7 +51,7 @@ def evaluate(cfg, ticket: str, base: str | None = None) -> dict:
             violations.append({"path": path, "reason": "evidence", "matched": placement.matched})
         elif placement.kind == scope.OUT_OF_SCOPE:
             violations.append({"path": path, "reason": "out_of_scope"})
-    return {"ok": not violations, "gate": "G0-scope", "ticket": ticket, "base": base,
+    return {"ok": not violations, "gate": gates.G0_SCOPE, "ticket": ticket, "base": base,
             "changed": files, "violations": violations}
 
 
@@ -70,9 +71,9 @@ def main(cfg, argv: list[str]) -> int:
         st = state_mod.read(cfg, ticket)
         for v in result["violations"]:
             signals.emit(cfg, "scope_escape", ticket, phase=st.get("phase"), detail=v)
-        state_mod.record_gate(cfg, ticket, "G0-scope", {"ok": result["ok"]})
+        gates.record(cfg, ticket, gates.G0_SCOPE, {"ok": result["ok"]})
     except (ValueError, state_mod.StateError, signals.SignalError) as exc:
-        print(json.dumps({"ok": False, "gate": "G0-scope", "error": str(exc)}))
+        print(json.dumps({"ok": False, "gate": gates.G0_SCOPE, "error": str(exc)}))
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     if not result["ok"]:

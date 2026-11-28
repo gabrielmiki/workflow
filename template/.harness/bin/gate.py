@@ -36,6 +36,7 @@ import os
 import sys
 from pathlib import Path
 
+import gates
 import proc
 import scope
 import scopecheck
@@ -43,7 +44,7 @@ import signals
 import state as state_mod
 
 SCOPES = ("g0b", "full", "security", "prepare")
-RECORD = {"g0b": "G0b", "full": "G2", "security": "security-scan", "prepare": "G1-prepare"}
+RECORD = {"g0b": gates.G0B, "full": gates.G2, "security": gates.SECURITY, "prepare": gates.G1_PREPARE}
 TAIL = 2000
 SELFTEST_ENV = "HARNESS_SELFTEST"
 
@@ -53,8 +54,8 @@ def selftest_command() -> str:
     return proc.quote([sys.executable, Path(__file__).resolve().parent / "h", "selftest", "-q"])
 
 
-def _selftest_on(gates: dict) -> bool:
-    value = gates.get("selftest", True)
+def _selftest_on(section: dict) -> bool:
+    value = section.get("selftest", True)
     if not isinstance(value, bool):
         raise ValueError("[gates] selftest must be true or false")
     return value and not os.environ.get(SELFTEST_ENV)
@@ -93,8 +94,8 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
                 prefix = "" if parent == "." else parent + "/"
                 if any(f.startswith(prefix) for f in files):
                     dirs.add(rel)
-    gates = cfg.raw.get("gates") or {}
-    for extra in gates.get("area_always", []):
+    section = cfg.raw.get("gates") or {}
+    for extra in section.get("area_always", []):
         if (cfg.root / extra).is_dir():
             dirs.add(extra.rstrip("/"))
         else:
@@ -103,9 +104,9 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
 
 
 def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str]], list[str]]:
-    gates = cfg.raw.get("gates") or {}
+    section = cfg.raw.get("gates") or {}
     if scope == "g0b":
-        template = gates.get("area")
+        template = section.get("area")
         if not template:
             return [], ["[gates] area is not configured"]
         dirs, notes = area_dirs(cfg, scopecheck.changed_files(cfg, base or scopecheck.default_base(cfg)))
@@ -124,11 +125,11 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
                 out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)))
         return out, ([] if out else ["[runtime] up and prepare are not configured"])
     key = "full" if scope == "full" else "security"
-    entries = proc.entries(gates.get(key), f"gates.{key}")
+    entries = proc.entries(section.get(key), f"gates.{key}")
     if not entries:
         return [], [f"[gates] {key} is not configured"]
     checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)) for i, e in enumerate(entries)]
-    if key == "full" and _selftest_on(gates):
+    if key == "full" and _selftest_on(section):
         checks.insert(0, ("selftest", selftest_command()))
     return checks, []
 
@@ -147,7 +148,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         label = {"security": "no scanner configured", "prepare": "nothing to prepare"}.get(scope, "nothing to run")
         print(f"==> {RECORD[scope]}: {label}")
         result = {"ok": True, "ran": [], "note": label}
-        state_mod.record_gate(cfg, ticket, RECORD[scope], result)
+        gates.record(cfg, ticket, RECORD[scope], result)
         return result
     red = []
     for name, command in checks:
@@ -167,7 +168,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
                 signals.emit_or_warn(cfg, "h gate", "gate_failure", ticket, st.get("phase"),
                                      {"check": f"{scope}:{name}", "rc": rc, "detail": out.strip()[-proc.DETAIL_CHARS:]})
     result = {"ok": not red, "ran": [n for n, _ in checks], "red": red}
-    state_mod.record_gate(cfg, ticket, RECORD[scope], result)
+    gates.record(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")
     return result
 

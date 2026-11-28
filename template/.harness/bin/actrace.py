@@ -31,6 +31,7 @@ import json
 import re
 import sys
 
+import gates
 import proc
 import scope
 import state as state_mod
@@ -131,7 +132,7 @@ def evaluate(cfg, ticket: str, expect: str = "green", only_ac: str | None = None
     st = state_mod.read(cfg, ticket)
     if st is None:
         raise TraceError(f"no state for {ticket}: run `h state init` first")
-    gate = ("RED" if expect == "red" else "G0") + (f":{only_ac}" if only_ac else "")
+    gate = gates.key(gates.RED if expect == "red" else gates.G0, only_ac)
 
     if st.get("loop") == "verify-only":
         if expect == "red":
@@ -187,7 +188,7 @@ def main(cfg, argv: list[str]) -> int:
         if not ticket:
             raise TraceError("no ticket given and no active ticket")
         result = evaluate(cfg, ticket, args.expect, args.only_ac)
-        state_mod.record_gate(cfg, ticket, result["gate"], {"ok": result["ok"]})
+        gates.record(cfg, ticket, result["gate"], {"ok": result["ok"]})
         output = result.pop("run_output", None)
         if output is not None and result.get("run_exit") is not None:
             # The full run goes to a log; the JSON keeps the failure lines and the tail.
@@ -195,7 +196,7 @@ def main(cfg, argv: list[str]) -> int:
             result["run_log"] = summary.splitlines()[0].split("full log: ")[-1]
             result["run_tail"] = "\n".join(summary.splitlines()[1:])
     except (TraceError, state_mod.StateError, ValueError) as exc:
-        print(json.dumps({"ok": False, "gate": "G0", "error": str(exc)}))
+        print(json.dumps({"ok": False, "gate": gates.G0, "error": str(exc)}))
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1

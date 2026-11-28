@@ -46,6 +46,7 @@ import sys
 
 import actrace
 import clock
+import gates
 import pause as pause_mod
 import proc
 import review
@@ -102,15 +103,6 @@ def commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
     return result
 
 
-def required_gates(cfg, st: dict) -> list[str]:
-    gates = ["G0", "G0-scope"]
-    if st.get("loop") != "verify-only":
-        gates.append("G0b")
-    if "runtime" in cfg.raw:
-        gates.append("G1")
-    return gates + ["G2"]
-
-
 def g1_verdicts(ticket: str, records: list[dict]) -> list[dict]:
     """The evaluator's verdicts as the SubagentStop hook recorded them, oldest first."""
     out = [r for r in records if r["type"] == "agent_verdict" and r["ticket"] == ticket
@@ -139,7 +131,7 @@ def _unproven(ac: str, declared: str, status: str | None, reported: dict | None,
     if missing:
         return f"{ac} ({declared}) has no {' or '.join(sorted(missing))} evidence"
     if declared == "pin+mutant":
-        rec = (st.get("gates") or {}).get(f"mutant:{ac}") or {}
+        rec = gates.last(st, gates.key(gates.MUTANT, ac)) or {}
         if rec.get("result") != "killed":
             return f"{ac}: no killed result from h mutant in the state"
         if since is not None and _when(rec.get("at")) < since:
@@ -151,7 +143,7 @@ def judge_g1(cfg, st: dict, records: list[dict], last_prod, has_prod: bool, find
     ticket = st["ticket"]
     verdicts = g1_verdicts(ticket, records)
     if not verdicts:
-        findings.append({"check": "gate_not_run", "gate": "G1",
+        findings.append({"check": "gate_not_run", "gate": gates.G1,
                          "detail": "no runtime-evaluator verdict recorded by the SubagentStop hook "
                                    "(h verdict file does not count)"})
         return
@@ -161,21 +153,21 @@ def judge_g1(cfg, st: dict, records: list[dict], last_prod, has_prod: bool, find
     at = _when(last["at"])
     runtime = cfg.raw.get("runtime") or {}
     if runtime.get("up") or runtime.get("prepare"):
-        prep = (st.get("gates") or {}).get("G1-prepare") or {}
+        prep = gates.last(st, gates.G1_PREPARE) or {}
         if not prep.get("ok") or _when(prep.get("at")) > at:
-            findings.append({"check": "prepare_missing", "gate": "G1",
+            findings.append({"check": "prepare_missing", "gate": gates.G1,
                              "detail": "no green `h gate prepare` before the G1 verdict"})
     if last_prod is not None and at < last_prod:
-        findings.append({"check": "gate_stale", "gate": "G1",
+        findings.append({"check": "gate_stale", "gate": gates.G1,
                          "detail": f"verdict {last['at']} is older than the last production commit"})
     if verdict != "PASS":
         pause = g1_exception(ticket, records, last["at"]) if verdict == "BLOCKED" else None
         if pause:
-            exceptions.append({"check": "g1_exception", "gate": "G1", "pause": pause,
+            exceptions.append({"check": "g1_exception", "gate": gates.G1, "pause": pause,
                                "detail": f"G1 is BLOCKED; a human let the run go on (pause {pause}). "
                                          "Report it as BLOCKED with that exception, never as PASS"})
         else:
-            findings.append({"check": "gate_red", "gate": "G1", "detail": f"the last verdict is {verdict}"})
+            findings.append({"check": "gate_red", "gate": gates.G1, "detail": f"the last verdict is {verdict}"})
         return
     routes = st.get("proof_routes")
     if routes:
@@ -183,14 +175,14 @@ def judge_g1(cfg, st: dict, records: list[dict], last_prod, has_prod: bool, find
         problems = [p for ac, route in sorted(routes.items())
                     if (p := _unproven(ac, route, statuses.get(ac), reported.get(ac), st, last_prod))]
         if problems:
-            findings.append({"check": "g1_not_by_route", "gate": "G1", "detail": "; ".join(problems)})
+            findings.append({"check": "g1_not_by_route", "gate": gates.G1, "detail": "; ".join(problems)})
             return
         reasons = st.get("route_reasons") or {}
-        exceptions += [{"check": "accepted_gap", "gate": "G1", "ac": ac,
+        exceptions += [{"check": "accepted_gap", "gate": gates.G1, "ac": ac,
                         "detail": f"{ac} has no proof, accepted at the AC approval: {reasons.get(ac, '?')}"}
                        for ac, route in sorted(routes.items()) if route == "none"]
     elif has_prod and "probe" not in (detail.get("evidence_sources") or []):
-        findings.append({"check": "g1_no_probe", "gate": "G1",
+        findings.append({"check": "g1_no_probe", "gate": gates.G1,
                          "detail": "PASS on test evidence only, although production code changed"})
 
 
@@ -201,7 +193,7 @@ def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
         if row:
             claimed |= {(row.group(1), path.split("::")[0]) for path in _CODE.findall(row.group(2))}
     if not claimed:
-        return [{"check": "evidence_missing", "gate": "G0",
+        return [{"check": "evidence_missing", "gate": gates.G0,
                  "detail": "the PR body has no AC↦test table (rows `| AC-NN | `path/to/test` |`)"}]
     found, _ = actrace.scan(cfg, st["ticket"], scope.globs(st))
     real = {(ac, e["file"]) for ac, entries in found.items() for e in entries}
@@ -211,7 +203,7 @@ def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
     def show(rows):
         return ", ".join(f"{ac} {f}" for ac, f in sorted(rows)) or "none"
 
-    return [{"check": "evidence_mismatch", "gate": "G0",
+    return [{"check": "evidence_mismatch", "gate": gates.G0,
              "detail": f"in the PR body, not in the suite: {show(claimed - real)}; "
                        f"in the suite, not in the PR body: {show(real - claimed)}"}]
 
@@ -227,25 +219,17 @@ def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     records = signals.load(cfg)
     findings: list[dict] = []
     exceptions: list[dict] = []
-    gates = {}
-    for gate in required_gates(cfg, st):
-        if gate == "G1":
+    recorded = {}
+    for gate in gates.required(cfg, st):
+        if gate == gates.G1:
             judge_g1(cfg, st, records, last_prod, bool(prod), findings, exceptions)
             continue
-        rec = (st.get("gates") or {}).get(gate)
-        gates[gate] = rec
-        if rec is None:
-            findings.append({"check": "gate_not_run", "gate": gate, "detail": f"no {gate} record for {ticket}"})
-            continue
-        if not rec.get("ok"):
-            findings.append({"check": "gate_red", "gate": gate, "detail": f"the last {gate} run was red"})
-        if last_prod is not None and _when(rec.get("at")) < last_prod:
-            findings.append({"check": "gate_stale", "gate": gate,
-                             "detail": f"last run {rec.get('at')} is older than the last production commit "
-                                       f"{last_prod.isoformat()}"})
+        recorded[gate] = gates.last(st, gate)
+        findings += [{"check": check, "gate": gate, "detail": detail}
+                     for check, detail in gates.problems(st, gate, last_prod)]
     if st.get("loop") != "verify-only":
         findings += evidence(cfg, st, pr_body)
-    return {"ok": not findings, "ticket": ticket, "gates": gates,
+    return {"ok": not findings, "ticket": ticket, "gates": recorded,
             "last_production_commit": last_prod.isoformat() if last_prod else None,
             "findings": findings, "exceptions": exceptions}
 

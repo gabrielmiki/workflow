@@ -49,6 +49,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import gates
 import proc
 import scope
 import state as state_mod
@@ -194,7 +195,7 @@ def main(cfg, argv: list[str]) -> int:
         print(json.dumps({"result": "refused", "error": str(exc)}, indent=2, sort_keys=True))
         return 2
     try:
-        state_mod.record_gate(cfg, args.ticket, f"mutant:{args.ac}",
+        gates.record(cfg, args.ticket, gates.key(gates.MUTANT, args.ac),
                               {"ok": result["result"] == "killed", "result": result["result"],
                                "diff": result["diff"], "test": args.test, "head": result["head"]})
     except state_mod.StateError as exc:
