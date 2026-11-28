@@ -1,6 +1,7 @@
 """A proof route per AC, h mutant, h gate prepare, the evaluator's route record."""
 
 import contextlib
+import datetime
 import io
 import json
 import textwrap
@@ -9,8 +10,10 @@ from pathlib import Path
 
 from support import GitRepoCase, RepoCase
 
+import clock
 import gate
 import mutant
+import proofs
 import signals
 import state
 import verdict
@@ -155,7 +158,7 @@ class EvaluatorRecord(RepoCase):
             {"ac": "AC-02", "route": "pin+mutant", "status": "pass",
              "evidence": [{"source": "test"}, {"source": "mutant"}]},
             {"ac": "AC-03", "status": "pass", "evidence": [{"source": "test"}]}]}
-        summary = verdict.evaluator_summary(obj)
+        summary = proofs.summarize_verdict(obj)
         self.assertEqual(summary["evidence_sources"], ["mutant", "probe", "test"])
         self.assertEqual(summary["ac_routes"], {"AC-01": {"route": "probe", "sources": ["probe"]},
                                                 "AC-02": {"route": "pin+mutant", "sources": ["mutant", "test"]}})
@@ -187,3 +190,38 @@ class PromptRules(unittest.TestCase):
         self.assertIn("accepted_gap", evaluator)
         run = self.read(".claude/commands/ticket-run.md")
         self.assertLess(run.index("h gate prepare"), run.index("Then invoke **runtime-evaluator**"))
+
+
+class Judgement(RepoCase):
+    """proofs.py through its own interface: a declaration, and one AC's proof."""
+
+    def test_a_declaration_names_its_first_problem(self):
+        ok = proofs.declaration_error(["AC-01", "AC-02"], {"AC-01": "probe", "AC-02": "none"},
+                                      {"AC-02": "x" * proofs.MIN_REASON_CHARS}, runtime=True)
+        self.assertIsNone(ok)
+        cases = {
+            "no proof route": (["AC-01"], {}, {}, True),
+            "unknown proof route": (["AC-01"], {"AC-01": "vibes"}, {}, True),
+            "needs [runtime]": (["AC-01"], {"AC-01": "probe"}, {}, False),
+            "route none needs": (["AC-01"], {"AC-01": "none"}, {"AC-01": "short"}, True),
+            "not an AC": (["AC-01"], {"AC-01": "probe"}, {"AC-09": "x" * 30}, True),
+            "route is not none": (["AC-01"], {"AC-01": "probe"}, {"AC-01": "x" * 30}, True),
+        }
+        for words, args in cases.items():
+            with self.subTest(words):
+                self.assertIn(words, proofs.declaration_error(*args))
+
+    def test_a_pin_needs_a_fresh_killed_mutant(self):
+        state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
+        reported = {"route": "pin+mutant", "sources": ["mutant"]}
+
+        def why(since=None):
+            return proofs.unproven(state.read(self.cfg, "T-1"), "AC-01", "pin+mutant", "pass", reported, since)
+
+        self.assertIn("no killed result", why())
+        state.record_gate(self.cfg, "T-1", "mutant:AC-01", {"ok": True, "result": "killed"})
+        self.assertIsNone(why())
+        later = clock.now() + datetime.timedelta(minutes=5)
+        self.assertIn("older than the last production commit", why(later))
+        self.assertIn("judged by probe", proofs.unproven({}, "AC-01", "pin+mutant", "pass", {"route": "probe"}, None))
+        self.assertIn("must be accepted_gap", proofs.unproven({}, "AC-01", "none", "pass", None, None))

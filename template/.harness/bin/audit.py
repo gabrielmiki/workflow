@@ -47,16 +47,14 @@ import sys
 import actrace
 import clock
 import gates
-import pause as pause_mod
 import proc
+import proofs
 import review
 import scope
 import scopecheck
 import signals
 import state as state_mod
 
-EVALUATOR = "runtime-evaluator"
-ROUTE_EVIDENCE = {"probe": {"probe"}, "pin+mutant": {"mutant"}}
 DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
 _ROW = re.compile(r"^\|\s*(AC-\d{2})\s*\|(.*)$")
 _CODE = re.compile(r"`([^`\s]+)`")
@@ -103,89 +101,6 @@ def commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
     return result
 
 
-def g1_verdicts(ticket: str, records: list[dict]) -> list[dict]:
-    """The evaluator's verdicts as the SubagentStop hook recorded them, oldest first."""
-    out = [r for r in records if r["type"] == "agent_verdict" and r["ticket"] == ticket
-           and (r.get("detail") or {}).get("agent_type") == EVALUATOR]
-    return sorted(out, key=lambda r: r["at"])
-
-
-def g1_exception(ticket: str, records: list[dict], after: str) -> str | None:
-    mine = pause_mod.of(records, ticket)
-    answered = pause_mod.answers(mine)
-    pauses = [r for r in mine if r.get("phase") == "g1" and r["at"] >= after and r["id"] in answered]
-    return pauses[-1]["id"] if pauses else None
-
-
-def _unproven(ac: str, declared: str, status: str | None, reported: dict | None, st: dict,
-              since: datetime.datetime | None) -> str | None:
-    if declared == "none":
-        return None if status == "accepted_gap" else f"{ac} is routed none and must be accepted_gap, found {status}"
-    if reported is None:
-        return f"{ac} is not reported under any route (declared {declared})"
-    if reported.get("route") != declared:
-        return f"{ac} was judged by {reported.get('route')}, declared {declared}"
-    if status != "pass":
-        return f"{ac} is {status}"
-    missing = ROUTE_EVIDENCE.get(declared, set()) - set(reported.get("sources") or [])
-    if missing:
-        return f"{ac} ({declared}) has no {' or '.join(sorted(missing))} evidence"
-    if declared == "pin+mutant":
-        rec = gates.last(st, gates.key(gates.MUTANT, ac)) or {}
-        if rec.get("result") != "killed":
-            return f"{ac}: no killed result from h mutant in the state"
-        if since is not None and _when(rec.get("at")) < since:
-            return f"{ac}: the h mutant run is older than the last production commit"
-    return None
-
-
-def judge_g1(cfg, st: dict, records: list[dict], last_prod, has_prod: bool, findings, exceptions):
-    ticket = st["ticket"]
-    verdicts = g1_verdicts(ticket, records)
-    if not verdicts:
-        findings.append({"check": "gate_not_run", "gate": gates.G1,
-                         "detail": "no runtime-evaluator verdict recorded by the SubagentStop hook "
-                                   "(h verdict file does not count)"})
-        return
-    last = verdicts[-1]
-    detail = last.get("detail") or {}
-    verdict = str(detail.get("verdict"))
-    at = _when(last["at"])
-    runtime = cfg.raw.get("runtime") or {}
-    if runtime.get("up") or runtime.get("prepare"):
-        prep = gates.last(st, gates.G1_PREPARE) or {}
-        if not prep.get("ok") or _when(prep.get("at")) > at:
-            findings.append({"check": "prepare_missing", "gate": gates.G1,
-                             "detail": "no green `h gate prepare` before the G1 verdict"})
-    if last_prod is not None and at < last_prod:
-        findings.append({"check": "gate_stale", "gate": gates.G1,
-                         "detail": f"verdict {last['at']} is older than the last production commit"})
-    if verdict != "PASS":
-        pause = g1_exception(ticket, records, last["at"]) if verdict == "BLOCKED" else None
-        if pause:
-            exceptions.append({"check": "g1_exception", "gate": gates.G1, "pause": pause,
-                               "detail": f"G1 is BLOCKED; a human let the run go on (pause {pause}). "
-                                         "Report it as BLOCKED with that exception, never as PASS"})
-        else:
-            findings.append({"check": "gate_red", "gate": gates.G1, "detail": f"the last verdict is {verdict}"})
-        return
-    routes = st.get("proof_routes")
-    if routes:
-        reported, statuses = detail.get("ac_routes") or {}, detail.get("ac_status") or {}
-        problems = [p for ac, route in sorted(routes.items())
-                    if (p := _unproven(ac, route, statuses.get(ac), reported.get(ac), st, last_prod))]
-        if problems:
-            findings.append({"check": "g1_not_by_route", "gate": gates.G1, "detail": "; ".join(problems)})
-            return
-        reasons = st.get("route_reasons") or {}
-        exceptions += [{"check": "accepted_gap", "gate": gates.G1, "ac": ac,
-                        "detail": f"{ac} has no proof, accepted at the AC approval: {reasons.get(ac, '?')}"}
-                       for ac, route in sorted(routes.items()) if route == "none"]
-    elif has_prod and "probe" not in (detail.get("evidence_sources") or []):
-        findings.append({"check": "g1_no_probe", "gate": gates.G1,
-                         "detail": "PASS on test evidence only, although production code changed"})
-
-
 def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
     claimed = set()
     for line in pr_body.splitlines():
@@ -222,7 +137,9 @@ def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     recorded = {}
     for gate in gates.required(cfg, st):
         if gate == gates.G1:
-            judge_g1(cfg, st, records, last_prod, bool(prod), findings, exceptions)
+            found, excepted = proofs.judge(cfg, st, records, last_prod, bool(prod))
+            findings += found
+            exceptions += excepted
             continue
         recorded[gate] = gates.last(st, gate)
         findings += [{"check": check, "gate": gate, "detail": detail}

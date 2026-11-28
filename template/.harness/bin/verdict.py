@@ -331,28 +331,6 @@ def _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id="") -> No
         pass
 
 
-EVALUATOR = "runtime-evaluator"
-
-
-def evaluator_summary(obj: dict) -> dict:
-    """What the run audit needs of G1's verdict: each AC's status, the evidence sources, and per
-    AC the route it was judged by with its own sources. An AC result with no ``route`` gets no
-    ``ac_routes`` entry: the record never invents one."""
-    results = obj.get("ac_results")
-    results = [r for r in results if isinstance(r, dict)] if isinstance(results, list) else []
-    sources, routes = set(), {}
-    for result in results:
-        evidence = result.get("evidence")
-        own = {str(e["source"]) for e in (evidence if isinstance(evidence, list) else [])
-               if isinstance(e, dict) and e.get("source")}
-        sources |= own
-        if result.get("ac") and result.get("route"):
-            routes[str(result["ac"])] = {"route": str(result["route"]), "sources": sorted(own)}
-    return {"evidence_sources": sorted(sources),
-            "ac_status": {str(r["ac"]): str(r.get("status")) for r in results if r.get("ac")},
-            "ac_routes": routes}
-
-
 def _verdict_signal(cfg, ticket, phase, agent_type, agent_id, verdict, extra=None, session_id="") -> None:
     try:
         import signals
@@ -409,8 +387,10 @@ def hook(cfg, raw: str) -> str:
     log(f"filed {agent_type} {result['hash']} -> state; handoff: {result['handoff']}")
     if result["state"]:
         extra = {"hash": result["hash"]}
-        if agent_type == EVALUATOR:
-            extra.update(evaluator_summary(obj))
+        import proofs  # the hook loads only what it uses
+
+        if agent_type == proofs.EVALUATOR:
+            extra.update(proofs.summarize_verdict(obj))
         _verdict_signal(cfg, ticket, st.get("phase"), agent_type, agent_id, str(obj.get("verdict") or ""),
                         extra, session_id)
     return "filed"

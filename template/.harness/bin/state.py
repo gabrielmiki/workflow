@@ -50,16 +50,6 @@ AMENDMENT_HEADING = "## allowed_paths amendments"
 _ROOT_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
 _BREAK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
-#: How G1 will prove each AC, declared when the guard is armed and approved with the ACs.
-#: "Can a test be written?" (normalize) and "can G1 observe it?" are two questions; this asks the
-#: second one before the code exists.
-#:
-#: * ``probe``      the running app, through ``[runtime] probe``;
-#: * ``pin+mutant`` a static pin or a test-only seam, shown able to fail on a saved broken variant;
-#: * ``none``       nothing: the human accepts the gap, with a written reason.
-PROOF_ROUTES = ("probe", "pin+mutant", "none")
-#: A reason must say what cannot be observed and what would make it observable.
-MIN_ROUTE_REASON_CHARS = 20
 
 
 class StateError(ValueError):
@@ -190,23 +180,11 @@ def parse_acs(cfg, ac_specs: list[str], reason_specs: list[str]) -> tuple[list[s
     runtime = "runtime" in cfg.raw
     if not routes and not reasons and not runtime:
         return ids, None, {}
-    for ac in ids:
-        route = routes.get(ac)
-        if route is None:
-            raise StateError(f"{ac} has no proof route: write --ac {ac}=<route>, one of {', '.join(PROOF_ROUTES)}")
-        if route not in PROOF_ROUTES:
-            raise StateError(f"{ac}: unknown proof route {route!r} (one of {', '.join(PROOF_ROUTES)})")
-        if route == "probe" and not runtime:
-            raise StateError(f"{ac}: route probe needs [runtime] probe in config; use pin+mutant or none")
-        if route == "none" and len(reasons.get(ac, "")) < MIN_ROUTE_REASON_CHARS:
-            raise StateError(
-                f"{ac}: route none needs --route-reason {ac}='<what cannot be observed, and what would make "
-                f"it observable>' (at least {MIN_ROUTE_REASON_CHARS} characters)")
-    for ac in reasons:
-        if ac not in ids:
-            raise StateError(f"--route-reason given for {ac}, which is not an AC of this ticket")
-        if routes.get(ac) != "none":
-            raise StateError(f"--route-reason given for {ac}, whose route is not none")
+    import proofs  # it records gates through this module
+
+    problem = proofs.declaration_error(ids, routes, reasons, runtime)
+    if problem:
+        raise StateError(problem)
     return ids, routes, reasons
 
 
@@ -497,7 +475,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--area", required=True)
     p.add_argument("--allowed-path", action="append", default=[], required=True)
     p.add_argument("--ac", action="append", default=[], required=True, metavar="AC-NN[=ROUTE]",
-                   help=f"an AC and its proof route ({' | '.join(PROOF_ROUTES)})")
+                   help="an AC and its proof route (probe | pin+mutant | none; see proofs.py)")
     p.add_argument("--route-reason", action="append", default=[], metavar="AC-NN=WHY",
                    help="required for an AC whose route is none")
     p.add_argument("--handoff", default=None)
