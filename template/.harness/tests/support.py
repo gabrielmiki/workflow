@@ -61,6 +61,15 @@ class RepoCase(unittest.TestCase):
             self.write(f".harness/review/{name}", (BIN.parent / "review" / name).read_text(encoding="utf-8"))
         self.cfg = config.load(self.root)
 
+    def pass_audit(self, ticket: str = "T-1", cfg=None) -> None:
+        """A clean ``h audit`` at the checked-out commit: what ``in_review`` needs (ADR-0003)."""
+        import proc
+        import signals
+
+        cfg = cfg or self.cfg
+        signals.emit(cfg, "run_audit", ticket, "close", {"ok": True, "report_only": False, "forced": False,
+                                                          "head": proc.head(cfg.root), "findings": []})
+
     def write(self, rel: str, text: str = "") -> Path:
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)

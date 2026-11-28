@@ -306,8 +306,9 @@ class Events(FleetCase):
         self.addCleanup(shutil.rmtree, remote, ignore_errors=True)
         subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
         self.git("remote", "add", "origin", str(remote))
+        self.pass_audit(cfg=self.scfg)
         state.set_status(self.scfg, "T-1", "in_review")
-        state.set_status(self.scfg, "T-1", "done", reason="merged")
+        state.set_status(self.scfg, "T-1", "done", human_override="merged by the human")
         self.assertEqual(self.event()["event"], "done")
         run = lambda *a: subprocess.run(["git", *a], cwd=self.slot, check=True, capture_output=True)  # noqa: E731
         run("checkout", "-qb", "chore/T-1-signals")
@@ -632,8 +633,9 @@ class FourthRunFixes(FleetCase):
         self.origin()
         out, slot = self.spawn()
         scfg = self.worker(slot)
+        self.pass_audit(cfg=scfg)
         state.set_status(scfg, "T-1", "in_review")
-        state.set_status(scfg, "T-1", "done", reason="merged")
+        state.set_status(scfg, "T-1", "done", human_override="merged by the human")
         self.assertEqual(self.event()["event"], "done")
         run = lambda *a: subprocess.run(["git", *a], cwd=slot, check=True, capture_output=True)  # noqa: E731
         run("fetch", "-q", "origin")

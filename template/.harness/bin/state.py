@@ -28,6 +28,8 @@ import sys
 from pathlib import Path
 
 import clock
+import proc
+import receipt as receipt_mod
 import scope
 import signals
 
@@ -369,7 +371,34 @@ def amend(cfg, ticket: str, glob: str, reason: str, agent_id: str | None = None,
     return {"amendment": entry, "mirrored": mirrored, "duplicate": False}
 
 
-def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict:
+def _audit_problem(cfg, ticket: str) -> str | None:
+    """Why the ticket has no passing ``h audit`` at the checked-out commit, or ``None``.
+
+    Passing: clean, or report-only in the warm-up; a ``--report-only`` the caller asked for does
+    not count. Outside a git checkout there is no commit to compare with.
+    """
+    audits = [r for r in signals.load(cfg) if r["type"] == "run_audit" and r["ticket"] == ticket]
+    if not audits:
+        return "no h audit has run for it"
+    detail = audits[-1].get("detail") or {}
+    if not (detail.get("ok") or (detail.get("report_only") and not detail.get("forced"))):
+        why = detail.get("error") or ", ".join(detail.get("findings") or []) or "forced report-only"
+        return f"its last h audit did not pass ({why})"
+    head = proc.head(cfg.root)
+    if head is not None and detail.get("head") != head:
+        return f"its last h audit ran on {str(detail.get('head'))[:12]}, not on HEAD {head[:12]}"
+    return None
+
+
+def set_status(cfg, ticket: str, status: str, reason: str | None = None,
+               human_override: str | None = None) -> dict:
+    """Move the ticket along :data:`TRANSITIONS`, once the target status's preconditions hold
+    (ADR-0003 in the workbench):
+
+    * ``in_progress -> in_review``: a passing ``h audit`` at the checked-out commit;
+    * ``-> done``: a merged review receipt (``h review finalize``), or ``human_override``, the
+      human's reason for recording a merge without one, which is kept and signalled.
+    """
     state = _require(cfg, ticket)
     if status not in VALID_STATUSES:
         raise StateError(f"unknown status {status!r}; expected one of {sorted(VALID_STATUSES)}")
@@ -387,6 +416,19 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict
             f"{ticket}: aborted -> in_review only resumes a blocked review; this abort "
             "happened during implementation, so resume with in_progress"
         )
+    if current == "in_progress" and status == "in_review":
+        problem = _audit_problem(cfg, ticket)
+        if problem:
+            raise StateError(f"{ticket}: in_review needs a passing h audit at HEAD, and {problem}. "
+                             f"Run h audit {ticket} --pr-body <file> (/ticket-close)")
+    override = (human_override or "").strip()
+    if human_override is not None and (status != "done" or not override):
+        raise StateError("--human-override is for done only, with the human's reason")
+    if status == "done" and not receipt_mod.reached(receipt_mod.of(state), receipt_mod.MERGED):
+        if not override:
+            raise StateError(f"{ticket}: done needs a merged review: h review finalize {ticket}. Only the "
+                             "human records a merge without one")
+        state["status_override"] = override
     if status == "aborted":
         state["aborted_from"] = current
     state["status"] = status
@@ -396,6 +438,9 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None) -> dict
     _write(cfg, state)
     if status == "aborted":
         signals.emit(cfg, "abort", ticket, phase=state.get("phase"), detail={"reason": reason or ""})
+    if state.get("status_override") and status == "done":
+        signals.emit(cfg, "status_override", ticket, phase=state.get("phase"),
+                     detail={"status": status, "reason": override})
     return state
 
 
@@ -496,6 +541,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("ticket")
     p.add_argument("--status", required=True)
     p.add_argument("--reason", default=None)
+    p.add_argument("--human-override", dest="human_override", default=None, metavar="WHY",
+                   help="done without a merged review: the human's own record of a merge, with why")
     p = sub.add_parser("set-phase")
     p.add_argument("ticket")
     p.add_argument("--phase", required=True)
@@ -541,7 +588,7 @@ def main(cfg, argv: list[str]) -> int:
             mirror = "mirrored to handoff" if res["mirrored"] else "NOT mirrored (no handoff)"
             print(f"{note}: {res['amendment']['glob']} — {mirror}")
         elif args.cmd == "set-status":
-            set_status(cfg, args.ticket, args.status, reason=args.reason)
+            set_status(cfg, args.ticket, args.status, reason=args.reason, human_override=args.human_override)
             print(f"{args.ticket} -> {args.status}")
         elif args.cmd == "set-phase":
             set_phase(cfg, args.ticket, args.phase)

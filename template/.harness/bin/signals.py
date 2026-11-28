@@ -56,7 +56,8 @@ VALID_TYPES = frozenset(
         "compaction_resumed",  # the context hook, after a compaction: {phase}
         "context_size",        # the context hook, at each phase change: {phase, tokens}
         "agent_verdict",       # the SubagentStop hook: every reviewer verdict, BLOCKED included
-        "run_audit",           # h audit: {ok, report_only, findings: ["<check>:<gate>"], exceptions}
+        "run_audit",           # h audit: {ok, report_only, forced, head, findings: ["<check>:<gate>"], exceptions}
+        "status_override",     # h state set-status --human-override: done without a merged review: {status, reason}
         "checkpoint",          # a fleet worker waits at C1 or C3 for the lead to compact it: {name}
         "gate_run",            # h quiet / h gate: a run of 10 minutes or more: {name, rc, minutes, started}
     }

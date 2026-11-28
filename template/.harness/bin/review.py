@@ -1086,8 +1086,8 @@ def finalize(cfg, forge, ticket: str) -> int:
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
         raise state_mod.StateError(
-            f"{ticket}: no published review with dispositions. If the human merged without one, record that "
-            f"deliberately: h state set-status {ticket} --status done --reason '...'")
+            f"{ticket}: no published review with dispositions, so there is nothing to finalize. A merge "
+            "without a review is the human's to record, not an agent's")
     if not receipt_mod.reached(receipt, receipt_mod.FINAL):
         raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
     merged, merge = forge.merged(receipt)

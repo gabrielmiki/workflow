@@ -87,7 +87,8 @@ What makes it hold:
   store are denied to write tools while a ticket is armed.
 - **Evidence.** Every gate failure, scope change, verdict and abort is appended to
   `work/signals/signals.jsonl`. That store is the retro's input.
-- **The human merges.** `gh pr merge` is denied, and no agent sets a ticket `done`.
+- **The human merges.** `gh pr merge` is denied, and no agent sets a ticket `done`: `h state` refuses `done`
+  without a merged review, unless the human records why with `--human-override` (ADR-0003).
 - **The harness tests itself.** G2 runs `h selftest` before `gates.full`, and so does CI.
 
 ## Layout

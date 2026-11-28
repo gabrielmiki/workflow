@@ -161,8 +161,9 @@ class Status(StateCase):
     def test_transitions(self):
         with self.assertRaises(state.StateError):
             state.set_status(self.cfg, "T-1", "done")
+        self.pass_audit()
         state.set_status(self.cfg, "T-1", "in_review")
-        state.set_status(self.cfg, "T-1", "done")
+        state.set_status(self.cfg, "T-1", "done", human_override="the human merged it by hand")
         with self.assertRaises(state.StateError):
             state.set_status(self.cfg, "T-1", "in_progress")
 
@@ -184,14 +185,55 @@ class Status(StateCase):
 
     def test_implementation_abort_cannot_jump_to_in_review(self):
         state.set_status(self.cfg, "T-1", "aborted")
+        self.pass_audit()
         with self.assertRaises(state.StateError):
             state.set_status(self.cfg, "T-1", "in_review")
         state.set_status(self.cfg, "T-1", "in_progress")
 
     def test_blocked_review_resumes_into_in_review(self):
+        self.pass_audit()
         state.set_status(self.cfg, "T-1", "in_review")
         state.set_status(self.cfg, "T-1", "aborted")
+        state.set_status(self.cfg, "T-1", "in_review")  # a resume: its audit already passed
+
+    def test_in_review_needs_a_passing_audit(self):
+        def audit(**detail):
+            signals.emit(self.cfg, "run_audit", "T-1", "close",
+                         {"ok": False, "report_only": False, "forced": False, "head": None, "findings": [],
+                          **detail})
+
+        for setup, words in ((None, "no h audit"), ({"findings": ["gate_red:G2"]}, "gate_red:G2"),
+                             ({"report_only": True, "forced": True}, "did not pass")):
+            with self.subTest(words):
+                if setup is not None:
+                    audit(**setup)
+                with self.assertRaises(state.StateError) as caught:
+                    state.set_status(self.cfg, "T-1", "in_review")
+                self.assertIn(words, str(caught.exception))
+        audit(report_only=True)  # the warm-up: report-only, not asked for
         state.set_status(self.cfg, "T-1", "in_review")
+
+    def test_done_needs_a_merged_review_or_the_humans_override(self):
+        self.pass_audit()
+        state.set_status(self.cfg, "T-1", "in_review")
+        for override in (None, "  "):
+            with self.subTest(override), self.assertRaises(state.StateError):
+                state.set_status(self.cfg, "T-1", "done", human_override=override)
+        with self.assertRaises(state.StateError):
+            state.set_status(self.cfg, "T-1", "aborted", human_override="no review needed")
+        state.record_review(self.cfg, "T-1", {"outcome": "published", "pr": 7, "merged_verified_at": "x"})
+        state.set_status(self.cfg, "T-1", "done")
+        self.assertNotIn("status_override", state.read(self.cfg, "T-1"))
+        self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "status_override"], [])
+
+    def test_the_override_is_kept_and_signalled(self):
+        self.pass_audit()
+        state.set_status(self.cfg, "T-1", "in_review")
+        code, out, err = self.cli("set-status", "T-1", "--status", "done", "--human-override", "merged on the forge")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(state.read(self.cfg, "T-1")["status_override"], "merged on the forge")
+        (record,) = [r for r in signals.load(self.cfg) if r["type"] == "status_override"]
+        self.assertEqual(record["detail"], {"status": "done", "reason": "merged on the forge"})
 
     def test_expect_cli(self):
         self.assertEqual(self.cli("expect", "T-1", "--status", "in_progress")[0], 0)

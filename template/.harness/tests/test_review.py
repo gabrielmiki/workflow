@@ -71,6 +71,7 @@ class ReviewCase(GitRepoCase):
         self.write("src/app/a.py", "one\ntwo\n")
         self.commit_all("feat: a")
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
+        self.pass_audit()
         state.set_status(self.cfg, "T-1", "in_review")
 
     def control(self, **ctrl):

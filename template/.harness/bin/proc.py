@@ -211,6 +211,12 @@ def git(cwd: Path, *args: str) -> tuple[int, str]:
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+def head(cwd: Path) -> str | None:
+    """The commit checked out in ``cwd``, or ``None`` outside a git checkout (or before a commit)."""
+    rc, out = git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")
+    return out.strip() if rc == 0 and out.strip() else None
+
+
 def rel(cfg, raw: str) -> str | None:
     """Repo-relative POSIX path, or ``None`` if ``raw`` escapes the repository."""
     candidate = Path(raw)

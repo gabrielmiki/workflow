@@ -158,6 +158,7 @@ def audited_before(cfg, ticket: str) -> int:
 
 def signal_detail(result: dict) -> dict:
     detail = {"ok": result["ok"], "report_only": result.get("report_only", False),
+              "forced": result.get("forced", False), "head": result.get("head"),
               "findings": [f"{f['check']}:{f['gate']}" for f in result.get("findings", [])]}
     if result.get("exceptions"):
         detail["exceptions"] = [f"{e['check']}:{e.get('pause') or e.get('ac')}" for e in result["exceptions"]]
@@ -183,12 +184,13 @@ def main(cfg, argv: list[str]) -> int:
         body = review.read_input(args.pr_body)
         result = audit(cfg, args.ticket, body, args.base)
     except (AuditError, OSError, state_mod.StateError, actrace.TraceError, ValueError) as exc:
-        result = {"ok": False, "ticket": args.ticket, "error": str(exc)}
+        result = {"ok": False, "ticket": args.ticket, "error": str(exc), "head": proc.head(cfg.root)}
         print(json.dumps(result, indent=2, sort_keys=True))
         signals.emit_or_warn(cfg, "h audit", "run_audit", args.ticket, "close", signal_detail(result))
         return 2
     warmup = settings(cfg)["warmup"]
     result["report_only"] = args.report_only or audited_before(cfg, args.ticket) < warmup
+    result["forced"], result["head"] = args.report_only, proc.head(cfg.root)
     if result["report_only"] and not args.report_only:
         result["note"] = f"warm-up: report-only until {warmup} tickets have been audited"
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))

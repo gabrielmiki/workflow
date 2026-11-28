@@ -84,7 +84,9 @@ row and a signal.
    ```bash
    python3 .harness/bin/h state set-status <ID> --status in_review
    ```
-   The guard stays armed and the ticket stays active for the cross-family review.
+   It needs the audit of step 3 to have passed at this commit: a commit after the audit means
+   running it again, and a `--report-only` you asked for does not count. The guard stays armed
+   and the ticket stays active for the cross-family review.
 6. **Run `/ticket-pr-review <ID>`.** It reviews the PR head once, applies one correction batch, then
    stops at "ready for your merge". The human merges; `gh pr merge` is denied.
 7. **After the merge**, run `/ticket-pr-review <ID>` again. It checks the merge, sets `done` and

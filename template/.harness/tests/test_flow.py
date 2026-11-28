@@ -79,6 +79,7 @@ class DryRun(GitRepoCase):
 
         # /ticket-close
         ok("scope at close", quiet(scopecheck.main, self.cfg, ["T-1", "--base", "main"]))
+        self.pass_audit()
         state.set_status(self.cfg, "T-1", "in_review")
 
         final = state.read(self.cfg, "T-1")
