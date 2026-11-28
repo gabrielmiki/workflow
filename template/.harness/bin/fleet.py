@@ -76,6 +76,7 @@ from pathlib import Path
 
 import clock
 import forge as forge_mod
+import pause as pause_mod
 import proc
 import scan
 import scope
@@ -249,28 +250,14 @@ def _slot_store(cfg, worker: dict) -> Path:
     return Path(worker["slot"]) / _store_rel(cfg)
 
 
-def _answered(cfg, ticket: str) -> set:
-    """Refs the lead has an inbox answer for. The worker's ``resolution`` may come later."""
+def _relayed(cfg, ticket: str) -> set:
+    """Pauses the lead has an inbox answer for. The worker's ``resolution`` may come later."""
     return {p.stem.removeprefix(f"{ticket}-") for p in (fleet_dir(cfg) / "inbox").glob(f"{ticket}-*.md")}
 
 
-def _answers(records: list[dict]) -> dict[str, dict]:
-    """The resolutions that answer: a blank one settles no question."""
-    return {ref: r for ref, r in signals.resolutions(records).items()
-            if ((r.get("detail") or {}).get("resolution") or "").strip()}
-
-
-def _resolved(cfg, records: list[dict], ticket: str) -> set:
-    return set(_answers(records)) | _answered(cfg, ticket)
-
-
-def _arbiter(detail: dict) -> dict:
-    """What the arbiter said on a pause, in the fields the lead relays. Never silent."""
-    answer = detail.get("arbiter")
-    if isinstance(answer, dict):
-        return {"status": "answered", **{k: answer.get(k) for k in ("decision", "confidence", "option",
-                                                                    "recommendation")}}
-    return {"status": detail.get("arbiter_status") or "not_recorded", "reason": detail.get("arbiter_reason")}
+def _settled(cfg, records: list[dict], ticket: str) -> set:
+    """Pauses no longer waiting on the human: answered, or relayed by the lead."""
+    return set(pause_mod.answers(records)) | _relayed(cfg, ticket)
 
 
 def _arbiter_line(arbiter: dict) -> str:
@@ -282,12 +269,8 @@ def _arbiter_line(arbiter: dict) -> str:
 
 
 def _open_question(cfg, records: list[dict], ticket: str) -> dict | None:
-    """The newest ``human_pause`` of the ticket with no ``resolution`` and no inbox answer."""
-    resolved = _resolved(cfg, records, ticket)
-    for record in reversed(records):
-        if record["type"] == "human_pause" and record.get("ticket") == ticket and record.get("id") not in resolved:
-            return record
-    return None
+    """The newest ``human_pause`` of the ticket neither answered nor relayed."""
+    return pause_mod.open_pause(records, ticket, relayed=_relayed(cfg, ticket))
 
 
 def _state(cfg, worker: dict) -> dict | None:
@@ -514,7 +497,7 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
 
 def _event_of(record: dict) -> str | None:
     kind, detail = record["type"], record.get("detail") or {}
-    if kind == "human_pause":
+    if kind == pause_mod.TYPE:
         return "question"
     if kind == "abort":
         return "aborted"
@@ -533,7 +516,7 @@ def _next_signal(cfg, worker: dict) -> dict | None:
     """The first waking record of the ticket not reported yet, in file order, by id."""
     records = signals.read(_slot_store(cfg, worker))
     seen = set(worker.setdefault("seen", []))
-    resolved = _resolved(cfg, records, worker["ticket"])
+    resolved = _settled(cfg, records, worker["ticket"])
     for record in records:
         ident = record.get("id")
         if ident is None or ident in seen or record.get("ticket") != worker["ticket"]:
@@ -555,7 +538,7 @@ def _next_signal(cfg, worker: dict) -> dict | None:
                 worker["branch"] = out.strip()  # what `prs` follows when there is no forge
         found = {"event": event, "ref": ident, "at": record.get("at"), "detail": detail}
         if event == "question":
-            found["arbiter"] = _arbiter(detail)  # advice for the human, never the answer
+            found["arbiter"] = pause_mod.arbiter_view(detail)  # advice for the human, never the answer
         return found
     return None
 
@@ -738,7 +721,7 @@ def status(cfg) -> dict:
             detail = question.get("detail") or {}
             row["open_question"] = {"ref": question["id"], "class": detail.get("class"),
                                     "question": _one_line(detail.get("question", ""))[:QUESTION_CUT],
-                                    "arbiter": _arbiter(detail)}
+                                    "arbiter": pause_mod.arbiter_view(detail)}
         rows.append(row)
     return {"workers": rows, "watcher": _watcher(cfg)}
 
@@ -1157,8 +1140,8 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
     mine = [r for r in records if r.get("ticket") == ticket and r.get("at")]
     if not mine:
         raise FleetError(f"no signals for {ticket} in {store}")
-    answered = {ref: r["at"] for ref, r in _answers(records).items() if r.get("at")}
-    pauses = [r for r in mine if r["type"] == "human_pause"]
+    answered = {ref: a["at"] for ref, a in pause_mod.answers(records).items() if a["at"]}
+    pauses = pause_mod.of(mine, ticket)
     waits = [(clock.parse(answered[p["id"]]) - clock.parse(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
     # An answer may come hours after the ticket's own last record (it is the human's time,
     # recorded under the pause's ref): without it the total could be smaller than the wait.

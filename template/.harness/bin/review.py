@@ -63,6 +63,7 @@ from pathlib import Path
 import clock
 import config
 import forge as forge_mod
+import pause as pause_mod
 import proc
 import receipt as receipt_mod
 import scan
@@ -85,12 +86,7 @@ DEFAULTS = {"forge": "github", "mode": "lenses", "model": "", "timeout": 1200, "
             "min_confidence": 60, "lens_workers": 6, "organiser_command": "", "node": "node",
             "builder_timeout": 300}
 LENSES = ("security", "requirements", "architecture", "test-coverage", "regression", "performance")
-#: Pause classes the arbiter never sees: they are the human's by definition.
-HUMAN_ONLY_CLASSES = frozenset({"merge", "foundation", "compliance", "adr"})
 ARBITER_DEFAULTS = {"enabled": False, "command": "", "model": "", "timeout": 600, "attempts": 1}
-#: A recorded question keeps its head and its tail: the options are at the end.
-QUESTION_CHARS = 8000
-QUESTION_TAIL = 2000
 
 _COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -941,8 +937,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     data = json.loads(read_input(path))
     if "shadow_judgements" in data:
         raise state_mod.StateError("shadow_judgements are retired with the shadow review; drop them")
-    answered = frozenset(r["id"] for r in signals.load(cfg)
-                         if r["type"] == "human_pause" and r.get("ticket") == ticket and r.get("resolved"))
+    answered = frozenset(pause_mod.answers(pause_mod.of(signals.load(cfg), ticket)))
     dispositions = validate_dispositions(receipt, data.get("dispositions"), answered)
     by_id = {f["id"]: f for f in receipt["findings"]}
     needs_user = [d["id"] for d in dispositions if d["disposition"] == "escalated"
@@ -1031,83 +1026,49 @@ def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
     return handoff
 
 
-def cut_question(question: str) -> tuple[str, int]:
-    """``question`` within ``QUESTION_CHARS``: the head and the last ``QUESTION_TAIL`` characters.
-
-    Returns the text and how many characters were cut (0 when none). The options sit at the
-    end of a question, so a plain head cut would drop the one part the human must see.
-    """
-    if len(question) <= QUESTION_CHARS:
-        return question, 0
-    cut = len(question) - QUESTION_CHARS
-    marker = f"\n… [{cut} characters cut] …\n"
-    head = QUESTION_CHARS - QUESTION_TAIL - len(marker)
-    return question[:head] + marker + question[-QUESTION_TAIL:], cut
+def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, question: str) -> dict:
+    """The arbiter's answer to one question: a reviewer session on ``arbiter-prompt.md``.
+    Raises ``ReviewBlockedError`` when it gives none, or one that fails the scan."""
+    text = (review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
+    prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
+                       handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
+                       escalate_categories=", ".join(settings(cfg)["always_escalate"]))
+    prompt = prompt.replace("{question}", question)
+    with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
+        answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
+                              validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp), tag="arbiter")
+    leaks = scan.find(cfg, "\n".join(_strings(answer)))
+    if leaks:
+        raise ReviewBlockedError(f"arbiter output failed the scan: {', '.join(leaks)}")
+    return answer
 
 
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
-    """Record a question for the human, with a second opinion when the arbiter is on. An arbiter
-    that fails or times out never blocks: the question is recorded without its advice.
+    """``h review arbitrate``: record a question for the human (``pause.ask``), with the arbiter's
+    second opinion when ``[review.arbiter]`` is on. An arbiter that fails or times out never
+    blocks: the question is recorded without its advice.
 
-    Records one ``human_pause`` {class, question, arbiter | arbiter_status}, prints its id and,
-    when there is one, a brief to attach to the question. The human answers in every class;
-    afterwards ``h signal resolve --ref <id> --as '<the answer>'``.
-
-    The question itself must pass the secret/personal-data scan, before anything is recorded: it
-    goes into the signal store, which the chore PR commits and pushes, so a secret in it would be
-    published. The agent rewords it and asks again.
+    Prints the pause id and, when there is one, a brief to attach to the question. The human
+    answers in every class; afterwards ``h signal resolve --ref <id> --as '<the answer>'``.
     """
-    if pause_class not in signals.PAUSE_CLASSES:
-        raise state_mod.StateError(f"class {pause_class!r} not in {sorted(signals.PAUSE_CLASSES)}")
-    question = question.strip()
-    if not question:
-        raise state_mod.StateError("the question is empty")
-    leaks = scan.find(cfg, question)
-    if leaks:
-        raise state_mod.StateError(f"the question failed the secret/personal-data scan: {', '.join(leaks)}; "
-                                   "reword it, never quote the flagged text")
-    st = state_mod.read(cfg, ticket)
     conf = arbiter_settings(cfg)
-    recorded, cut = cut_question(question)
+    consult = None
+    if conf["enabled"]:
+        def consult(st, text):
+            return _consult_arbiter(cfg, conf, ticket, pause_class, st, text)
+    asked = question.strip()
+    cut = pause_mod.cut_question(asked)[1]
+    record, answer = pause_mod.ask(cfg, ticket, pause_class, question, consult)
     if cut:
-        print(f"warning: the question is {len(question)} characters; {cut} were cut from its middle in the "
+        print(f"warning: the question is {len(asked)} characters; {cut} were cut from its middle in the "
               f"record (the first and last parts are kept). Shorten it if the middle matters.", file=sys.stderr)
-    detail: dict = {"class": pause_class, "question": recorded, "asked_at": clock.stamp()}
-    brief = ""
-    if pause_class in HUMAN_ONLY_CLASSES:
-        detail["arbiter_status"] = "human_only"
-    elif not conf["enabled"]:
-        detail["arbiter_status"] = "off"
-    elif st is None:
-        detail["arbiter_status"] = "unavailable"
-        detail["arbiter_reason"] = f"no ticket state for {ticket} (record a draft first: h state draft)"
-    else:
-        text = (review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
-        prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
-                           handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
-                           escalate_categories=", ".join(settings(cfg)["always_escalate"]))
-        prompt = prompt.replace("{question}", question)
-        try:
-            with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
-                answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
-                                      validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
-                                      tag="arbiter")
-            leaks = scan.find(cfg, "\n".join(_strings(answer)))
-            if leaks:
-                raise ReviewBlockedError(f"arbiter output failed the scan: {', '.join(leaks)}")
-            detail["arbiter"] = {k: v for k, v in answer.items() if k != "schema_version"}
-            brief = _arbiter_brief(conf, answer)
-        except ReviewBlockedError as exc:
-            detail["arbiter_status"] = "unavailable"
-            detail["arbiter_reason"] = str(exc)[:300]
-    pause = signals.emit(cfg, "human_pause", ticket, phase=(st or {}).get("phase"), detail=detail)
-    print(f"human_pause {pause['id']} ({pause_class})")
-    if brief:
-        print(brief)
+    print(f"human_pause {record['id']} ({pause_class})")
+    if answer:
+        print(_arbiter_brief(conf, answer))
         print("Attach this brief to the question. The human still decides.")
     else:
-        print(f"No arbiter answer ({detail['arbiter_status']}). Ask the human without one.")
-    print(f"After the answer: python3 .harness/bin/h signal resolve --ref {pause['id']} --as '<the answer>'")
+        print(f"No arbiter answer ({record['detail']['arbiter_status']}). Ask the human without one.")
+    print(f"After the answer: python3 .harness/bin/h signal resolve --ref {record['id']} --as '<the answer>'")
     return EXIT_OK
 
 

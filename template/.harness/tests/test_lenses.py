@@ -20,6 +20,7 @@ from test_review import PROOF, ReviewCase, quiet
 
 import config
 import canary
+import pause
 import review
 import signals
 import state
@@ -437,12 +438,12 @@ class Arbiter(LensCase):
             code, out = self.ask(question="Q: which one?\n" + body + options)
         self.assertEqual(code, 0, out)
         recorded = self.pause()["detail"]["question"]
-        self.assertLessEqual(len(recorded), review.QUESTION_CHARS)
+        self.assertLessEqual(len(recorded), pause.QUESTION_CHARS)
         self.assertTrue(recorded.startswith("Q: which one?"))
         self.assertTrue(recorded.endswith(options))
         self.assertRegex(recorded, r"… \[\d+ characters cut\] …")
         self.assertIn("were cut from its middle", err.getvalue() + str(out))
-        self.assertEqual(review.cut_question("short"), ("short", 0))
+        self.assertEqual(pause.cut_question("short"), ("short", 0))
 
     def test_a_second_opinion_is_attached_as_advice(self):
         self.enable()

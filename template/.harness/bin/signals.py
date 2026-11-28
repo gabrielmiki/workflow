@@ -305,6 +305,8 @@ def window(records: list[dict], *, last: int | None = None, since: str | None = 
 
 def summarize(records: list[dict], **selector) -> dict:
     """The counts and pairings a retro reads first; every group carries its record ids."""
+    import pause  # it records through this module
+
     tickets, picked = window(records, **selector)
     by_type: dict[str, int] = {}
     by_ticket: dict[str, dict[str, int]] = {}
@@ -334,13 +336,13 @@ def summarize(records: list[dict], **selector) -> dict:
         elif kind == "gate_failure":
             _group(gates, detail.get("check", "?"), rec)
             _group(causes, detail.get("cause") or "?", rec)
-        elif kind == "human_pause":
+        elif kind == pause.TYPE:
             _arbiter_tally(arbiter, detail, rec)
             _group(pauses, detail.get("class", "?"), rec)
             cell = pauses[detail.get("class", "?")]
             cell.setdefault("open", [])
             cell.setdefault("wait_minutes", [])
-            if not (rec.get("resolved") or "").strip():  # a blank answer settles nothing
+            if not pause.is_answer(rec.get("resolved")):
                 cell["open"].append(rec["id"])
             else:
                 waited = _minutes(rec.get("at"), rec.get("resolved_at"))
@@ -428,8 +430,10 @@ def _arbiter_tally(arbiter: dict, detail: dict, rec: dict) -> None:
     Agreement is read from the answer text: it counts when the resolution starts with the
     arbiter's option label (``A``, ``A: ...``, ``1 - ...``). An answer in prose is neither.
     """
-    status = detail.get("arbiter_status") or ("answered" if detail.get("arbiter") else None)
-    if status is None:
+    import pause
+
+    status = pause.arbiter_view(detail)["status"]
+    if status == "not_recorded":
         return
     arbiter["by_status"][status] = arbiter["by_status"].get(status, 0) + 1
     answer = detail.get("arbiter")

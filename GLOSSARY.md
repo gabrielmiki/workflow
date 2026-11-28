@@ -125,6 +125,14 @@ The per-checkout file of signals; the retro's only input.
 A signal recording a question only the human can answer, and later its answer.
 _Avoid_: question, escalation (for the record)
 
+**Answered**:
+A human pause with a non-blank answer recorded; a later answer replaces an earlier one.
+_Avoid_: resolved (for a pause)
+
+**Relayed**:
+A human pause whose answer the fleet lead holds but the worker has not recorded yet: no longer
+waiting on the human, not yet answered.
+
 **Retro**:
 The loop that proposes harness changes from the signals; the human approves each one.
 

@@ -46,6 +46,7 @@ import sys
 
 import actrace
 import clock
+import pause as pause_mod
 import proc
 import review
 import scope
@@ -118,8 +119,9 @@ def g1_verdicts(ticket: str, records: list[dict]) -> list[dict]:
 
 
 def g1_exception(ticket: str, records: list[dict], after: str) -> str | None:
-    pauses = [r for r in records if r["type"] == "human_pause" and r["ticket"] == ticket
-              and r.get("phase") == "g1" and r["at"] >= after and (r.get("resolved") or "").strip()]
+    mine = pause_mod.of(records, ticket)
+    answered = pause_mod.answers(mine)
+    pauses = [r for r in mine if r.get("phase") == "g1" and r["at"] >= after and r["id"] in answered]
     return pauses[-1]["id"] if pauses else None
 
 
