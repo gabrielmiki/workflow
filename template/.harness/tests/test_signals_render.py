@@ -53,6 +53,15 @@ class Signals(RepoCase):
         with self.assertRaises(signals.SignalError):
             signals.resolve(self.cfg, "nope", "x")
 
+    def test_a_blank_answer_settles_no_question(self):
+        pause = signals.emit(self.cfg, "human_pause", "T-1", detail={"class": "technical", "question": "q?"})
+        with self.assertRaises(signals.SignalError):
+            signals.resolve(self.cfg, pause["id"], "  ")
+        # one already in a store (written before resolve refused it) still leaves the question open
+        signals.emit(self.cfg, "resolution", "-", detail={"ref": pause["id"], "resolution": ""})
+        self.assertEqual(signals.summarize(signals.load(self.cfg))["human_pauses"]["technical"]["open"],
+                         [pause["id"]])
+
     def test_corrupt_lines_are_skipped_and_missing_store_is_empty(self):
         self.assertEqual(signals.load(self.cfg), [])
         signals.emit(self.cfg, "abort", "T-1")

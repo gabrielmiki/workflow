@@ -142,6 +142,13 @@ class G1Routes(AuditCase):
         self.assertTrue(result["ok"], result["findings"])
         self.assertEqual(result["exceptions"][0]["pause"], pause)
 
+    def test_a_blank_answer_to_a_g1_pause_is_no_exception(self):
+        self.g1("BLOCKED")
+        pause = signals.emit(self.cfg, "human_pause", "T-1", phase="g1",
+                             detail={"class": "technical", "question": "go on without G1?"})["id"]
+        signals.emit(self.cfg, "resolution", "-", detail={"ref": pause, "resolution": " "})
+        self.assertIn("gate_red:G1", self.checks(self.run_audit()))
+
     def test_without_routes_a_pass_needs_a_probe(self):
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
         self.green()

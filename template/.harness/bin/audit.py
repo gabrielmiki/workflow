@@ -119,7 +119,7 @@ def g1_verdicts(ticket: str, records: list[dict]) -> list[dict]:
 
 def g1_exception(ticket: str, records: list[dict], after: str) -> str | None:
     pauses = [r for r in records if r["type"] == "human_pause" and r["ticket"] == ticket
-              and r.get("phase") == "g1" and r["at"] >= after and r.get("resolved") is not None]
+              and r.get("phase") == "g1" and r["at"] >= after and (r.get("resolved") or "").strip()]
     return pauses[-1]["id"] if pauses else None
 
 

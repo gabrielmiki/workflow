@@ -174,6 +174,8 @@ def resolve(cfg, ref: str, resolution: str) -> dict:
     now = clock.stamp()
     detail = {"ref": ref, "resolution": resolution}
     if by_id[ref].get("type") == "human_pause":
+        if not (resolution or "").strip():
+            raise SignalError(f"{ref} is a question for the human: resolve it with the answer, not a blank")
         detail["answered_at"] = now
     return emit(cfg, "resolution", "-", detail=detail, at=now)
 
@@ -338,7 +340,7 @@ def summarize(records: list[dict], **selector) -> dict:
             cell = pauses[detail.get("class", "?")]
             cell.setdefault("open", [])
             cell.setdefault("wait_minutes", [])
-            if rec.get("resolved") is None:
+            if not (rec.get("resolved") or "").strip():  # a blank answer settles nothing
                 cell["open"].append(rec["id"])
             else:
                 waited = _minutes(rec.get("at"), rec.get("resolved_at"))

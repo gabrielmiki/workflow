@@ -295,6 +295,12 @@ class Events(FleetCase):
         self.assertIsNone(self.event()["event"])
         self.assertNotIn("open_question", fleet.status(self.cfg)["workers"][0])
 
+    def test_a_blank_answer_leaves_the_question_open(self):
+        pause = self.emit(self.scfg, "human_pause", **{"class": "technical", "question": "A or B?"})
+        signals.emit(self.scfg, "resolution", "-", detail={"ref": pause["id"], "resolution": ""})
+        self.assertEqual(self.event()["event"], "question")
+        self.assertEqual(fleet.status(self.cfg)["workers"][0]["open_question"]["ref"], pause["id"])
+
     def test_done_then_chore_pr_from_git(self):
         remote = self.root.parent / f"{self.root.name}-remote.git"
         self.addCleanup(shutil.rmtree, remote, ignore_errors=True)

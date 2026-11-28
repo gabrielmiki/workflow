@@ -254,8 +254,14 @@ def _answered(cfg, ticket: str) -> set:
     return {p.stem.removeprefix(f"{ticket}-") for p in (fleet_dir(cfg) / "inbox").glob(f"{ticket}-*.md")}
 
 
+def _answers(records: list[dict]) -> dict[str, dict]:
+    """The resolutions that answer: a blank one settles no question."""
+    return {ref: r for ref, r in signals.resolutions(records).items()
+            if ((r.get("detail") or {}).get("resolution") or "").strip()}
+
+
 def _resolved(cfg, records: list[dict], ticket: str) -> set:
-    return set(signals.resolutions(records)) | _answered(cfg, ticket)
+    return set(_answers(records)) | _answered(cfg, ticket)
 
 
 def _arbiter(detail: dict) -> dict:
@@ -1151,7 +1157,7 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
     mine = [r for r in records if r.get("ticket") == ticket and r.get("at")]
     if not mine:
         raise FleetError(f"no signals for {ticket} in {store}")
-    answered = {ref: r["at"] for ref, r in signals.resolutions(records).items() if r.get("at")}
+    answered = {ref: r["at"] for ref, r in _answers(records).items() if r.get("at")}
     pauses = [r for r in mine if r["type"] == "human_pause"]
     waits = [(clock.parse(answered[p["id"]]) - clock.parse(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
     # An answer may come hours after the ticket's own last record (it is the human's time,
