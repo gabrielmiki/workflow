@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import clock
@@ -204,6 +205,11 @@ def report(cfg, label: str, rc: int, output: str, command: str | None = None) ->
     if tail:
         out += ["--- tail ---", *tail]
     return "\n".join(out)
+
+
+def read_input(path: Path | str) -> str:
+    """A ``--file``-style value; ``-`` is stdin, so an armed run needs no file to write."""
+    return sys.stdin.read() if str(path) == "-" else Path(path).read_text(encoding="utf-8")
 
 
 def git(cwd: Path, *args: str) -> tuple[int, str]:

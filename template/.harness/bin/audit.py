@@ -49,7 +49,6 @@ import gates
 import proc
 import production
 import proofs
-import review
 import scope
 import signals
 import state as state_mod
@@ -153,6 +152,40 @@ def signal_detail(result: dict) -> dict:
     return detail
 
 
+def run(cfg, ticket: str, read_body, base: str | None = None, forced: bool = False) -> dict:
+    """Audit ``ticket``, record the ``run_audit`` signal and return the record as printed.
+
+    ``read_body()`` gives the PR body draft; it is called only once the ticket is known to be
+    armed, since stdin may never close. The record carries the whole verdict: ``ok`` and the
+    findings, ``report_only`` (forced by the caller, or the warm-up), ``forced``, the ``head`` it
+    ran on, or the ``error`` that stopped it. :func:`not_passing` reads it back; :func:`exit_code`
+    turns it into the command's exit.
+    """
+    try:
+        st = state_mod.read(cfg, ticket)
+        if st is None or st.get("status") == "draft":
+            raise AuditError(f"no armed state for {ticket}")
+        result = audit(cfg, ticket, read_body(), base)
+    except (AuditError, OSError, state_mod.StateError, actrace.TraceError, ValueError) as exc:
+        result = {"ok": False, "ticket": ticket, "error": str(exc), "head": proc.head(cfg.root)}
+    else:
+        warmup = settings(cfg)["warmup"]
+        result["report_only"] = forced or audited_before(cfg, ticket) < warmup
+        result["forced"], result["head"] = forced, proc.head(cfg.root)
+        if result["report_only"] and not forced:
+            result["note"] = f"warm-up: report-only until {warmup} tickets have been audited"
+    signals.emit_or_warn(cfg, "h audit", "run_audit", ticket, "close", signal_detail(result))
+    return result
+
+
+def exit_code(result: dict) -> int:
+    """``0`` clean or report-only, ``1`` findings, ``2`` could not audit (report-only never
+    turns 2 into 0)."""
+    if "error" in result:
+        return 2
+    return 0 if result["ok"] or result["report_only"] else 1
+
+
 def main(cfg, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="h audit", description="check a run's gate claims")
     parser.add_argument("ticket")
@@ -163,22 +196,6 @@ def main(cfg, argv: list[str]) -> int:
         args = parser.parse_args(argv)
     except SystemExit:
         return 2
-    try:
-        st = state_mod.read(cfg, args.ticket)
-        if st is None or st.get("status") == "draft":  # before reading stdin, which may never close
-            raise AuditError(f"no armed state for {args.ticket}")
-        body = review.read_input(args.pr_body)
-        result = audit(cfg, args.ticket, body, args.base)
-    except (AuditError, OSError, state_mod.StateError, actrace.TraceError, ValueError) as exc:
-        result = {"ok": False, "ticket": args.ticket, "error": str(exc), "head": proc.head(cfg.root)}
-        print(json.dumps(result, indent=2, sort_keys=True))
-        signals.emit_or_warn(cfg, "h audit", "run_audit", args.ticket, "close", signal_detail(result))
-        return 2
-    warmup = settings(cfg)["warmup"]
-    result["report_only"] = args.report_only or audited_before(cfg, args.ticket) < warmup
-    result["forced"], result["head"] = args.report_only, proc.head(cfg.root)
-    if result["report_only"] and not args.report_only:
-        result["note"] = f"warm-up: report-only until {warmup} tickets have been audited"
+    result = run(cfg, args.ticket, lambda: proc.read_input(args.pr_body), args.base, args.report_only)
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
-    signals.emit_or_warn(cfg, "h audit", "run_audit", args.ticket, "close", signal_detail(result))
-    return 0 if result["ok"] or result["report_only"] else 1
+    return exit_code(result)

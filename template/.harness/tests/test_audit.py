@@ -208,6 +208,27 @@ class Cli(AuditCase):
         self.assertIn("error", result)
 
 
+class Run(AuditCase):
+    """The verdict without argv: what the record says and what the command exits."""
+
+    def test_the_record_carries_the_whole_verdict(self):
+        body = lambda: "no table"  # noqa: E731
+        warm = audit.run(self.cfg, "T-1", body, base="main")
+        self.assertEqual((warm["report_only"], warm["forced"], audit.exit_code(warm)), (True, False, 0))
+        self.assertIn("warm-up", warm["note"])
+        self.assertIsNone(audit.not_passing(self.cfg, "T-1"))
+        forced = audit.run(self.cfg, "T-1", body, base="main", forced=True)
+        self.assertEqual((forced["report_only"], forced["forced"], audit.exit_code(forced)), (True, True, 0))
+        self.assertIn("did not pass", audit.not_passing(self.cfg, "T-1"))
+
+    def test_the_body_is_not_read_for_a_ticket_that_is_not_armed(self):
+        def body():
+            raise AssertionError("read")
+        result = audit.run(self.cfg, "T-9", body)
+        self.assertEqual(audit.exit_code(result), 2)
+        self.assertIn("no armed state", result["error"])
+
+
 class Prompt(unittest.TestCase):
     def test_close_audits_before_pushing(self):
         text = (TEMPLATE / ".claude/commands/ticket-close.md").read_text(encoding="utf-8")

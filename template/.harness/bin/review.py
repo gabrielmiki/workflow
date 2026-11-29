@@ -414,11 +414,6 @@ def _stderr_tail(cfg, stderr: str | None) -> str:
     return f" (stderr withheld: {', '.join(hits)})" if hits else f" (stderr: {tail})"
 
 
-def read_input(path: Path) -> str:
-    """A ``--file``/``--ac-file`` value; ``-`` is stdin, so an armed run needs no file to write."""
-    return sys.stdin.read() if str(path) == "-" else Path(path).read_text(encoding="utf-8")
-
-
 NO_AC_TEXT = "Acceptance criteria were not provided. Review for correctness against the diff.\n"
 NO_FOCUS_TEXT = "No project invariants are declared.\n"
 
@@ -661,7 +656,7 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     conf = settings(cfg)
     head, base = view["headRefOid"], view["baseRefOid"]
     diff = forge.diff(pr, view)
-    ac_text = read_input(ac_file) if ac_file is not None else NO_AC_TEXT
+    ac_text = proc.read_input(ac_file) if ac_file is not None else NO_AC_TEXT
     worktree = _checkout(cfg, head)
     try:
         run = _lens_review if conf["mode"] == "lenses" else _single_pass
@@ -934,7 +929,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.PUBLISHED):
         raise state_mod.StateError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
-    data = json.loads(read_input(path))
+    data = json.loads(proc.read_input(path))
     if "shadow_judgements" in data:
         raise state_mod.StateError("shadow_judgements are retired with the shadow review; drop them")
     answered = frozenset(pause_mod.answers(pause_mod.of(signals.load(cfg), ticket)))
@@ -1146,7 +1141,7 @@ def main(cfg, argv: list[str], forge=None) -> int:
         if args.cmd == "final":
             return final(cfg, forge, args.ticket)
         if args.cmd == "arbitrate":
-            return arbitrate(cfg, args.ticket, args.pause_class, read_input(args.question_file))
+            return arbitrate(cfg, args.ticket, args.pause_class, proc.read_input(args.question_file))
         if args.cmd == "canary":
             import canary  # its own module; it imports this one
 
