@@ -36,6 +36,7 @@ import argparse
 import sys
 
 import actrace
+import gate
 import proc
 import scope
 import signals
@@ -179,18 +180,8 @@ def main(cfg, argv: list[str]) -> int:
         if stop is not None:
             return stop
 
-    red = []
-    for name, command, cause in checks:
-        with proc.running(cfg, f"commit:{name}") as run:
-            rc, out = proc.sh(command, cfg.root)
-            run.rc = rc
-        print(proc.report(cfg, name, rc, out, command))
-        if rc != 0:
-            red.append(name)
-            detail = {"check": name, "rc": rc, "cause": cause, "detail": out.strip()[-proc.DETAIL_CHARS:]}
-            if args.ac:
-                detail["ac"] = args.ac
-            signals.emit_or_warn(cfg, "h commit", "gate_failure", args.ticket, st.get("phase"), detail)
+    red = gate.run_checks(cfg, args.ticket, st.get("phase"), checks, marker="commit", source="h commit",
+                          extra={"ac": args.ac} if args.ac else None)
 
     if red and args.ac:
         state_mod.bump(cfg, args.ticket, "commit_refusals", key=args.ac)

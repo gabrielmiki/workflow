@@ -155,6 +155,44 @@ def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None
                          + f". Run {gates.RUN[first].replace('<ID>', ticket)} first (cheapest first)")
 
 
+def run_checks(cfg, ticket: str, phase: str | None, checks, *, marker: str, source: str,
+               check_prefix: str = "", extra: dict | None = None) -> list[str]:
+    """Run each ``(name, command, cause)`` from the repo root and return the red names, in order.
+
+    Every check runs, even after a red one. Each runs under a ``proc.running`` marker named
+    ``<marker>:<name>`` (the fleet reads it), prints ``proc.report``, and a red one emits a
+    ``gate_failure`` ``{check: <check_prefix><name>, rc, cause, detail, **extra}`` as ``source``.
+    """
+    red = []
+    for name, command, cause in checks:
+        with proc.running(cfg, f"{marker}:{name}") as run:
+            rc, out = proc.sh(command, cfg.root)
+            run.rc = rc
+        print(proc.report(cfg, name, rc, out, command))
+        if rc != 0:
+            red.append(name)
+            detail = {"check": f"{check_prefix}{name}", "rc": rc, "cause": cause,
+                      "detail": out.strip()[-proc.DETAIL_CHARS:], **(extra or {})}
+            signals.emit_or_warn(cfg, source, "gate_failure", ticket, phase, detail)
+    return red
+
+
+def _run_scanners(cfg, checks) -> list[str]:
+    """The security scanners: their output is evidence for security-reviewer, printed whole
+    (its tail), never summarised and never a ``gate_failure``."""
+    red = []
+    for name, command, _ in checks:
+        with proc.running(cfg, f"security:{name}") as run:
+            rc, out = proc.sh(command, cfg.root)
+            run.rc = rc
+        print(f"==> {name}: rc={rc}  ({command})")
+        if out.strip():
+            print(out.rstrip()[-TAIL:])
+        if rc != 0:
+            red.append(name)
+    return red
+
+
 def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None:
@@ -173,24 +211,11 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         result = {"ok": True, "ran": [], "note": label}
         gates.record(cfg, ticket, RECORD[scope], result)
         return result
-    red = []
-    for name, command, cause in checks:
-        with proc.running(cfg, f"{scope}:{name}") as run:
-            rc, out = proc.sh(command, cfg.root)
-            run.rc = rc
-        if scope == "security":
-            # Scanner output is evidence for security-reviewer: printed, not summarised.
-            print(f"==> {name}: rc={rc}  ({command})")
-            if out.strip():
-                print(out.rstrip()[-TAIL:])
-        else:
-            print(proc.report(cfg, name, rc, out, command))
-        if rc != 0:
-            red.append(name)
-            if scope != "security":
-                signals.emit_or_warn(cfg, "h gate", "gate_failure", ticket, st.get("phase"),
-                                     {"check": f"{scope}:{name}", "rc": rc, "cause": cause,
-                                      "detail": out.strip()[-proc.DETAIL_CHARS:]})
+    if scope == "security":
+        red = _run_scanners(cfg, checks)
+    else:
+        red = run_checks(cfg, ticket, st.get("phase"), checks, marker=scope, source="h gate",
+                         check_prefix=f"{scope}:")
     result = {"ok": not red, "ran": [n for n, *_ in checks], "red": red}
     gates.record(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")
