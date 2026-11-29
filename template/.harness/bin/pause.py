@@ -140,6 +140,14 @@ def waits(records: list[dict]) -> dict[str, float]:
     return out
 
 
+def spans(records: list[dict], ticket: str) -> list[tuple[str, str | None]]:
+    """``(asked, answered)`` for each of the ticket's pauses that has a time, in the order given;
+    ``answered`` is ``None`` while the pause is open (or its answer has no time).
+    Takes records as :func:`answers` does."""
+    got = answers(records)
+    return [(p["at"], (got.get(p["id"]) or {}).get("at")) for p in of(records, ticket) if p.get("at")]
+
+
 def open_pause(records: list[dict], ticket: str, relayed=frozenset()) -> dict | None:
     """The ticket's newest pause that is neither answered nor ``relayed``."""
     settled = set(answers(records)) | set(relayed)

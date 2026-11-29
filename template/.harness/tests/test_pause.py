@@ -59,6 +59,21 @@ class Answers(RepoCase):
                 self.assertEqual(list(found), [first])
                 self.assertEqual(found[first]["text"], "B")
                 self.assertIsNotNone(found[first]["at"])
+        # The answer names the resolution that gave it; folded records keep only the answer.
+        latest = [r for r in signals.read(self.cfg.signals_store) if r["type"] == "resolution"][-2]
+        self.assertEqual(pause.answers(signals.read(self.cfg.signals_store))[first]["id"], latest["id"])
+        self.assertIsNone(pause.answers(signals.load(self.cfg))[first]["id"])
+
+    def test_spans_run_from_each_question_to_its_answer_or_stay_open(self):
+        answered, still_open, _ = self.ask(), self.ask(), self.ask("T-2")
+        signals.resolve(self.cfg, answered, "go on")
+        for records in (signals.read(self.cfg.signals_store), signals.load(self.cfg)):
+            with self.subTest(len(records)):
+                at = {r["id"]: r["at"] for r in records if r["type"] == pause.TYPE}
+                found = pause.spans(records, "T-1")
+                self.assertEqual([asked for asked, _ in found], [at[answered], at[still_open]])
+                self.assertIsNotNone(found[0][1])
+                self.assertIsNone(found[1][1])
 
     def test_the_wait_runs_from_the_question_to_the_answer_that_settled_it(self):
         answered, still_open = self.ask(), self.ask()

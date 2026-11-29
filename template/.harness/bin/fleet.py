@@ -1132,28 +1132,26 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
     mine = [r for r in records if r.get("ticket") == ticket and r.get("at")]
     if not mine:
         raise FleetError(f"no signals for {ticket} in {store}")
-    answered = {ref: a["at"] for ref, a in pause_mod.answers(records).items() if a["at"]}
     pauses = pause_mod.of(mine, ticket)
     waited = pause_mod.waits(records)
     waits = [waited[p["id"]] for p in pauses if p["id"] in waited]
     # An answer may come hours after the ticket's own last record (it is the human's time,
     # recorded under the pause's ref): without it the total could be smaller than the wait.
-    times = [clock.parse(r["at"]) for r in mine] + [clock.parse(answered[p["id"]]) for p in pauses if p.get("id") in answered]
+    times = [clock.parse(r["at"]) for r in mine] + [clock.parse(done) for _, done in pause_mod.spans(records, ticket) if done]
     return {"ticket": ticket, "total_minutes": _minutes(min(times), max(times)),
             "human_wait_minutes": int(sum(waits) // 60), "pauses": len(pauses), "open_pauses": len(pauses) - len(waits),
             "failed_attempts": sum(1 for r in mine if r["type"] == "ac_iteration"),
-            "unattributed_gaps": unattributed_gaps(records, mine, pauses, answered, settings(cfg)["gap_minutes"])}
+            "unattributed_gaps": unattributed_gaps(records, mine, ticket, settings(cfg)["gap_minutes"])}
 
 
-def unattributed_gaps(records: list[dict], mine: list[dict], pauses: list[dict], answered: dict,
-                      gap_minutes: int) -> list[dict]:
+def unattributed_gaps(records: list[dict], mine: list[dict], ticket: str, gap_minutes: int) -> list[dict]:
     """Silences longer than ``gap_minutes`` that no open pause accounts for.
 
     The wait between a question and its answer is the human's. A ticket can also sit with no
     question open (a merge nobody came for, a long gate, a stalled worker). That time is not
     guessed to be anyone's: it is listed, with the record on each side, for a human to label.
     """
-    refs = {p.get("id") for p in pauses}
+    refs = {p.get("id") for p in pause_mod.of(records, ticket)}
     # Each answer is a point in time too: the human's, recorded under the pause's ref.
     answers = [{"id": a["id"], "at": a["at"]} for ref, a in pause_mod.answers(records).items()
                if ref in refs and a["at"]]
@@ -1162,7 +1160,8 @@ def unattributed_gaps(records: list[dict], mine: list[dict], pauses: list[dict],
         if id(record) not in seen:
             seen.add(id(record))
             points.append(record)
-    open_spans = [(clock.parse(p["at"]), clock.parse(answered[p["id"]]) if p.get("id") in answered else None) for p in pauses]
+    open_spans = [(clock.parse(asked), clock.parse(done) if done else None)
+                  for asked, done in pause_mod.spans(records, ticket)]
     gaps = []
     for before, after in itertools.pairwise(points):
         start, end = clock.parse(before["at"]), clock.parse(after["at"])
