@@ -8,7 +8,9 @@ reads the same:
     none → pending → published → disposed → final → merged
                   ↘ blocked (replaces the receipt; a re-run starts again)
 
-No I/O: callers read the state and write the receipt back.
+Each step is written by its move (:func:`pending` … :func:`merged`), which returns the next
+receipt; only the moves write the step keys. No I/O: callers read the state, pass the time in and
+write the receipt back.
 """
 
 from __future__ import annotations
@@ -47,6 +49,38 @@ def phase(receipt: dict) -> str:
     if "dispositions" in receipt:
         return DISPOSED
     return PUBLISHED
+
+
+def pending(review: dict, at: str) -> dict:
+    """A review just run, not yet published: its fields (pr, heads, findings, …) and when."""
+    return {**review, "outcome": PENDING, "reviewed_at": at}
+
+
+def blocked(pr, head: str | None, reason: str, at: str) -> dict:
+    """Replaces the receipt: nothing was published, and a re-run starts again."""
+    return {"outcome": BLOCKED, "pr": pr, "reviewed_sha": head, "reason": reason, "at": at}
+
+
+def published(receipt: dict, review_id, comment_ids: dict, at: str) -> dict:
+    return {**receipt, "outcome": PUBLISHED, "review_id": review_id, "comment_ids": comment_ids,
+            "published_at": at}
+
+
+def disposed(receipt: dict, dispositions: list[dict], head: str, comment_id, needs_user: list[str]) -> dict:
+    """The implementer's dispositions at ``head``. A dispose after ``final`` reopens the receipt."""
+    return {**reopened(receipt), "dispositions": dispositions, "final_head": head,
+            "disposed_head": first_dispose_head(receipt, head), "disposition_comment_id": comment_id,
+            "disposition_key": disposition_key(receipt, dispositions), "needs_user": needs_user}
+
+
+def final(receipt: dict, head: str, at: str) -> dict:
+    """The head the human will merge."""
+    return {**receipt, "final_head": head, "final_at": at}
+
+
+def merged(receipt: dict, merge_commit: str, at: str) -> dict:
+    """The merge verified in the default branch."""
+    return {**receipt, "merge_commit": merge_commit, "merged_verified_at": at}
 
 
 def reached(receipt: dict, step: str) -> bool:

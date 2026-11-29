@@ -39,7 +39,7 @@ Forges: ``github`` (through ``gh``) and ``none`` (no PR host: the review is of t
 against the default branch, recorded in the state and printed, never posted).
 
 The receipt lives in the ticket state under ``review``, written through ``state.record_review``;
-``receipt.py`` knows its keys and the step it has reached.
+``receipt.py`` knows its keys, writes them through its moves and says the step it has reached.
 
 Exit codes: 0 ok · 1 canary missed a defect · 2 usage/state error · 3 review blocked · 4 paused
 for the human.
@@ -684,9 +684,10 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     commentable = commentable_lines(diff)
     findings = [{**f, "inline": f["line"] is not None and f["line"] in commentable.get(f["file"], set())}
                 for f in result.pop("findings")]
-    return {"outcome": "pending", "mode": conf["mode"], "pr": pr, "repo": view["repo"], "forge": forge.name,
-            "model": conf["model"], "base_sha": base, "reviewed_sha": head, **result, "findings": findings,
-            "summary_only": [f["id"] for f in findings if not f["inline"]], "reviewed_at": clock.stamp()}
+    return receipt_mod.pending({"mode": conf["mode"], "pr": pr, "repo": view["repo"], "forge": forge.name,
+                                "model": conf["model"], "base_sha": base, "reviewed_sha": head, **result,
+                                "findings": findings, "summary_only": [f["id"] for f in findings if not f["inline"]]},
+                               clock.stamp())
 
 
 def _label(f: dict) -> str:
@@ -767,8 +768,8 @@ def publish(cfg, forge, receipt: dict) -> dict:
             posted = post(receipt)
         existing = forge.find_review(receipt) or (posted, {})
     review_id, ids = existing
-    return {**receipt, "outcome": "published", "review_id": review_id,
-            "comment_ids": {k: v for k, v in ids.items() if k.startswith("F-")}, "published_at": clock.stamp()}
+    return receipt_mod.published(receipt, review_id, {k: v for k, v in ids.items() if k.startswith("F-")},
+                                 clock.stamp())
 
 
 def _require_in_review(cfg, ticket: str) -> dict:
@@ -806,8 +807,7 @@ def review(cfg, forge, ticket: str, pr: int, ac_file: Path | None = None) -> int
         receipt = publish(cfg, forge, receipt)
         state_mod.record_review(cfg, ticket, receipt)
     except ReviewBlockedError as exc:
-        state_mod.record_review(cfg, ticket, {"outcome": "blocked", "pr": pr, "reviewed_sha": head,
-                                              "reason": str(exc), "at": clock.stamp()})
+        state_mod.record_review(cfg, ticket, receipt_mod.blocked(pr, head, str(exc), clock.stamp()))
         signals.emit(cfg, "review_verdict", ticket, phase="pr-review",
                      detail={"outcome": "blocked", "pr": pr, "sha": head or "", "reason": str(exc)})
         print(f"BLOCKED: {exc}", file=sys.stderr)
@@ -978,9 +978,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
             "pr": receipt["pr"], "reviewed_sha": sha, "final_head": head, "disposed_head": disposed_head,
             "counts": {k: sum(1 for d in dispositions if d["disposition"] == k) for k in sorted(DISPOSITIONS)},
             "needs_user": needs_user, "findings": records, "by_lens": _by_lens(records)})
-    state_mod.record_review(cfg, ticket, {**receipt_mod.reopened(receipt), "dispositions": dispositions, "final_head": head,
-                                          "disposed_head": disposed_head, "disposition_comment_id": comment_id,
-                                          "disposition_key": key, "needs_user": needs_user})
+    state_mod.record_review(cfg, ticket, receipt_mod.disposed(receipt, dispositions, head, comment_id, needs_user))
     if needs_user:
         print(f"PAUSED: a human must decide on {', '.join(needs_user)} before merge. Record each question "
               f"with: h review arbitrate {ticket} --class technical --question-file -", file=sys.stderr)
@@ -1002,7 +1000,7 @@ def final(cfg, forge, ticket: str) -> int:
         raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
     head = forge.view(receipt["pr"])["headRefOid"]
     moved = head != receipt_mod.final_baseline(receipt)
-    state_mod.record_review(cfg, ticket, {**receipt, "final_head": head, "final_at": clock.stamp()})
+    state_mod.record_review(cfg, ticket, receipt_mod.final(receipt, head, clock.stamp()))
     signals.emit(cfg, "review_final", ticket, phase="pr-review", detail={
         "pr": receipt["pr"], "reviewed_sha": receipt["reviewed_sha"], "final_head": head,
         "moved_after_dispose": moved,
@@ -1099,7 +1097,7 @@ def finalize(cfg, forge, ticket: str) -> int:
     merged, merge = forge.merged(receipt)
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
-    state_mod.record_review(cfg, ticket, {**receipt, "merge_commit": merge, "merged_verified_at": clock.stamp()})
+    state_mod.record_review(cfg, ticket, receipt_mod.merged(receipt, merge, clock.stamp()))
     state_mod.set_status(cfg, ticket, "done", reason=f"PR #{receipt['pr']} merged as {merge}")
     released = state_mod.release(cfg, ticket)
     print(f"{ticket} -> done (PR #{receipt['pr']} merged as {(merge or '?')[:12]})"
@@ -1109,8 +1107,8 @@ def finalize(cfg, forge, ticket: str) -> int:
 
 def show(cfg, ticket: str) -> int:
     st = state_mod.read(cfg, ticket)
-    receipt = (st or {}).get("review")
-    if receipt is None:
+    receipt = receipt_mod.of(st)
+    if not receipt:
         print(f"{ticket}: no review recorded", file=sys.stderr)
         return EXIT_USAGE
     print(json.dumps(receipt, indent=2, sort_keys=True))
