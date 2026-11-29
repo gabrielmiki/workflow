@@ -11,7 +11,8 @@ One module from the declaration to the judgement:
   what is missing, red, stale or unproven, and what the human accepted.
 
 Routes: ``probe`` (the running app, through ``[runtime] probe``); ``pin+mutant`` (a static pin
-or a test-only seam, shown able to fail on a saved broken variant by ``h mutant``); ``none``
+or a test-only seam, shown able to fail on a saved broken variant by ``h mutant`` and passing
+in G1's own run); ``none``
 (nothing: the human accepts the gap, with a written reason). "Can a test be written?"
 (normalize) and "can G1 observe it?" are two questions; the route answers the second before
 the code exists.
@@ -28,8 +29,10 @@ EVALUATOR = "runtime-evaluator"
 ROUTES = ("probe", "pin+mutant", "none")
 #: A reason must say what cannot be observed and what would make it observable.
 MIN_REASON_CHARS = 20
-#: The evidence source each route needs in the AC's own result.
-ROUTE_EVIDENCE = {"probe": {"probe"}, "pin+mutant": {"mutant"}}
+#: The evidence sources each route needs in the AC's own result. A pin needs its own test run in
+#: G1 as well as the mutant: a ``killed`` record shows the pin as it was then, and a later change to
+#: the test is no production commit, so it would not make that record stale.
+ROUTE_EVIDENCE = {"probe": {"probe"}, "pin+mutant": {"test", "mutant"}}
 
 
 def declaration_error(ids: list[str], routes: dict, reasons: dict, runtime: bool) -> str | None:

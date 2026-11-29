@@ -213,7 +213,7 @@ class Judgement(RepoCase):
 
     def test_a_pin_needs_a_fresh_killed_mutant(self):
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
-        reported = {"route": "pin+mutant", "sources": ["mutant"]}
+        reported = {"route": "pin+mutant", "sources": ["mutant", "test"]}
 
         def why(since=None):
             return proofs.unproven(state.read(self.cfg, "T-1"), "AC-01", "pin+mutant", "pass", reported, since)
@@ -223,5 +223,7 @@ class Judgement(RepoCase):
         self.assertIsNone(why())
         later = clock.now() + datetime.timedelta(minutes=5)
         self.assertIn("older than the last production commit", why(later))
+        only_mutant = {"route": "pin+mutant", "sources": ["mutant"]}
+        self.assertIn("has no test evidence", proofs.unproven({}, "AC-01", "pin+mutant", "pass", only_mutant, None))
         self.assertIn("judged by probe", proofs.unproven({}, "AC-01", "pin+mutant", "pass", {"route": "probe"}, None))
         self.assertIn("must be accepted_gap", proofs.unproven({}, "AC-01", "none", "pass", None, None))

@@ -102,7 +102,7 @@ application, and your only output is
 
 **Record each source truthfully.** With routes, the run audit compares every AC's route and
 sources with the routes the state declares, and refuses a `PASS` in which a `probe` AC has no
-`probe` evidence or a `pin+mutant` AC has no `mutant` evidence. Without routes, when the changed
+`probe` evidence or a `pin+mutant` AC lacks `test` evidence (the pin, run by you) or `mutant` evidence. Without routes, when the changed
 files include production code and no AC has `probe` evidence, the verdict cannot be `PASS`; the
 one exception is a ticket whose changed files are all tests.
 
