@@ -181,7 +181,9 @@ def main(cfg, argv: list[str]) -> int:
 
     red = []
     for name, command, cause in checks:
-        rc, out = proc.sh(command, cfg.root)
+        with proc.running(cfg, f"commit:{name}") as run:
+            rc, out = proc.sh(command, cfg.root)
+            run.rc = rc
         print(proc.report(cfg, name, rc, out, command))
         if rc != 0:
             red.append(name)
