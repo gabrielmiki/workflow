@@ -463,8 +463,7 @@ def skill_dir(cfg) -> Path:
 
 def build_packets(cfg, conf: dict, lens_conf: dict, workdir: Path, diff: str, base: str, head: str) -> Path:
     """Run the builder from this checkout's guarded skill copy, never the PR head's, on the diff."""
-    import scopecheck
-
+    
     evidence = workdir / "evidence"
     raw, lens_file = workdir / "pr.diff", workdir / "lens-config.json"
     raw.write_text(diff, encoding="utf-8")
@@ -472,7 +471,7 @@ def build_packets(cfg, conf: dict, lens_conf: dict, workdir: Path, diff: str, ba
     lens_file.write_text(json.dumps(lens_config(lens_conf), sort_keys=True), encoding="utf-8")
     argv = [conf["node"], str(skill_dir(cfg) / "scripts" / "build-evidence-packets.mjs"),
             "--diff", str(raw), "--output", str(evidence), "--branch", "pr-head", "--base", base,
-            "--head", head, "--pr-body-sha256", "0" * 64, "--base-label", scopecheck.default_base(cfg),
+            "--head", head, "--pr-body-sha256", "0" * 64, "--base-label", proc.default_base(cfg),
             "--lens-config", str(lens_file)]
     focus = ".harness/checklists/review-focus.md"
     if proc.git(cfg.root, "cat-file", "-e", f"{base}:{focus}")[0] == 0:

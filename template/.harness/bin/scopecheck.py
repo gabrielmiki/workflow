@@ -22,13 +22,6 @@ import signals
 import state as state_mod
 
 
-def default_base(cfg) -> str:
-    branch = cfg.default_branch
-    remote = f"origin/{branch}"
-    rc, _ = proc.git(cfg.root, "rev-parse", "--verify", "--quiet", remote)
-    return remote if rc == 0 else branch
-
-
 def changed_files(cfg, base: str) -> list[str]:
     rc, out = proc.git(cfg.root, "diff", "--name-only", "--no-renames", f"{base}...HEAD")
     if rc != 0:
@@ -40,7 +33,7 @@ def evaluate(cfg, ticket: str, base: str | None = None) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None:
         raise ValueError(f"no state for {ticket}")
-    base = base or default_base(cfg)
+    base = base or proc.default_base(cfg)
     violations = []
     files = changed_files(cfg, base)
     for path in files:

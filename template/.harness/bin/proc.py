@@ -217,6 +217,15 @@ def git(cwd: Path, *args: str) -> tuple[int, str]:
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+def default_base(cfg) -> str:
+    """What a ticket branch is compared with: ``origin/<default branch>`` when the remote branch
+    exists here, else the local default branch."""
+    branch = cfg.default_branch
+    remote = f"origin/{branch}"
+    rc, _ = git(cfg.root, "rev-parse", "--verify", "--quiet", remote)
+    return remote if rc == 0 else branch
+
+
 def head(cwd: Path) -> str | None:
     """The commit checked out in ``cwd``, or ``None`` outside a git checkout (or before a commit)."""
     rc, out = git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")

@@ -16,7 +16,6 @@ import datetime
 import clock
 import proc
 import scope
-import scopecheck
 
 DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
 
@@ -50,6 +49,6 @@ def _commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
 
 def last_commit(cfg, base: str | None = None) -> datetime.datetime | None:
     """When the branch's last production commit was authored, or ``None`` when it has none.
-    ``base`` defaults to the branch's merge base with the default branch."""
-    branch = _commits(cfg, base or scopecheck.default_base(cfg))
+    ``base`` defaults to ``proc.default_base``."""
+    branch = _commits(cfg, base or proc.default_base(cfg))
     return max((at for at, files in branch if any(is_production(cfg, f) for f in files)), default=None)

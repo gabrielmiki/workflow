@@ -75,12 +75,12 @@ import time
 from pathlib import Path
 
 import clock
+import config as config_mod
 import forge as forge_mod
 import pause as pause_mod
 import proc
 import scan
 import scope
-import scopecheck
 import signals
 import state as state_mod
 
@@ -89,7 +89,7 @@ DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claud
             "slot_dir": "",
             "permission_mode": "auto", "silent_minutes": 30, "interval": 20, "gap_minutes": 30,
             "gate_ceiling_minutes": 40,
-            "drafts": "work/drafts/", "compact_timeout": 600}
+            "compact_timeout": 600}
 PERMISSION_MODES = ("auto", "default", "acceptEdits", "plan")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 QUESTION_CUT = 500
@@ -187,8 +187,7 @@ def settings(cfg) -> dict:
                 "gate_ceiling_minutes"):
         if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 1:
             raise FleetError(f"fleet.{key} must be a positive integer")
-    if not str(raw["drafts"]).endswith("/"):
-        raw["drafts"] = str(raw["drafts"]) + "/"
+    raw["drafts"] = config_mod.drafts_folder(cfg)
     return raw
 
 
@@ -357,7 +356,7 @@ def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
             raise FleetError(f"{slot} already exists: retire the earlier worker or remove it by hand")
         branch = cfg.default_branch
         proc.git(cfg.root, "fetch", "--quiet", "origin", branch)  # best effort: offline still works
-        rc, out = proc.git(cfg.root, "worktree", "add", "--detach", str(slot), scopecheck.default_base(cfg))
+        rc, out = proc.git(cfg.root, "worktree", "add", "--detach", str(slot), proc.default_base(cfg))
         if rc != 0:
             raise FleetError(f"git worktree add failed: {out.strip()[-300:]}")
     if slot.resolve() == cfg.root.resolve() or _is_main_checkout(slot):

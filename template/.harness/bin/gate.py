@@ -115,7 +115,7 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
         template = section.get("area")
         if not template:
             return [], ["[gates] area is not configured"]
-        dirs, notes = area_dirs(cfg, scopecheck.changed_files(cfg, base or scopecheck.default_base(cfg)))
+        dirs, notes = area_dirs(cfg, scopecheck.changed_files(cfg, base or proc.default_base(cfg)))
         if not dirs:
             return [], notes + ["no test directory selected"]
         absolute = proc.quote(cfg.root / d for d in dirs)

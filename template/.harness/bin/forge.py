@@ -141,9 +141,7 @@ class LocalForge:
         return out.strip()
 
     def view(self, pr: int) -> dict:
-        import scopecheck
-
-        target = scopecheck.default_base(self.cfg)
+        target = proc.default_base(self.cfg)
         head = self._git("rev-parse", "HEAD")
         base = self._git("merge-base", target, "HEAD")
         branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
@@ -152,9 +150,7 @@ class LocalForge:
 
     def merged(self, receipt: dict) -> tuple[bool, str | None]:
         """Merged when the final head is contained in the default branch."""
-        import scopecheck
-
-        target = scopecheck.default_base(self.cfg)
+        target = proc.default_base(self.cfg)
         head = receipt_mod.merge_head(receipt)
         if proc.git(self.cfg.root, "merge-base", "--is-ancestor", head, target)[0] != 0:
             return False, None

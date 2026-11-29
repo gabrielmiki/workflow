@@ -45,6 +45,15 @@ DEFAULT_CAPS = {
 }
 
 
+#: Where a fleet worker leaves a change the human must apply by hand (``[fleet] drafts``).
+DEFAULT_DRAFTS = "work/drafts/"
+
+
+def drafts_folder(cfg) -> str:
+    """``[fleet] drafts``, repo-relative and ending in ``/`` (``load`` refuses anything else)."""
+    return (cfg.raw.get("fleet") or {}).get("drafts", DEFAULT_DRAFTS).rstrip("/") + "/"
+
+
 class ConfigError(ValueError):
     """The config cannot be trusted. Callers that enforce policy must fail closed on it."""
 
@@ -249,7 +258,7 @@ def load(root: Path | None = None) -> Config:
                           "must apply in every slot")
     if not isinstance(fleet.get("slot_dir", ""), str):
         raise ConfigError("fleet.slot_dir must be a folder path (empty = .harness/run/fleet/slots)")
-    drafts = fleet.get("drafts", "work/drafts/")
+    drafts = fleet.get("drafts", DEFAULT_DRAFTS)
     if not isinstance(drafts, str) or not drafts or drafts.startswith("/") or ".." in drafts.split("/"):
         raise ConfigError("fleet.drafts must be a repo-relative folder")
 
@@ -316,7 +325,7 @@ def check(cfg: Config) -> list[str]:
     if not cfg.foundation:
         warnings.append("paths.foundation is empty: Tier A protects nothing")
 
-    drafts = (cfg.raw.get("fleet") or {}).get("drafts", "work/drafts/").rstrip("/") + "/"
+    drafts = drafts_folder(cfg)
     if not matches_any(drafts + "x.md", cfg.always_allow):
         warnings.append(f"fleet.drafts {drafts!r} is not under paths.always_allow: a fleet worker cannot write "
                         "its drafts for the human there")
