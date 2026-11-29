@@ -78,6 +78,10 @@ class ConfigRejects(RepoCase):
         good = "tag = '@ac\\({ticket}:(AC-\\d{{2}})\\)'\nrun = 'pytest {files}'\nno_tests_exit_codes = [5]\n"
         self.reload(CONFIG + f"\n[ac]\n{good}no_tests_patterns = ['^no tests']\n\n[mutant]\ntimeout = 60\n")
 
+    def test_an_unknown_tracker_kind(self):
+        self.assertRejected(CONFIG + "\n[tracker]\nkind = 'gitlab'\n", "tracker.kind")
+        self.assertRejected(CONFIG + "\n[tracker]\ndir = 3\n", "tracker.dir")
+
     def test_unknown_cap(self):
         self.assertRejected(CONFIG + "\n[caps]\nretries = 2\n", "unknown cap")
 

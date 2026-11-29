@@ -11,7 +11,7 @@ and mirrored by ``h ticket sync``.
 
 Verbs::
 
-    h ticket show <ID>            local: print the file · github: gh issue view · otherwise: say how
+    h ticket show <ID>            local, none: print the file · github: gh issue view · otherwise: say how
     h ticket validate [path|ID…]  every *.md under tracker.dir when nothing is given; an ID is
                                   <tracker.dir>/<ID>.md
     h ticket sync <ID>            validate the working copy (it must carry allowed_paths), then
@@ -42,6 +42,10 @@ STEP_RE = re.compile(r"^(Given|When|Then|And|But)\b")
 
 class TicketError(ValueError):
     """The ticket file cannot be read at all."""
+
+
+#: Tracker kinds whose record is the ticket file itself (the kinds: ``config.TRACKER_KINDS``).
+FILE_IS_RECORD = ("local", "none")
 
 
 def tracker(cfg) -> dict:
@@ -222,7 +226,7 @@ def mirror_body(front: dict, sections: dict[str, str]) -> str:
 def show(cfg, ticket: str) -> int:
     kind = tracker(cfg)["kind"]
     path = ticket_path(cfg, ticket)
-    if kind == "local" or path.is_file():
+    if kind in FILE_IS_RECORD or path.is_file():
         if not path.is_file():
             print(f"h ticket: no ticket file at {path.relative_to(cfg.root)}", file=sys.stderr)
             return 2
@@ -251,7 +255,7 @@ def sync(cfg, ticket: str) -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
     kind = tracker(cfg)["kind"]
-    if kind in ("local", "none"):
+    if kind in FILE_IS_RECORD:
         print(f"{ticket}: tracker kind {kind!r}, the working copy is the record; nothing to mirror")
         return 0
     body = mirror_body(front, sections)

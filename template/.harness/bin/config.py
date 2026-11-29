@@ -36,6 +36,8 @@ KNOWN_SECTIONS = frozenset(
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
+#: local and none: the ticket file is the record · github: gh · linear-mcp: printed for the MCP
+TRACKER_KINDS = frozenset({"local", "github", "linear-mcp", "none"})
 RED_MODES = frozenset({"all", "per-ac"})  # all ACs RED first (default) | the per-AC pilot
 DEFAULT_CAPS = {
     "ac_iterations": 3,
@@ -178,6 +180,14 @@ def load(root: Path | None = None) -> Config:
         if loop == "verify-only" and not area.get("verify"):
             raise ConfigError(f"areas.{area_name} is verify-only, so it needs a 'verify' command list")
         _str_list(area, "test_dirs", f"areas.{area_name}")
+
+    tracker = raw.get("tracker", {})
+    if not isinstance(tracker, dict):
+        raise ConfigError("[tracker] must be a table")
+    if tracker.get("kind", "local") not in TRACKER_KINDS:
+        raise ConfigError(f"tracker.kind must be one of {sorted(TRACKER_KINDS)}, got {tracker.get('kind')!r}")
+    if not isinstance(tracker.get("dir", "work/tickets"), str) or not tracker.get("dir", "work/tickets").strip():
+        raise ConfigError("tracker.dir must be a non-empty path")
 
     ac = raw.get("ac", {})
     if not isinstance(ac, dict):

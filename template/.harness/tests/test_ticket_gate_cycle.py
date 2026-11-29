@@ -122,6 +122,15 @@ class ShowAndSync(RepoCase):
         self.assertIn("nothing to mirror", out)
 
 
+class NoTracker(RepoCase):
+    config_text = RepoCase.config_text + '\n[tracker]\nkind = "none"\n'
+
+    def test_the_working_copy_is_the_record_for_show_as_for_sync(self):
+        code, _, err = run_quiet(ticket.main, self.cfg, ["show", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("no ticket file", err)
+
+
 class GithubTracker(RepoCase):
     config_text = RepoCase.config_text + '\n[tracker]\nkind = "github"\n'
 
