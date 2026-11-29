@@ -761,3 +761,32 @@ class ScorecardAndScan(FleetCase):
         with self.assertRaises(signals.SignalError):
             signals.emit(self.cfg, "checkpoint", "T-1", detail={"name": "C2"})
         signals.emit(self.cfg, "checkpoint", "T-1", detail={"name": "C1"})
+
+
+class Silence(__import__("unittest").TestCase):
+    """The silence rule alone: no slot, no tmux, no file times."""
+
+    T0 = datetime.datetime(2026, 11, 25, 9, 0, tzinfo=datetime.UTC)
+
+    def at(self, minutes):
+        return self.T0 + datetime.timedelta(minutes=minutes)
+
+    def ask(self, worker, now_minutes, waiting=False, gate=None, activity_minutes=0):
+        return fleet.silence(worker, self.at(activity_minutes), self.at(now_minutes), silent_minutes=30,
+                             waiting=waiting, gate=gate, ceiling_minutes=40)
+
+    def test_reported_every_interval_while_nothing_moves_and_reset_by_activity(self):
+        worker = {}
+        rows = [(29, None), (30, 1), (45, None), (60, 2), (89, None), (90, 3)]
+        for now, repeat in rows:
+            with self.subTest(now=now):
+                detail = self.ask(worker, now)
+                self.assertEqual(detail and detail["repeat"], repeat)
+        self.assertIsNone(self.ask(worker, 100, activity_minutes=95))  # it moved: counting starts again
+        self.assertEqual(self.ask(worker, 125, activity_minutes=95)["repeat"], 1)
+
+    def test_a_question_or_a_gate_under_the_ceiling_is_not_silence(self):
+        self.assertIsNone(self.ask({}, 60, waiting=True))
+        self.assertIsNone(self.ask({}, 60, gate={"name": "full:full[0]", "minutes": 39}))
+        past = self.ask({}, 60, gate={"name": "full:full[0]", "minutes": 40})
+        self.assertEqual(past["gate"]["name"], "full:full[0]")

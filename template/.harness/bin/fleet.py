@@ -294,7 +294,7 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
 
 
 def _running_gate(cfg, worker: dict) -> dict | None:
-    """The oldest ``h quiet`` or ``h gate`` run still alive in the slot: ``{name, minutes}``.
+    """The oldest ``h quiet``, ``h gate`` or ``h commit`` check still alive in the slot: ``{name, minutes}``.
 
     A worker inside a long gate in a background shell shows an idle prompt and writes no
     transcript line: without this it reads as silent.
@@ -508,9 +508,8 @@ def _event_of(record: dict) -> str | None:
     return None
 
 
-def _next_signal(cfg, worker: dict) -> dict | None:
+def _next_signal(cfg, worker: dict, records: list[dict]) -> dict | None:
     """The first waking record of the ticket not reported yet, in file order, by id."""
-    records = signals.read(_slot_store(cfg, worker))
     seen = set(worker.setdefault("seen", []))
     resolved = _settled(cfg, records, worker["ticket"])
     for record in records:
@@ -539,10 +538,9 @@ def _next_signal(cfg, worker: dict) -> dict | None:
     return None
 
 
-def _trust_prompt(cfg, worker: dict) -> dict | None:
+def _trust_prompt(worker: dict, records: list[dict]) -> dict | None:
     """The window waits on the trust dialog. Looked for only before the worker's first signal."""
-    if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"]
-                                           for r in signals.read(_slot_store(cfg, worker))):
+    if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"] for r in records):
         return None
     rc, pane = _run(["tmux", "capture-pane", "-p", "-t", worker["window"]])
     if rc != 0 or not TRUST_DIALOG.search(pane):
@@ -597,6 +595,32 @@ def _chore_pr(cfg, worker: dict) -> dict | None:
     return {"event": "chore_pr", "detail": detail}
 
 
+def silence(worker: dict, activity: datetime.datetime, now: datetime.datetime, *, silent_minutes: int,
+            waiting: bool, gate: dict | None, ceiling_minutes: int) -> dict | None:
+    """The silence rule: the ``silent`` event's detail, or ``None``. No I/O; it keeps its count
+    in ``worker`` (``silent_at``, ``silent_count``).
+
+    A worker that has written nothing since ``activity`` is reported once ``silent_minutes``
+    pass, and again every ``silent_minutes`` while nothing moves: once is a long gate, twice a
+    wedge (the playbook in /fleet). An open question is not silence (the human is the one
+    waited on), and neither is a gate still running (``gate``), up to ``ceiling_minutes``: past
+    it, the silence is reported with the gate named.
+    """
+    stamp = activity.isoformat()
+    if worker.get("silent_at") != stamp:
+        worker["silent_at"], worker["silent_count"] = stamp, 0
+    count = worker.get("silent_count", 0)
+    quiet = _minutes(activity, now)
+    in_gate = gate is not None and gate["minutes"] < ceiling_minutes
+    if quiet < silent_minutes * (count + 1) or waiting or in_gate:
+        return None
+    worker["silent_count"] = count + 1
+    detail = {"minutes": quiet, "repeat": count + 1}
+    if gate is not None:
+        detail["gate"] = gate
+    return detail
+
+
 def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
     """One look at every live worker. Returns the first event, with the registry updated."""
     windows = None
@@ -604,7 +628,8 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         worker = registry["workers"][ticket]
         if worker["state"] != "active":
             continue
-        found = _next_signal(cfg, worker)
+        records = signals.read(_slot_store(cfg, worker))  # once per worker per pass
+        found = _next_signal(cfg, worker, records)
         if found is not None and found["event"] == "aborted":
             worker["status_reported"] = "aborted"
         if found is None:
@@ -616,31 +641,18 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         if found is None and worker.get("status_reported") == "done":
             found = _chore_pr(cfg, worker)
         if found is None:
-            found = _trust_prompt(cfg, worker)
+            found = _trust_prompt(worker, records)
         if found is None:
             windows = _windows() if windows is None else windows
             if worker["window"] not in windows:
                 worker["state"] = "dead"
                 found = {"event": "dead", "detail": {"window": worker["window"]}}
         if found is None:
-            activity = _activity(cfg, worker)
-            quiet = _minutes(activity, clock.now())
-            stamp = activity.isoformat()
-            waiting = _open_question(cfg, signals.read(_slot_store(cfg, worker)), ticket)
-            if worker.get("silent_at") != stamp:
-                worker["silent_at"], worker["silent_count"] = stamp, 0
-            # Reported again every `silent_minutes` while nothing moves: once is a long gate,
-            # twice is a wedge (the playbook in /fleet).
-            count = worker.get("silent_count", 0)
-            # A gate still running is not silence, up to the ceiling: past it, it is reported
-            # with the gate named.
-            gate = _running_gate(cfg, worker)
-            in_gate = gate is not None and gate["minutes"] < settings(cfg)["gate_ceiling_minutes"]
-            if quiet >= silent_minutes * (count + 1) and not waiting and not in_gate:
-                worker["silent_count"] = count + 1
-                detail = {"minutes": quiet, "repeat": count + 1}
-                if gate is not None:
-                    detail["gate"] = gate
+            detail = silence(worker, _activity(cfg, worker), clock.now(), silent_minutes=silent_minutes,
+                             waiting=_open_question(cfg, records, ticket) is not None,
+                             gate=_running_gate(cfg, worker),
+                             ceiling_minutes=settings(cfg)["gate_ceiling_minutes"])
+            if detail is not None:
                 found = {"event": "silent", "detail": detail}
         if found is not None:
             return {"ticket": ticket, "slot": worker["slot"], **found,
