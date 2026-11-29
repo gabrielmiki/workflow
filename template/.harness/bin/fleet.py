@@ -1158,8 +1158,9 @@ def unattributed_gaps(records: list[dict], mine: list[dict], pauses: list[dict],
     guessed to be anyone's: it is listed, with the record on each side, for a human to label.
     """
     refs = {p.get("id") for p in pauses}
-    answers = [r for r in records if r["type"] == "resolution" and r.get("at")
-               and (r.get("detail") or {}).get("ref") in refs]
+    # Each answer is a point in time too: the human's, recorded under the pause's ref.
+    answers = [{"id": a["id"], "at": a["at"]} for ref, a in pause_mod.answers(records).items()
+               if ref in refs and a["at"]]
     points, seen = [], set()
     for record in sorted([*mine, *answers], key=lambda r: clock.parse(r["at"])):
         if id(record) not in seen:

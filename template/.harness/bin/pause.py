@@ -102,7 +102,8 @@ def of(records: list[dict], ticket: str) -> list[dict]:
 
 
 def answers(records: list[dict]) -> dict[str, dict]:
-    """``{pause id: {text, at}}`` for each answered pause among ``records``.
+    """``{pause id: {text, at, id}}`` for each answered pause among ``records``; ``id`` is the
+    answering resolution's record id (``None`` in folded records, which keep only the answer).
 
     Takes records as ``signals.read`` gives them (resolutions as records of their own) or as
     ``signals.load`` does (folded into ``resolved``). A later resolution wins.
@@ -112,15 +113,15 @@ def answers(records: list[dict]) -> dict[str, dict]:
     for rec in records:
         if rec["type"] == "resolution":
             detail = rec.get("detail") or {}
-            ref, text, at = detail.get("ref"), detail.get("resolution"), rec.get("at")
+            ref, text, at, rid = detail.get("ref"), detail.get("resolution"), rec.get("at"), rec.get("id")
         elif rec["type"] == TYPE and "resolved" in rec:
-            ref, text, at = rec["id"], rec["resolved"], rec.get("resolved_at")
+            ref, text, at, rid = rec["id"], rec["resolved"], rec.get("resolved_at"), None
         else:
             continue
         if ref not in ids:
             continue
         if is_answer(text):
-            out[ref] = {"text": text, "at": at}
+            out[ref] = {"text": text, "at": at, "id": rid}
         else:
             out.pop(ref, None)
     return out
