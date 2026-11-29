@@ -50,6 +50,7 @@ import tempfile
 from pathlib import Path
 
 import gates
+import handoff
 import proc
 import scope
 import state as state_mod
@@ -87,11 +88,10 @@ def touched_files(diff_text: str) -> list[str]:
 
 
 def mutants_dir(cfg, st: dict) -> Path:
-    handoff = st.get("handoff")
-    if not handoff:
+    path = handoff.path(cfg, st)
+    if path is None:
         raise Refused(f"{st['ticket']} has no handoff in its state: the mutants live beside it")
-    path = Path(handoff) if Path(handoff).is_absolute() else cfg.root / handoff
-    return path.parent / "mutants"
+    return handoff.mutants_dir(path)
 
 
 def check_request(cfg, st: dict, diff_raw: str, test: str) -> tuple[Path, list[str]]:

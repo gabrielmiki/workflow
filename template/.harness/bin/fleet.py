@@ -77,6 +77,7 @@ from pathlib import Path
 import clock
 import config as config_mod
 import forge as forge_mod
+import handoff as handoff_mod
 import pause as pause_mod
 import proc
 import scan
@@ -584,7 +585,7 @@ def _chore_pr(cfg, worker: dict) -> dict | None:
     worker["chore_reported"], worker["chore_branch"] = True, branch
     state = _state(cfg, worker) or {}
     places = scan_places(cfg, worker["ticket"], _slot_store(cfg, worker),
-                         Path(worker["slot"]) / state["handoff"] if state.get("handoff") else None)
+                         handoff_mod.path(cfg, state, root=Path(worker["slot"])))
     detail = {"branch": branch, "scan": "failed" if places else "ok"}
     if places:
         detail["scan_findings"] = places
@@ -1304,7 +1305,7 @@ def _dispatch(cfg, args) -> tuple[int, dict | str]:
     handoff = args.handoff
     if handoff is None:
         st = state_mod.read(cfg, args.ticket) or {}
-        handoff = cfg.root / st["handoff"] if st.get("handoff") else None
+        handoff = handoff_mod.path(cfg, st)
     places = scan_places(cfg, args.ticket, args.store or cfg.signals_store, handoff)
     return (1 if places else 0), {"ticket": args.ticket, "scan": "failed" if places else "ok", "findings": places}
 

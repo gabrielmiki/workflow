@@ -10,8 +10,8 @@ Three entry points, one filing path (:func:`file_verdict`):
   has no verdict filed in the phase. This replaces the prose "verify it landed".
 
 Filing records the verdict in the ticket state (agent, phase, content hash, top-level
-``verdict`` value) and inserts the full JSON under ``## Agent Outputs`` in the handoff, just
-before ``## Post-mortem``.
+``verdict`` value) and adds the full JSON at the end of ``## Agent Outputs`` in the handoff
+(``handoff.add``: the section opens before ``## Post-mortem`` if it is missing).
 
 Extraction (ported from the original hook, behaviour kept):
 
@@ -45,9 +45,10 @@ import json
 import os
 import re
 import sys
-import tempfile
 import time
 from pathlib import Path
+
+import handoff as handoff_mod
 
 DEFAULT_AGENTS = ("tdd-reviewer", "architecture-reviewer", "security-reviewer", "runtime-evaluator")
 VERDICT_KEYS = frozenset(
@@ -55,7 +56,6 @@ VERDICT_KEYS = frozenset(
      "out_of_scope_files", "uncertain"}
 )
 HANDBACK_TOOL = "SubagentHandback"
-POSTMORTEM_ANCHOR = "\n## Post-mortem\n"
 RETRY_WINDOW = 2.0  # tests shrink these
 RETRY_DELAY = 0.1
 _DECODER = json.JSONDecoder()
@@ -244,34 +244,19 @@ def existing_hashes(text: str) -> set[str]:
 
 
 def _handoff_path(cfg, st: dict) -> Path | None:
-    handoff = st.get("handoff")
-    if not handoff:
-        return None
-    path = Path(handoff)
-    path = path if path.is_absolute() else cfg.root / path
-    return path if path.is_file() else None
+    path = handoff_mod.path(cfg, st)
+    return path if path and path.is_file() else None
 
 
 def append_to_handoff(handoff: Path, obj: dict, agent: str) -> str:
-    """Insert the verdict before ``## Post-mortem`` (or at EOF). Returns what happened."""
+    """Add the verdict under ``## Agent Outputs``. Returns what happened."""
     blob, digest = norm(obj), verdict_hash(obj)
     existing = handoff.read_text(encoding="utf-8")
     if f"agent-json:{digest}" in existing or digest in existing_hashes(existing):
         return "duplicate"
     ts = datetime.datetime.now().isoformat(timespec="seconds")
-    section = "" if "## Agent Outputs" in existing else "\n## Agent Outputs\n"
-    entry = f"\n### {ts} — {agent} <!-- agent-json:{digest} -->\n```json\n{blob}\n```\n"
-    at = existing.find(POSTMORTEM_ANCHOR)
-    updated = existing + section + entry if at < 0 else existing[:at] + section + entry + existing[at:]
-    fd, tmp = tempfile.mkstemp(dir=handoff.parent, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(updated)
-        os.replace(tmp, handoff)  # atomic: a crash never truncates the handoff
-    except Exception:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    handoff_mod.add(handoff, "## Agent Outputs",
+                    f"\n### {ts} — {agent} <!-- agent-json:{digest} -->\n```json\n{blob}\n```\n")
     return "inserted"
 
 

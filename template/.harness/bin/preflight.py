@@ -26,6 +26,7 @@ from pathlib import Path
 
 import config
 import fleet
+import handoff
 import proc
 import review
 import scope
@@ -102,9 +103,9 @@ def _active(cfg, lines: list[str]) -> bool:
     if st is None:
         lines.append(f"  FAIL active ticket {ticket} has no state file")
         return False
-    handoff = st.get("handoff")
-    if handoff and not (cfg.root / handoff).is_file():
-        lines.append(f"  FAIL active ticket {ticket}: its handoff {handoff} does not exist")
+    path = handoff.path(cfg, st)
+    if path and not path.is_file():
+        lines.append(f"  FAIL active ticket {ticket}: its handoff {st['handoff']} does not exist")
         return False
     lines.append(f"  ok   active ticket {ticket} ({st.get('status')})")
     return True

@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 import clock
+import handoff
 import receipt as receipt_mod
 import scope
 import signals
@@ -48,7 +49,6 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     "done": frozenset(),
 }
 AMENDMENT_HEADING = "## allowed_paths amendments"
-POSTMORTEM_ANCHOR = "\n## Post-mortem\n"
 _ROOT_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
 _BREAK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
@@ -275,35 +275,15 @@ def release(cfg, ticket: str) -> bool:
 
 
 def _mirror_to_handoff(cfg, state: dict, entry: dict) -> bool:
-    handoff = state.get("handoff")
-    if not handoff:
-        return False
-    path = Path(handoff)
-    if not path.is_absolute():
-        path = cfg.root / path
-    if not path.is_file():
+    path = handoff.path(cfg, state)
+    if path is None or not path.is_file():
         return False
     brk = f" [break {entry['break']}]" if entry.get("break") else ""
     row = (
         f"- `{entry['glob']}`{brk} — {entry['reason']} "
-        f"_(requested by {entry.get('agent_id') or 'main session'} at {entry['at']})_\n"
+        f"_(requested by {entry.get('agent_id') or 'main session'} at {entry['at']})_"
     )
-    body = path.read_text(encoding="utf-8")
-    if AMENDMENT_HEADING in body:
-        head, _, tail = body.partition(AMENDMENT_HEADING)
-        lines = tail.split("\n")
-        cut = next((i for i, line in enumerate(lines[1:], start=1) if line.startswith("## ")), len(lines))
-        rebuilt = "\n".join(lines[:cut]).rstrip("\n") + "\n" + row + "\n" + "\n".join(lines[cut:])
-        body = head + AMENDMENT_HEADING + rebuilt
-    else:
-        # A new section opens before the Post-mortem, which stays the handoff's last section.
-        at = body.find(POSTMORTEM_ANCHOR)
-        block = AMENDMENT_HEADING + "\n" + row
-        body = (body.rstrip("\n") + "\n\n" + block if at < 0
-                else body[:at].rstrip("\n") + "\n\n" + block + body[at:])
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(body, encoding="utf-8")
-    tmp.replace(path)  # atomic: a crash never truncates the handoff
+    handoff.add(path, AMENDMENT_HEADING, row)
     return True
 
 

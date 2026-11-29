@@ -28,6 +28,7 @@ import re
 import sys
 from pathlib import Path
 
+import handoff as handoff_mod
 import receipt
 import signals
 import state as state_mod
@@ -102,18 +103,6 @@ def pre_compact(cfg, payload: dict) -> None:
     _emit(cfg, "compaction", ticket, phase, detail, payload)
 
 
-def _sections(text: str, names: tuple[str, ...]) -> list[str]:
-    out: list[str] = []
-    lines = text.splitlines()
-    for name in names:
-        start = next((i for i, line in enumerate(lines) if line.strip() == f"## {name}"), None)
-        if start is None:
-            continue
-        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-        out += lines[start:end]
-    return out
-
-
 def session_start(cfg, payload: dict) -> str:
     """Returns what was printed (for tests)."""
     if payload.get("source") != "compact":
@@ -130,14 +119,7 @@ def session_start(cfg, payload: dict) -> str:
         f"Handoff: {handoff or '(none recorded)'}. Disk state wins over the summary; "
         f"`python3 .harness/bin/h state show {ticket}` for counters and scope.",
     ]
-    body = ""
-    if handoff:
-        path = Path(handoff) if Path(handoff).is_absolute() else cfg.root / handoff
-        try:
-            body = path.read_text(encoding="utf-8")
-        except OSError:
-            body = ""
-    resume = _sections(body, RESUME_SECTIONS)
+    resume = handoff_mod.sections(handoff_mod.path(cfg, state), RESUME_SECTIONS)
     budget = MAX_LINES - len(lines) - 1
     if len(resume) > budget:
         resume = [*resume[:budget], f"… (truncated; read {handoff})"]

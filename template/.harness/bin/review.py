@@ -64,6 +64,7 @@ from pathlib import Path
 import clock
 import config
 import forge as forge_mod
+import handoff as handoff_mod
 import pause as pause_mod
 import proc
 import receipt as receipt_mod
@@ -1028,8 +1029,7 @@ def _arbiter_brief(conf: dict, answer: dict) -> str:
 def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
     if not handoff:
         return "(no handoff recorded)"
-    path = Path(handoff) if Path(handoff).is_absolute() else cfg.root / handoff
-    if not path.is_file():
+    if not handoff_mod.path(cfg, {"handoff": handoff}).is_file():
         return f"{handoff} (absent: the file does not exist yet; do not guess its content)"
     return handoff
 
