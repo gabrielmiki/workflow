@@ -465,7 +465,6 @@ def skill_dir(cfg) -> Path:
 
 def build_packets(cfg, conf: dict, lens_conf: dict, workdir: Path, diff: str, base: str, head: str) -> Path:
     """Run the builder from this checkout's guarded skill copy, never the PR head's, on the diff."""
-    
     evidence = workdir / "evidence"
     raw, lens_file = workdir / "pr.diff", workdir / "lens-config.json"
     raw.write_text(diff, encoding="utf-8")
