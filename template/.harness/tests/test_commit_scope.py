@@ -146,6 +146,11 @@ class ScopeCheck(CommitCase):
         text = out.getvalue()
         return code, json.loads(text[: text.rindex("}") + 1])
 
+    def test_the_base_is_origins_default_branch_when_this_checkout_has_it(self):
+        self.assertEqual(proc.default_base(self.cfg), "main")
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual(proc.default_base(self.cfg), "origin/main")
+
     def commit_all(self, message="wip"):
         # `h state init` already wrote a phase record to the store: a real run never commits it
         # on the branch (h commit names its files), so neither does this helper.

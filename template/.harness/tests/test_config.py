@@ -35,6 +35,13 @@ class ConfigLoad(RepoCase):
             for sample in samples:
                 self.assertTrue(scope.glob_to_re(pattern).match(sample), (pattern, sample))
 
+    def test_the_drafts_folder_ends_in_one_slash(self):
+        self.assertTrue(config.drafts_folder(self.cfg).endswith("/"))
+        for given in ("notes", "notes/"):
+            with self.subTest(given):
+                self.cfg.raw["fleet"] = {"drafts": given}
+                self.assertEqual(config.drafts_folder(self.cfg), "notes/")
+
 
 class ConfigRejects(RepoCase):
     def reload(self, text):

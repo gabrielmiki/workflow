@@ -227,6 +227,19 @@ class Gates(GitRepoCase):
         self.assertEqual(failures[-1]["detail"]["cause"], "build")  # the entry's own cause
         self.assertFalse(state.read(self.cfg, "T-1")["gates"]["G2"]["ok"])
 
+    def test_run_checks_runs_every_check_and_records_each_red_one(self):
+        checks = [("x", "exit 3", "lint"), ("y", "true", "test")]
+        with contextlib.redirect_stdout(io.StringIO()):
+            red = gate.run_checks(self.cfg, "T-1", "build", checks, marker="m", source="h gate",
+                                  check_prefix="full:", extra={"ac": "AC-01"})
+        self.assertEqual(red, ["x"])
+        failures = [r for r in signals.load(self.cfg) if r["type"] == "gate_failure"]
+        self.assertEqual(len(failures), 1)
+        detail = failures[0]["detail"]
+        self.assertEqual(set(detail), {"check", "rc", "cause", "detail", "ac"})
+        self.assertEqual((detail["check"], detail["rc"], detail["cause"], detail["ac"]), ("full:x", 3, "lint", "AC-01"))
+        self.assertEqual(failures[0]["phase"], "build")
+
     def test_a_check_that_names_no_cause_is_filed_under_its_gates_default(self):
         cfg = config.load(self.root)
         full = {name: cause for name, _, cause in gate.commands(cfg, "full", "T-1", None)[0]}
