@@ -355,3 +355,15 @@ class Helpers(ReviewCase):
         prompt = review.render_prompt(self.cfg, 7, "b" * 40, "c" * 40)
         self.assertFalse(re.findall(r"\{[a-z_]+\}", prompt))
         self.assertIn("toy", prompt)
+
+
+class RefuseLeaks(GitRepoCase):
+    def test_every_string_in_the_parts_is_scanned_and_names_no_value(self):
+        token = "ghp_" + "a" * 36
+        review.refuse_leaks(self.cfg, "lens output", {"findings": [{"title": "fine"}]}, "also fine")
+        with self.assertRaises(review.ReviewBlockedError) as caught:
+            review.refuse_leaks(self.cfg, "lens output", {"findings": [{"evidence": f"key {token}"}]})
+        self.assertIn("lens output failed the secret/personal-data scan", str(caught.exception))
+        self.assertNotIn(token, str(caught.exception))
+        with self.assertRaises(state.StateError):
+            review.refuse_leaks(self.cfg, "disposition text", token, error=state.StateError)

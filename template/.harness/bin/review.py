@@ -48,6 +48,7 @@ for the human.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -319,6 +320,20 @@ def _strings(obj) -> list[str]:
     return []
 
 
+def refuse_leaks(cfg, what: str, *parts, error=None, then: str = "; nothing published") -> None:
+    """Raise (``ReviewBlockedError`` by default) when any text in ``parts`` (strings, or JSON-like
+    objects, every string in them) fails the secret/personal-data scan.
+
+    Every reviewer text passes it before it is published or recorded: the single reviewer's
+    output, the lenses' kept findings, the organiser's groups, the rendered review, the
+    disposition comment and the arbiter's answer. A session does not scan its own output: the
+    canary runs the lenses on planted defects and publishes nothing.
+    """
+    leaks = scan.find(cfg, "\n".join(s for part in parts for s in _strings(part)))
+    if leaks:
+        raise (error or ReviewBlockedError)(f"{what} failed the secret/personal-data scan: {', '.join(leaks)}{then}")
+
+
 def _neutralise(text: str) -> str:
     """Reviewer text is data: it may not forge markers, open HTML comments or @-mention anyone."""
     text = text.replace("<!--", "&lt;!--").replace("-->", "--&gt;")
@@ -335,6 +350,17 @@ def _cell(text: str) -> str:
 
 
 # ── running a reviewer session ────────────────────────────────────────────────────────
+
+
+@contextlib.contextmanager
+def checkout(cfg, sha: str):
+    """``with checkout(cfg, sha) as worktree:`` a clean, detached worktree at exactly ``sha``,
+    outside the repository, removed afterwards. The review and the canary run in one."""
+    worktree = _checkout(cfg, sha)
+    try:
+        yield worktree
+    finally:
+        _cleanup(cfg, worktree)
 
 
 def _checkout(cfg, sha: str) -> Path:
@@ -629,9 +655,7 @@ def compose(raw: list[dict], groups: list[dict], escalate: set[str]) -> list[dic
 def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
     _write_inputs(cfg, worktree, diff, ac_text)
     data = run_reviewer(cfg, worktree, render_prompt(cfg, pr, base, head), head)
-    leaks = scan.find(cfg, "\n".join(_strings(data)))
-    if leaks:
-        raise ReviewBlockedError(f"reviewer output failed the secret/personal-data scan: {', '.join(leaks)}; nothing published")
+    refuse_leaks(cfg, "reviewer output", data)
     escalate = set(settings(cfg)["always_escalate"])
     return {"summary": data["summary"],
             "findings": [{**f, "must_escalate": f["category"] in escalate} for f in data["findings"]]}
@@ -641,13 +665,9 @@ def _lens_review(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, 
     conf = settings(cfg)
     results = run_lenses(cfg, worktree, diff, base, head, pr, ac_text)
     raw, meta = raw_findings(results, conf["min_confidence"])
-    leaks = scan.find(cfg, "\n".join(_strings(raw)))
-    if leaks:
-        raise ReviewBlockedError(f"lens output failed the secret/personal-data scan: {', '.join(leaks)}; nothing published")
+    refuse_leaks(cfg, "lens output", raw)
     organised = organise(cfg, raw, pr, head)
-    leaks = scan.find(cfg, "\n".join(_strings(organised)))
-    if leaks:
-        raise ReviewBlockedError(f"organiser output failed the scan: {', '.join(leaks)}; nothing published")
+    refuse_leaks(cfg, "organiser output", organised)
     return {"summary": organised["summary"], "lenses": meta, "min_confidence": conf["min_confidence"],
             "findings": compose(raw, organised["groups"], set(conf["always_escalate"]))}
 
@@ -657,12 +677,9 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     head, base = view["headRefOid"], view["baseRefOid"]
     diff = forge.diff(pr, view)
     ac_text = proc.read_input(ac_file) if ac_file is not None else NO_AC_TEXT
-    worktree = _checkout(cfg, head)
-    try:
+    with checkout(cfg, head) as worktree:
         run = _lens_review if conf["mode"] == "lenses" else _single_pass
         result = run(cfg, worktree, diff, pr, base, head, ac_text)
-    finally:
-        _cleanup(cfg, worktree)
     commentable = commentable_lines(diff)
     findings = [{**f, "inline": f["line"] is not None and f["line"] in commentable.get(f["file"], set())}
                 for f in result.pop("findings")]
@@ -734,9 +751,7 @@ def publish(cfg, forge, receipt: dict) -> dict:
     if existing is None:
         def post(rec):
             body, comments = build_review(rec)
-            leaks = scan.find(cfg, body + "\n" + "\n".join(c["body"] for c in comments))
-            if leaks:
-                raise ReviewBlockedError(f"rendered review failed the scan: {', '.join(leaks)}; nothing published")
+            refuse_leaks(cfg, "rendered review", body, [c["body"] for c in comments])
             return forge.post_review(rec, body, comments)
 
         try:
@@ -953,9 +968,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     marker = forge_mod.marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
-    leaks = scan.find(cfg, body + "\n" + "\n".join(_strings(dispositions)))
-    if leaks:
-        raise state_mod.StateError(f"disposition text failed the secret/personal-data scan: {', '.join(leaks)}")
+    refuse_leaks(cfg, "disposition text", body, dispositions, error=state_mod.StateError, then="")
     comment_id = forge.find_comment(receipt, marker)
     if comment_id is None:
         comment_id = forge.post_comment(receipt, body)
@@ -1032,9 +1045,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
         answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
                               validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp), tag="arbiter")
-    leaks = scan.find(cfg, "\n".join(_strings(answer)))
-    if leaks:
-        raise ReviewBlockedError(f"arbiter output failed the scan: {', '.join(leaks)}")
+    refuse_leaks(cfg, "arbiter output", answer, then="")
     return answer
 
 

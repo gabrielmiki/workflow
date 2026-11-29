@@ -137,9 +137,8 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         head = base
     else:
         base, head = case["base"], case["head"]
-    worktree = review._checkout(cfg, head)
     started = datetime.datetime.now(datetime.UTC)
-    try:
+    with review.checkout(cfg, head) as worktree:
         if (worktree / CANARY_REL).exists():
             raise CanaryError(f"the checkout of {head[:12]} holds {CANARY_REL}: the lenses would not be blind. "
                               "Use a head from before the cases existed")
@@ -161,8 +160,6 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         if tree_case:
             lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
         results = review.run_lenses(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
-    finally:
-        review._cleanup(cfg, worktree)
     conf = review.settings(cfg)
     report = {"case": case.get("name") or case_dir.name, "base": base, "reviewed": reviewed,
               "planted": (case_dir / "seeded.patch").is_file(), "model": conf["model"],
