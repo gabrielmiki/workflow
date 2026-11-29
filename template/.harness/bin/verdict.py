@@ -48,6 +48,7 @@ import sys
 import time
 from pathlib import Path
 
+import clock
 import handoff as handoff_mod
 
 DEFAULT_AGENTS = ("tdd-reviewer", "architecture-reviewer", "security-reviewer", "runtime-evaluator")
@@ -254,7 +255,7 @@ def append_to_handoff(handoff: Path, obj: dict, agent: str) -> str:
     existing = handoff.read_text(encoding="utf-8")
     if f"agent-json:{digest}" in existing or digest in existing_hashes(existing):
         return "duplicate"
-    ts = datetime.datetime.now().isoformat(timespec="seconds")
+    ts = clock.stamp()
     handoff_mod.add(handoff, "## Agent Outputs",
                     f"\n### {ts} — {agent} <!-- agent-json:{digest} -->\n```json\n{blob}\n```\n")
     return "inserted"

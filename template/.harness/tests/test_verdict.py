@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -7,6 +8,7 @@ import sys
 
 from support import GitRepoCase, RepoCase
 
+import clock
 import preflight
 import render
 import signals
@@ -71,6 +73,13 @@ class Filing(RepoCase):
         self.assertIn(f"agent-json:{result['hash']}", body)
         entry = state.read(self.cfg, "T-1")["verdicts"][0]
         self.assertEqual((entry["agent"], entry["phase"], entry["verdict"]), ("tdd-reviewer", "plan", "PASS"))
+
+    def test_the_entry_is_stamped_as_every_record_is(self):
+        result = verdict.file_verdict(self.cfg, "T-1", "tdd-reviewer", V1)
+        heading = next(line for line in self.handoff.read_text().splitlines() if result["hash"] in line)
+        when = heading.split(" ")[1]
+        self.assertEqual(clock.parse(when).utcoffset(), datetime.timedelta(0))
+        self.assertTrue(when.endswith("+00:00"), heading)
 
     def test_filing_is_idempotent_on_content(self):
         verdict.file_verdict(self.cfg, "T-1", "tdd-reviewer", V1)
