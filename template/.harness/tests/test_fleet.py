@@ -470,13 +470,6 @@ class Overlap(FleetCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["collisions"], [{"hold": "T-2", "with": "T-1", "paths": [["src/app/billing.py", "src/app/**"]]}])
 
-    def test_globs_collide(self):
-        for a, b, expected in [("src/a/**", "src/a/x.py", True), ("src/a/", "src/a/b/c.py", True),
-                               ("src/*/x.py", "src/b*/y.py", True), ("src/a.py", "src/b.py", False),
-                               ("docs/**", "src/**", False)]:
-            with self.subTest(a=a, b=b):
-                self.assertEqual(fleet.globs_collide(a, b), expected)
-
 
 class Prs(FleetCase):
     def test_rows_attention_and_closed_cache(self):

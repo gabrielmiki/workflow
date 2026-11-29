@@ -73,6 +73,26 @@ def matches_any(path: str, patterns) -> str | None:
     return None
 
 
+# "Can glob X reach glob Y?" is answered here, for both callers, with the bias each needs:
+# reaches_deny under-reports (an early refusal of an amendment; the guard re-checks every write),
+# may_overlap over-reports (a false alarm between two fleet workers costs one look, a missed
+# overlap a conflicted rebase).
+
+_WILD = re.compile(r"[*?\[]")
+
+
+def may_overlap(first: str, second: str) -> bool:
+    """Whether one file can be in both globs. Over-reports two wildcards under one folder on
+    purpose."""
+    a, b = (g + "**" if g.endswith("/") else g for g in (first.strip(), second.strip()))
+    if a == b or glob_to_re(a).match(b) or glob_to_re(b).match(a):
+        return True
+    if _WILD.search(a) and _WILD.search(b):
+        pa, pb = _WILD.split(a, maxsplit=1)[0], _WILD.split(b, maxsplit=1)[0]
+        return pa.startswith(pb) or pb.startswith(pa)
+    return False
+
+
 def samples_for(pattern: str) -> tuple[str, ...]:
     """Concrete paths that ``pattern`` matches, used to test amendment globs against it.
 

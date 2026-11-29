@@ -49,3 +49,18 @@ class Classify(RepoCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Overlap(unittest.TestCase):
+    """One place answers "can glob X reach glob Y?", with the bias each caller needs."""
+
+    def test_may_overlap_over_reports_on_purpose(self):
+        for a, b, expected in [("src/a/**", "src/a/x.py", True), ("src/a/", "src/a/b/c.py", True),
+                               ("src/*/x.py", "src/b*/y.py", True), ("src/*.py", "src/*.md", True),
+                               ("src/a.py", "src/b.py", False), ("docs/**", "src/**", False)]:
+            with self.subTest(a=a, b=b):
+                self.assertEqual(scope.may_overlap(a, b), expected)
+
+    def test_reaches_deny_does_not(self):
+        self.assertEqual(scope.reaches_deny("src/**", ["src/secrets/**"]), "src/secrets/x")
+        self.assertIsNone(scope.reaches_deny("src/*.py", ["src/*.md"]))  # may_overlap says yes

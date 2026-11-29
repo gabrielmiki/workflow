@@ -893,21 +893,6 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
 
 # ── overlap ──────────────────────────────────────────────────────────────────────────
 
-_WILD = re.compile(r"[*?\[]")
-
-
-def globs_collide(first: str, second: str) -> bool:
-    """Whether one file can be in both scopes. Over-reports two wildcards under one folder on
-    purpose: a false alarm costs one look, a missed overlap costs a conflicted rebase."""
-    a, b = (g + "**" if g.endswith("/") else g for g in (first.strip(), second.strip()))
-    if a == b or scope.glob_to_re(a).match(b) or scope.glob_to_re(b).match(a):
-        return True
-    if _WILD.search(a) and _WILD.search(b):
-        pa, pb = _WILD.split(a, maxsplit=1)[0], _WILD.split(b, maxsplit=1)[0]
-        return pa.startswith(pb) or pb.startswith(pa)
-    return False
-
-
 def overlap(cfg) -> list[dict]:
     live = []
     for ticket, worker in load(cfg)["workers"].items():
@@ -919,7 +904,7 @@ def overlap(cfg) -> list[dict]:
     collisions = []
     for index, (_, later, later_scope) in enumerate(live):
         for _, earlier, earlier_scope in live[:index]:
-            paths = [[x, y] for x in later_scope for y in earlier_scope if globs_collide(x, y)]
+            paths = [[x, y] for x in later_scope for y in earlier_scope if scope.may_overlap(x, y)]
             if paths:
                 collisions.append({"hold": later, "with": earlier, "paths": paths})
     return collisions
