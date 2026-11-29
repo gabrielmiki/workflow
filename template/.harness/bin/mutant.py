@@ -30,7 +30,7 @@ the code under test: arrange and observe, never force the result.
 
 **Config** (``[mutant]``, all optional): ``run`` is a command with ``{test}`` (default: ``[ac] run``
 with ``{files}`` as the test's absolute path in the worktree), run from the worktree root; ``{root}`` is the real checkout, for a
-virtualenv or a tool that lives there. ``fail_exit_codes`` (default ``[1]``) are the codes that mean
+virtualenv or a tool that lives there; ``{ticket}`` is the ticket id, as in ``h trace``. ``fail_exit_codes`` (default ``[1]``) are the codes that mean
 "a test failed"; anything else non-zero is ``broken``. ``timeout`` (seconds, default 600).
 
 **Caches.** Both runs get ``PYTHONDONTWRITEBYTECODE=1``: a break that keeps a file's size and
@@ -122,9 +122,9 @@ def _no_tests(cfg, rc: int, out: str) -> bool:
         re.search(p, out, re.MULTILINE) for p in ac.get("no_tests_patterns", []))
 
 
-def _run(cfg, conf: dict, worktree: Path, test: str) -> dict:
+def _run(cfg, conf: dict, worktree: Path, test: str, ticket: str) -> dict:
     target = str(worktree / test) if conf["absolute"] else test
-    command = proc.fill(conf["run"], test=shlex.quote(target), root=shlex.quote(str(cfg.root)))
+    command = proc.fill(conf["run"], test=shlex.quote(target), root=shlex.quote(str(cfg.root)), ticket=ticket)
     rc, out = proc.sh(command, worktree, timeout=conf["timeout"], env=NO_CACHE_ENV)
     lines = [line for line in out.splitlines() if line.strip()]
     return {"rc": rc, "no_tests": _no_tests(cfg, rc, out), "tail": lines[-TAIL_LINES:]}
@@ -160,7 +160,7 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
             raise Refused(f"could not create the worktree: {msg.strip()[-200:]}")
         try:
             _copy_includes(cfg, worktree)
-            out["baseline"] = _run(cfg, conf, worktree, test)
+            out["baseline"] = _run(cfg, conf, worktree, test, ticket)
             if out["baseline"]["rc"] != 0 or out["baseline"]["no_tests"]:
                 out["result"] = "baseline_red"
                 return out
@@ -168,7 +168,7 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
             if rc != 0:
                 out["result"], out["error"] = "does_not_apply", msg.strip()[-300:]
                 return out
-            out["mutant"] = _run(cfg, conf, worktree, test)
+            out["mutant"] = _run(cfg, conf, worktree, test, ticket)
             mrc = out["mutant"]["rc"]
             out["result"] = ("survived" if mrc == 0 else
                              "killed" if mrc in conf["fail"] and not out["mutant"]["no_tests"] else "broken")
