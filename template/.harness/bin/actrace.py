@@ -11,8 +11,8 @@ cross-references the tags against the declared ACs, runs exactly the tagged file
 * ``untested``: a declared AC with no test carrying its tag;
 * ``undeclared``: a tag for an AC the ticket never declared (the suite and the spec drifted);
 * a red run, **including "no tests collected"**, which looks green and is exactly the wrong
-  answer. It is detected by exit code (``ac.no_tests_exit_codes``, e.g. pytest's 5) or by output
-  (``ac.no_tests_patterns``, for runners that exit 0, e.g. ``'no test files'``).
+  answer. The run and that rule are ``acrun.py``'s (``ac.no_tests_exit_codes``,
+  ``ac.no_tests_patterns``).
 
 AC ids are unique per ticket, so only ``<ticket>:AC-NN`` tags count. Another ticket's tags in a
 shared file are ignored. A bare ``AC-NN`` tag has no owner: it is reported under
@@ -31,6 +31,7 @@ import json
 import re
 import sys
 
+import acrun
 import gates
 import proc
 import scope
@@ -102,22 +103,6 @@ def scan(cfg, ticket: str, allowed: list[str]) -> tuple[dict[str, list[dict]], l
     return found, unnamespaced
 
 
-def run_tagged(cfg, ticket: str, files: list[str]) -> tuple[int | None, bool, str]:
-    """``(rc, no_tests, output)``. No files to run is "no tests", never green."""
-    if not files:
-        return None, True, "no AC-tagged test files to run"
-    command = (cfg.raw.get("ac") or {}).get("run")
-    if not isinstance(command, str) or "{files}" not in command:
-        raise TraceError("ac.run must be a command containing {files}")
-    abs_files = [cfg.root / f for f in sorted(set(files))]
-    rc, out = proc.sh(proc.fill(command, files=proc.quote(abs_files), ticket=ticket), cfg.root)
-    ac = cfg.raw.get("ac") or {}
-    no_tests = rc in set(ac.get("no_tests_exit_codes", [])) or any(
-        re.search(pattern, out, re.MULTILINE) for pattern in ac.get("no_tests_patterns", [])
-    )
-    return rc, no_tests, out
-
-
 def run_verify(cfg, area: str) -> dict:
     commands = proc.entries((cfg.areas.get(area) or {}).get("verify"), f"areas.{area}.verify")
     results, ok = [], True
@@ -149,7 +134,10 @@ def evaluate(cfg, ticket: str, expect: str = "green", only_ac: str | None = None
     untested = [ac for ac in declared if ac not in found]
     undeclared = [ac for ac in sorted(found) if ac not in st.get("acceptance_criteria", [])]
     files = [entry["file"] for ac in declared for entry in found.get(ac, [])]
-    rc, no_tests, output = run_tagged(cfg, ticket, files)
+    try:
+        rc, no_tests, output = acrun.run_files(cfg, ticket, files)
+    except acrun.RunnerError as exc:
+        raise TraceError(str(exc)) from exc
     tail = output.strip()[-TAIL_CHARS:]
 
     if expect == "red":

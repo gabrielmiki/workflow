@@ -28,10 +28,9 @@ It prints one JSON object and records it in the ticket state as gate ``mutant:<A
 test file (``[paths] test_globs``) or a harness, foundation or evidence path. The break belongs in
 the code under test: arrange and observe, never force the result.
 
-**Config** (``[mutant]``, all optional): ``run`` is a command with ``{test}`` (default: ``[ac] run``
-with ``{files}`` as the test's absolute path in the worktree), run from the worktree root; ``{root}`` is the real checkout, for a
-virtualenv or a tool that lives there; ``{ticket}`` is the ticket id, as in ``h trace``. ``fail_exit_codes`` (default ``[1]``) are the codes that mean
-"a test failed"; anything else non-zero is ``broken``. ``timeout`` (seconds, default 600).
+**Config** (``[mutant]``, all optional): the runner is ``acrun.py``'s (``run`` with ``{test}``,
+default ``[ac] run``; ``fail_exit_codes``; ``timeout``), run from the worktree root. A code in
+``fail_exit_codes`` is a kill; anything else non-zero is ``broken``.
 
 **Caches.** Both runs get ``PYTHONDONTWRITEBYTECODE=1``: a break that keeps a file's size and
 second would otherwise run from the baseline's stale bytecode and "survive". A runner with its own
@@ -42,20 +41,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
-import shlex
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
+import acrun
 import gates
 import handoff
 import proc
 import scope
 import state as state_mod
 
-TAIL_LINES = 8
 #: A one-character break keeps the file's size and modification second, so a bytecode or build
 #: cache written by the baseline run can make the mutant run execute the unbroken code and report
 #: ``survived``. The baseline must not leave such a cache behind.
@@ -64,17 +61,6 @@ NO_CACHE_ENV = {"PYTHONDONTWRITEBYTECODE": "1"}
 
 class Refused(ValueError):
     pass
-
-
-def settings(cfg) -> dict:
-    raw = cfg.raw.get("mutant") or {}
-    ac = cfg.raw.get("ac") or {}
-    run = raw.get("run") or (ac.get("run", "").replace("{files}", "{test}") if ac.get("run") else "")
-    if "{test}" not in run:
-        raise Refused("set [mutant] run (a command with {test}) or [ac] run (with {files})")
-    codes = raw.get("fail_exit_codes", [1])
-    # `[ac] run` gets absolute paths from h trace (its command may `cd` first), so the default does too.
-    return {"run": run, "fail": set(codes), "timeout": raw.get("timeout", 600), "absolute": not raw.get("run")}
 
 
 def touched_files(diff_text: str) -> list[str]:
@@ -116,20 +102,6 @@ def check_request(cfg, st: dict, diff_raw: str, test: str) -> tuple[Path, list[s
     return diff, files
 
 
-def _no_tests(cfg, rc: int, out: str) -> bool:
-    ac = cfg.raw.get("ac") or {}
-    return rc in set(ac.get("no_tests_exit_codes", [])) or any(
-        re.search(p, out, re.MULTILINE) for p in ac.get("no_tests_patterns", []))
-
-
-def _run(cfg, conf: dict, worktree: Path, test: str, ticket: str) -> dict:
-    target = str(worktree / test) if conf["absolute"] else test
-    command = proc.fill(conf["run"], test=shlex.quote(target), root=shlex.quote(str(cfg.root)), ticket=ticket)
-    rc, out = proc.sh(command, worktree, timeout=conf["timeout"], env=NO_CACHE_ENV)
-    lines = [line for line in out.splitlines() if line.strip()]
-    return {"rc": rc, "no_tests": _no_tests(cfg, rc, out), "tail": lines[-TAIL_LINES:]}
-
-
 def _copy_includes(cfg, worktree: Path) -> None:
     for pattern in (cfg.raw.get("worktree") or {}).get("include", []):
         for src in cfg.root.glob(pattern):
@@ -145,7 +117,8 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
         raise Refused(f"no state for {ticket}")
     if ac not in st.get("acceptance_criteria", []):
         raise Refused(f"{ac} is not an AC of {ticket}")
-    conf = settings(cfg)
+    if acrun.mutant_settings(cfg) is None:
+        raise Refused("set [mutant] run (a command with {test}) or [ac] run (with {files})")
     diff, files = check_request(cfg, st, diff_raw, test)
     out = {"ticket": ticket, "ac": ac, "diff": diff.relative_to(cfg.root.resolve()).as_posix(),
            "test": test, "files": files}
@@ -160,7 +133,7 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
             raise Refused(f"could not create the worktree: {msg.strip()[-200:]}")
         try:
             _copy_includes(cfg, worktree)
-            out["baseline"] = _run(cfg, conf, worktree, test, ticket)
+            out["baseline"] = acrun.run_test(cfg, ticket, test, worktree, env=NO_CACHE_ENV)
             if out["baseline"]["rc"] != 0 or out["baseline"]["no_tests"]:
                 out["result"] = "baseline_red"
                 return out
@@ -168,10 +141,9 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
             if rc != 0:
                 out["result"], out["error"] = "does_not_apply", msg.strip()[-300:]
                 return out
-            out["mutant"] = _run(cfg, conf, worktree, test, ticket)
-            mrc = out["mutant"]["rc"]
-            out["result"] = ("survived" if mrc == 0 else
-                             "killed" if mrc in conf["fail"] and not out["mutant"]["no_tests"] else "broken")
+            out["mutant"] = acrun.run_test(cfg, ticket, test, worktree, env=NO_CACHE_ENV)
+            out["result"] = ("survived" if out["mutant"]["rc"] == 0 else
+                             "killed" if out["mutant"]["failed"] else "broken")
             return out
         finally:
             proc.git(cfg.root, "worktree", "remove", "--force", str(worktree))
