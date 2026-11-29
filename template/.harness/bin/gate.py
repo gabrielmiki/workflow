@@ -104,7 +104,12 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
     return sorted(dirs), notes
 
 
-def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str]], list[str]]:
+#: The cause a red check is filed under when its entry names none (``{run, cause}``).
+DEFAULT_CAUSE = {"g0b": "test", "selftest": "test"}
+
+
+def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """``(name, command, cause)`` per check of ``scope``, in run order, and notes to print."""
     section = cfg.raw.get("gates") or {}
     if scope == "g0b":
         template = section.get("area")
@@ -116,22 +121,23 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
         absolute = proc.quote(cfg.root / d for d in dirs)
         out = []
         for index, entry in enumerate(proc.entries(template, "gates.area")):
-            out.append((f"area[{index}]", proc.fill(entry["run"], area_dirs=absolute, ticket=ticket)))
+            out.append((f"area[{index}]", proc.fill(entry["run"], area_dirs=absolute, ticket=ticket),
+                        entry["cause"] or DEFAULT_CAUSE["g0b"]))
         return out, notes + [f"dirs: {' '.join(dirs)}"]
     if scope == "prepare":
         runtime = cfg.raw.get("runtime") or {}
         out = []
         for key in ("up", "prepare"):
             for i, e in enumerate(proc.entries(runtime.get(key), f"runtime.{key}")):
-                out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)))
+                out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"]))
         return out, ([] if out else ["[runtime] up and prepare are not configured"])
     key = "full" if scope == "full" else "security"
     entries = proc.entries(section.get(key), f"gates.{key}")
     if not entries:
         return [], [f"[gates] {key} is not configured"]
-    checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket)) for i, e in enumerate(entries)]
+    checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"]) for i, e in enumerate(entries)]
     if key == "full" and _selftest_on(section):
-        checks.insert(0, ("selftest", selftest_command()))
+        checks.insert(0, ("selftest", selftest_command(), DEFAULT_CAUSE["selftest"]))
     return checks, []
 
 
@@ -168,7 +174,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         gates.record(cfg, ticket, RECORD[scope], result)
         return result
     red = []
-    for name, command in checks:
+    for name, command, cause in checks:
         with proc.running(cfg, f"{scope}:{name}") as run:
             rc, out = proc.sh(command, cfg.root)
             run.rc = rc
@@ -183,8 +189,9 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
             red.append(name)
             if scope != "security":
                 signals.emit_or_warn(cfg, "h gate", "gate_failure", ticket, st.get("phase"),
-                                     {"check": f"{scope}:{name}", "rc": rc, "detail": out.strip()[-proc.DETAIL_CHARS:]})
-    result = {"ok": not red, "ran": [n for n, _ in checks], "red": red}
+                                     {"check": f"{scope}:{name}", "rc": rc, "cause": cause,
+                                      "detail": out.strip()[-proc.DETAIL_CHARS:]})
+    result = {"ok": not red, "ran": [n for n, *_ in checks], "red": red}
     gates.record(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")
     return result

@@ -151,7 +151,7 @@ class GithubTracker(RepoCase):
 G0B_CONFIG = (GitRepoCase.config_text
               .replace('loop  = "tdd"', 'loop  = "tdd"\ntest_dirs = ["src/*/tests"]', 1)
               .replace("[gates]\n", '[gates]\narea = "python3 tools/area.py {area_dirs}"\n'
-                       'area_always = ["src/shared/tests"]\nfull = ["true", "python3 tools/full.py"]\n'
+                       'area_always = ["src/shared/tests"]\nfull = ["true", { run = "python3 tools/full.py", cause = "build" }]\n'
                        'security = ["echo scanner-finding; exit 1"]\n', 1))
 AREA = """import sys, pathlib
 log = pathlib.Path(".harness/run/area.log")
@@ -224,6 +224,7 @@ class Gates(GitRepoCase):
         self.assertIn("full[1]: rc=1", out)
         failures = [r for r in signals.load(self.cfg) if r["type"] == "gate_failure"]
         self.assertEqual(failures[-1]["detail"]["check"], "full:full[1]")
+        self.assertEqual(failures[-1]["detail"]["cause"], "build")  # the entry's own cause
         self.assertFalse(state.read(self.cfg, "T-1")["gates"]["G2"]["ok"])
 
     def test_full_runs_the_harness_selftest_first(self):
@@ -240,12 +241,13 @@ class Gates(GitRepoCase):
                 self.assertLess(out.index("selftest: rc="), out.index("full[0]: rc="))
         failures = [r for r in signals.load(self.cfg) if r["type"] == "gate_failure"]
         self.assertEqual(failures[-1]["detail"]["check"], "full:selftest")
+        self.assertEqual(failures[-1]["detail"]["cause"], "test")
 
     def test_selftest_step_is_skipped_inside_selftest_and_when_switched_off(self):
         from unittest import mock
 
         with mock.patch.dict(os.environ, {gate.SELFTEST_ENV: "1"}):
-            self.assertNotIn("selftest", [n for n, _ in gate.commands(self.cfg, "full", "T-1", None)[0]])
+            self.assertNotIn("selftest", [n for n, *_ in gate.commands(self.cfg, "full", "T-1", None)[0]])
         with mock.patch.dict(os.environ):
             os.environ.pop(gate.SELFTEST_ENV, None)
             self.assertEqual(gate.commands(self.cfg, "full", "T-1", None)[0][0][0], "selftest")
@@ -256,7 +258,7 @@ class Gates(GitRepoCase):
                     with self.assertRaises(ValueError):
                         gate.commands(cfg, "full", "T-1", None)
                 else:
-                    self.assertNotIn("selftest", [n for n, _ in gate.commands(cfg, "full", "T-1", None)[0]])
+                    self.assertNotIn("selftest", [n for n, *_ in gate.commands(cfg, "full", "T-1", None)[0]])
 
     def test_security_prints_scanner_output_without_a_signal(self):
         code, out, _ = run_quiet(gate.main, self.cfg, ["security", "T-1"])
