@@ -104,8 +104,9 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
     return sorted(dirs), notes
 
 
-#: The cause a red check is filed under when its entry names none (``{run, cause}``).
-DEFAULT_CAUSE = {"g0b": "test", "selftest": "test"}
+#: The cause a red check is filed under when its entry names none (``{run, cause}``). The
+#: scanners have none: their output is evidence, never a ``gate_failure``.
+DEFAULT_CAUSE = {"g0b": "test", "selftest": "test", "full": "test", "prepare": "runtime"}
 
 
 def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str, str]], list[str]]:
@@ -129,13 +130,14 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
         out = []
         for key in ("up", "prepare"):
             for i, e in enumerate(proc.entries(runtime.get(key), f"runtime.{key}")):
-                out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"]))
+                out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"] or DEFAULT_CAUSE["prepare"]))
         return out, ([] if out else ["[runtime] up and prepare are not configured"])
     key = "full" if scope == "full" else "security"
     entries = proc.entries(section.get(key), f"gates.{key}")
     if not entries:
         return [], [f"[gates] {key} is not configured"]
-    checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"]) for i, e in enumerate(entries)]
+    checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"] or DEFAULT_CAUSE.get(key, ""))
+              for i, e in enumerate(entries)]
     if key == "full" and _selftest_on(section):
         checks.insert(0, ("selftest", selftest_command(), DEFAULT_CAUSE["selftest"]))
     return checks, []

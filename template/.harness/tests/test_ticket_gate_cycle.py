@@ -227,6 +227,15 @@ class Gates(GitRepoCase):
         self.assertEqual(failures[-1]["detail"]["cause"], "build")  # the entry's own cause
         self.assertFalse(state.read(self.cfg, "T-1")["gates"]["G2"]["ok"])
 
+    def test_a_check_that_names_no_cause_is_filed_under_its_gates_default(self):
+        cfg = config.load(self.root)
+        full = {name: cause for name, _, cause in gate.commands(cfg, "full", "T-1", None)[0]}
+        self.assertEqual(full["full[0]"], "test")   # a plain string entry
+        self.assertEqual(full["full[1]"], "build")  # the entry's own cause wins
+        cfg.raw["runtime"] = {"up": "true", "prepare": ["true", {"run": "true", "cause": "seed"}]}
+        prepare = {name: cause for name, _, cause in gate.commands(cfg, "prepare", "T-1", None)[0]}
+        self.assertEqual(prepare, {"up[0]": "runtime", "prepare[0]": "runtime", "prepare[1]": "seed"})
+
     def test_full_runs_the_harness_selftest_first(self):
         from unittest import mock
 
