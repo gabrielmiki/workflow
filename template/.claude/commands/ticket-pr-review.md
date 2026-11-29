@@ -166,7 +166,14 @@ update are not cycles. After a repair, run `h review final <ID>` again. Past two
 python3 .harness/bin/h state set-status <ID> --status aborted \
   --reason 'pr-review: CI red after 2 repair cycles: <check>: human decides'
 ```
-With `forge = "none"`, run `python3 .harness/bin/h gate full <ID>` on the final head instead.
+With `forge = "none"`, run the full gate on the final head instead. A repair that touched production
+code leaves G0, G0-scope and G0b stale, and `h gate full` refuses (exit 2) until they are re-run:
+```bash
+python3 .harness/bin/h trace <ID>
+python3 .harness/bin/h scopecheck <ID>
+python3 .harness/bin/h gate g0b <ID>   # not for a verify-only ticket
+python3 .harness/bin/h gate full <ID>
+```
 
 Green: record the merge pause, write its id under the handoff's `Current state` (the session that
 runs §4 may be a new one), then **stop** and report "ready for your merge":
