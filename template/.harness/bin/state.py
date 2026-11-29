@@ -48,6 +48,7 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     "done": frozenset(),
 }
 AMENDMENT_HEADING = "## allowed_paths amendments"
+POSTMORTEM_ANCHOR = "\n## Post-mortem\n"
 _ROOT_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
 _BREAK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
@@ -295,8 +296,14 @@ def _mirror_to_handoff(cfg, state: dict, entry: dict) -> bool:
         rebuilt = "\n".join(lines[:cut]).rstrip("\n") + "\n" + row + "\n" + "\n".join(lines[cut:])
         body = head + AMENDMENT_HEADING + rebuilt
     else:
-        body = body.rstrip("\n") + "\n\n" + AMENDMENT_HEADING + "\n" + row
-    path.write_text(body, encoding="utf-8")
+        # A new section opens before the Post-mortem, which stays the handoff's last section.
+        at = body.find(POSTMORTEM_ANCHOR)
+        block = AMENDMENT_HEADING + "\n" + row
+        body = (body.rstrip("\n") + "\n\n" + block if at < 0
+                else body[:at].rstrip("\n") + "\n\n" + block + body[at:])
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(body, encoding="utf-8")
+    tmp.replace(path)  # atomic: a crash never truncates the handoff
     return True
 
 

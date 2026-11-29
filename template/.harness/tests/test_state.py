@@ -96,6 +96,14 @@ class Amend(StateCase):
         self.assertIn("src/a/*.py", body)
         self.assertIn("src/b/*.py", body)
 
+    def test_the_amendments_section_opens_before_the_post_mortem(self):
+        self.handoff.write_text("# T-1\n\n## Agent Outputs\n- v\n\n## Post-mortem\n### Memory queue\n- m\n")
+        state.amend(self.cfg, "T-1", "src/a/*.py", REASON)
+        state.amend(self.cfg, "T-1", "src/b/*.py", REASON)
+        body = self.handoff.read_text()
+        self.assertLess(body.index("src/b/*.py"), body.index("## Post-mortem"))
+        self.assertTrue(body.endswith("### Memory queue\n- m\n"))
+
     def test_thin_reason_and_non_glob_are_refused(self):
         with self.assertRaises(state.StateError):
             state.amend(self.cfg, "T-1", "src/x.py", "needed for AC-01")
