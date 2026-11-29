@@ -65,6 +65,19 @@ class ConfigRejects(RepoCase):
     def test_invalid_toml(self):
         self.assertRejected("[project\n", "config.toml")
 
+    def test_the_ac_runner_and_the_mutant_are_checked_at_load(self):
+        cases = {
+            "ac.run": "run = 'pytest'",
+            "ac.no_tests_exit_codes": "no_tests_exit_codes = ['5']",
+            "ac.no_tests_patterns": "no_tests_patterns = ['(']",
+        }
+        for where, line in cases.items():
+            with self.subTest(where):
+                self.assertRejected(CONFIG + f"\n[ac]\n{line}\n", where)
+        self.assertRejected(CONFIG + "\n[mutant]\ntimeout = 0\n", "mutant.timeout")
+        good = "tag = '@ac\\({ticket}:(AC-\\d{{2}})\\)'\nrun = 'pytest {files}'\nno_tests_exit_codes = [5]\n"
+        self.reload(CONFIG + f"\n[ac]\n{good}no_tests_patterns = ['^no tests']\n\n[mutant]\ntimeout = 60\n")
+
     def test_unknown_cap(self):
         self.assertRejected(CONFIG + "\n[caps]\nretries = 2\n", "unknown cap")
 
@@ -172,6 +185,7 @@ class SectionErrors(RepoCase):
             "review.arbiter.enabled": "\n[review.arbiter]\nenabled = 'yes'\n",
             "fleet.effort": "\n[fleet]\neffort = 'maximal'\n",
             "review.scan_patterns.id": "\n[review]\nscan_patterns = { id = '(' }\n",
+            "ac.tag": "\n[ac]\ntag = '@ac(AC-\\d+)'\n",
         }
         for where, extra in cases.items():
             with self.subTest(where):

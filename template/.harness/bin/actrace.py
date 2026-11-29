@@ -64,6 +64,12 @@ def tag_regexes(cfg, ticket: str) -> tuple[re.Pattern, re.Pattern | None]:
     return owned, bare
 
 
+def tag_settings(cfg) -> None:
+    """``h config``'s check of ``ac.tag``, when there is one: what G0 would refuse."""
+    if "tag" in (cfg.raw.get("ac") or {}):
+        tag_regexes(cfg, "T-0")
+
+
 def candidate_files(cfg) -> list[str]:
     """Repo files, gitignore respected when the repo is a git checkout."""
     rc, out = proc.git(cfg.root, "ls-files", "--cached", "--others", "--exclude-standard")
