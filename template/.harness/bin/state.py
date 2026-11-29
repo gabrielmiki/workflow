@@ -28,7 +28,6 @@ import sys
 from pathlib import Path
 
 import clock
-import proc
 import receipt as receipt_mod
 import scope
 import signals
@@ -371,25 +370,6 @@ def amend(cfg, ticket: str, glob: str, reason: str, agent_id: str | None = None,
     return {"amendment": entry, "mirrored": mirrored, "duplicate": False}
 
 
-def _audit_problem(cfg, ticket: str) -> str | None:
-    """Why the ticket has no passing ``h audit`` at the checked-out commit, or ``None``.
-
-    Passing: clean, or report-only in the warm-up; a ``--report-only`` the caller asked for does
-    not count. Outside a git checkout there is no commit to compare with.
-    """
-    audits = [r for r in signals.load(cfg) if r["type"] == "run_audit" and r["ticket"] == ticket]
-    if not audits:
-        return "no h audit has run for it"
-    detail = audits[-1].get("detail") or {}
-    if not (detail.get("ok") or (detail.get("report_only") and not detail.get("forced"))):
-        why = detail.get("error") or ", ".join(detail.get("findings") or []) or "forced report-only"
-        return f"its last h audit did not pass ({why})"
-    head = proc.head(cfg.root)
-    if head is not None and detail.get("head") != head:
-        return f"its last h audit ran on {str(detail.get('head'))[:12]}, not on HEAD {head[:12]}"
-    return None
-
-
 def set_status(cfg, ticket: str, status: str, reason: str | None = None,
                human_override: str | None = None) -> dict:
     """Move the ticket along :data:`TRANSITIONS`, once the target status's preconditions hold
@@ -418,7 +398,9 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None,
             "happened during implementation, so resume with in_progress"
         )
     if current == "in_progress" and status == "in_review":
-        problem = _audit_problem(cfg, ticket)
+        import audit  # it imports this module
+
+        problem = audit.not_passing(cfg, ticket)
         if problem:
             raise StateError(f"{ticket}: in_review needs a passing h audit at HEAD, and {problem}. "
                              f"Run h audit {ticket} --pr-body <file> (/ticket-close)")

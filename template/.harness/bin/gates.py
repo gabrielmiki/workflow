@@ -33,7 +33,6 @@ MUTANT = "mutant"
 _WHOLE = frozenset({G0, G0_SCOPE, G0B, G1_PREPARE, G2, RED, SECURITY})
 _PER_AC = frozenset({G0, RED, MUTANT})
 _AC = re.compile(r"^AC-\d{2}$")
-_EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 
 
 def key(gate: str, ac: str | None = None) -> str:
@@ -73,7 +72,8 @@ def required(cfg, st: dict) -> list[str]:
     return gates + [G2]
 
 
-#: How to run each gate that comes before G2, for a refusal to name.
+#: How to run each gate that comes before G2, for a refusal to name. Every gate
+#: :func:`prerequisites` can return has an entry (a test holds it to that).
 RUN = {G0: "h trace <ID>", G0_SCOPE: "h scopecheck <ID>", G0B: "h gate g0b <ID>"}
 
 
@@ -87,7 +87,7 @@ def prerequisites(cfg, st: dict, gate: str) -> list[str]:
 def when(rec: dict | None) -> datetime.datetime:
     """When a run was recorded; one with no time counts as the oldest possible (so it is stale)."""
     stamp = (rec or {}).get("at")
-    return clock.parse(stamp) if stamp else _EPOCH
+    return clock.parse(stamp) if stamp else clock.EPOCH
 
 
 def problems(st: dict, name: str, since: datetime.datetime | None) -> list[tuple[str, str]]:

@@ -309,6 +309,7 @@ def summarize(records: list[dict], **selector) -> dict:
     import pause  # it records through this module
 
     tickets, picked = window(records, **selector)
+    pause_waits = pause.waits(picked)
     by_type: dict[str, int] = {}
     by_ticket: dict[str, dict[str, int]] = {}
     blocks = {"amended": {}, "unresolved": {}, "other": {}}
@@ -345,10 +346,8 @@ def summarize(records: list[dict], **selector) -> dict:
             cell.setdefault("wait_minutes", [])
             if not pause.is_answer(rec.get("resolved")):
                 cell["open"].append(rec["id"])
-            else:
-                waited = _minutes(rec.get("at"), rec.get("resolved_at"))
-                if waited is not None:
-                    cell["wait_minutes"].append(waited)
+            elif rec["id"] in pause_waits:
+                cell["wait_minutes"].append(round(pause_waits[rec["id"]] / 60, 1))
         elif kind == "follow_up":
             _group(follow_ups, detail.get("decision", "?"), rec)
         elif kind == "compaction":

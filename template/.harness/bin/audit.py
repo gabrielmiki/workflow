@@ -39,7 +39,6 @@ findings, ``2`` could not audit (report-only never turns 2 into 0).
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import re
 import sys
@@ -48,14 +47,13 @@ import actrace
 import clock
 import gates
 import proc
+import production
 import proofs
 import review
 import scope
-import scopecheck
 import signals
 import state as state_mod
 
-DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
 _ROW = re.compile(r"^\|\s*(AC-\d{2})\s*\|(.*)$")
 _CODE = re.compile(r"`([^`\s]+)`")
 
@@ -64,41 +62,9 @@ class AuditError(RuntimeError):
     """The run cannot be audited at all. Never the same thing as a clean audit."""
 
 
-EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
-
-
-def _when(stamp: str | None) -> datetime.datetime:
-    """A record's time; a record with none counts as the oldest possible (so it is stale)."""
-    if not stamp:
-        return EPOCH
-    return clock.parse(stamp)
-
-
 def settings(cfg) -> dict:
     raw = cfg.raw.get("audit") or {}
-    return {"warmup": raw.get("warmup", 3),
-            "non_production": list(raw.get("non_production", DEFAULT_NON_PRODUCTION))}
-
-
-def is_production(cfg, path: str, non_production) -> bool:
-    test_globs = (cfg.raw.get("paths") or {}).get("test_globs", [])
-    # Harness and foundation paths never ship in a feature commit (G0-scope catches them); tests,
-    # evidence and the configured non-production paths cannot change what a gate measured.
-    return not (scope.matches_any(path, test_globs) or scope.matches_any(path, cfg.always_allow)
-                or scope.matches_any(path, cfg.deny_all) or scope.matches_any(path, non_production))
-
-
-def commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
-    """``(author date, files)`` per commit on the branch. Author dates: a rebase rewrites the others."""
-    rc, out = proc.git(cfg.root, "log", "--format=%x01%aI", "--name-only", f"{base}..HEAD")
-    if rc != 0:
-        raise AuditError(f"git log {base}..HEAD failed: {out.strip()[-200:]}")
-    result = []
-    for chunk in out.split("\x01")[1:]:
-        lines = [line for line in chunk.splitlines() if line.strip()]
-        if lines:
-            result.append((_when(lines[0]), lines[1:]))
-    return result
+    return {"warmup": raw.get("warmup", 3)}
 
 
 def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
@@ -123,26 +89,21 @@ def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
                        f"in the suite, not in the PR body: {show(real - claimed)}"}]
 
 
-def production_commits(cfg, base: str | None = None) -> list[datetime.datetime]:
-    """When each commit on the branch that touches production code was authored."""
-    conf = settings(cfg)
-    branch = commits(cfg, base or scopecheck.default_base(cfg))
-    return [at for at, files in branch if any(is_production(cfg, f, conf["non_production"]) for f in files)]
-
-
 def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None or st.get("status") == "draft":
         raise AuditError(f"no armed state for {ticket}")
-    prod = production_commits(cfg, base)
-    last_prod = max(prod) if prod else None
+    try:
+        last_prod = production.last_commit(cfg, base)
+    except production.ProductionError as exc:
+        raise AuditError(str(exc)) from None
     records = signals.load(cfg)
     findings: list[dict] = []
     exceptions: list[dict] = []
     recorded = {}
     for gate in gates.required(cfg, st):
         if gate == gates.G1:
-            found, excepted = proofs.judge(cfg, st, records, last_prod, bool(prod))
+            found, excepted = proofs.judge(cfg, st, records, last_prod, last_prod is not None)
             findings += found
             exceptions += excepted
             continue
@@ -159,6 +120,26 @@ def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
 def audited_before(cfg, ticket: str) -> int:
     """Distinct other tickets that already have a run_audit record."""
     return len({r["ticket"] for r in signals.load(cfg) if r["type"] == "run_audit" and r["ticket"] != ticket})
+
+
+def not_passing(cfg, ticket: str) -> str | None:
+    """Why the ticket has no passing ``h audit`` at the checked-out commit, or ``None``; reads the
+    ``run_audit`` record :func:`signal_detail` writes.
+
+    Passing: clean, or report-only in the warm-up; a ``--report-only`` the caller asked for does
+    not count. Outside a git checkout there is no commit to compare with.
+    """
+    audits = [r for r in signals.load(cfg) if r["type"] == "run_audit" and r["ticket"] == ticket]
+    if not audits:
+        return "no h audit has run for it"
+    detail = audits[-1].get("detail") or {}
+    if not (detail.get("ok") or (detail.get("report_only") and not detail.get("forced"))):
+        why = detail.get("error") or ", ".join(detail.get("findings") or []) or "forced report-only"
+        return f"its last h audit did not pass ({why})"
+    head = proc.head(cfg.root)
+    if head is not None and detail.get("head") != head:
+        return f"its last h audit ran on {str(detail.get('head'))[:12]}, not on HEAD {head[:12]}"
+    return None
 
 
 def signal_detail(result: dict) -> dict:

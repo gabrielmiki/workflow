@@ -60,6 +60,18 @@ class Answers(RepoCase):
                 self.assertEqual(found[first]["text"], "B")
                 self.assertIsNotNone(found[first]["at"])
 
+    def test_the_wait_runs_from_the_question_to_the_answer_that_settled_it(self):
+        answered, still_open = self.ask(), self.ask()
+        signals.resolve(self.cfg, answered, "go on")
+        for records in (signals.read(self.cfg.signals_store), signals.load(self.cfg)):
+            with self.subTest(len(records)):
+                waited = pause.waits(records)
+                self.assertEqual(list(waited), [answered])
+                self.assertGreaterEqual(waited[answered], 0)
+        records = signals.read(self.cfg.signals_store)
+        records[0]["at"] = None  # a question with no time has no wait
+        self.assertEqual(pause.waits(records), {})
+
     def test_the_open_pause_is_the_newest_neither_answered_nor_relayed(self):
         older, newer, other = self.ask(), self.ask(), self.ask("T-2")
         records = signals.read(self.cfg.signals_store)

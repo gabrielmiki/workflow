@@ -18,6 +18,10 @@ def stamp() -> str:
     return now().isoformat(timespec="seconds")
 
 
+#: The oldest moment: what a record with no time counts as, so it is always stale.
+EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
+
+
 def parse(text: str) -> datetime.datetime:
     """A stamp back to a moment. A trailing ``Z`` is UTC, and so is a stamp with no zone.
     Raises ``ValueError`` on anything else."""

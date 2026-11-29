@@ -337,13 +337,9 @@ def worktree_tool(cfg) -> tuple[str, str]:
     return tool, tool if tool == "git" or shutil.which(tool) else "git"
 
 
-def _tool(cfg) -> str:
-    return worktree_tool(cfg)[1]
-
-
 def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
     """A fresh slot for ``ticket``: ``(path, lease id)``. Refuses the main checkout."""
-    if _tool(cfg) == "treehouse":
+    if worktree_tool(cfg)[1] == "treehouse":
         rc, out = _run(["treehouse", "get", "--lease", "--lease-holder", f"fleet-{ticket}", "--json"], cwd=cfg.root)
         lease = next((json.loads(line) for line in reversed(out.splitlines()) if line.startswith("{")), None)
         if rc != 0 or not lease:
@@ -1142,7 +1138,8 @@ def scorecard(cfg, ticket: str, store: Path) -> dict:
         raise FleetError(f"no signals for {ticket} in {store}")
     answered = {ref: a["at"] for ref, a in pause_mod.answers(records).items() if a["at"]}
     pauses = pause_mod.of(mine, ticket)
-    waits = [(clock.parse(answered[p["id"]]) - clock.parse(p["at"])).total_seconds() for p in pauses if p.get("id") in answered]
+    waited = pause_mod.waits(records)
+    waits = [waited[p["id"]] for p in pauses if p["id"] in waited]
     # An answer may come hours after the ticket's own last record (it is the human's time,
     # recorded under the pause's ref): without it the total could be smaller than the wait.
     times = [clock.parse(r["at"]) for r in mine] + [clock.parse(answered[p["id"]]) for p in pauses if p.get("id") in answered]

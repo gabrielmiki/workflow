@@ -37,6 +37,11 @@ class Ledger(RepoCase):
         no_runtime = SimpleNamespace(raw={k: v for k, v in self.cfg.raw.items() if k != "runtime"})
         self.assertEqual(gates.required(no_runtime, self.st()), ["G0", "G0-scope", "G0b", "G2"])
 
+    def test_every_gate_before_g2_says_how_to_run_it(self):
+        for st in (self.st(), {"loop": "verify-only"}):
+            with self.subTest(st.get("loop")):
+                self.assertLessEqual(set(gates.prerequisites(self.cfg, st, gates.G2)), set(gates.RUN))
+
     def test_problems_name_a_missing_red_or_stale_run(self):
         self.assertEqual([c for c, _ in gates.problems(self.st(), gates.G2, None)], ["gate_not_run"])
         gates.record(self.cfg, "T-1", gates.G2, {"ok": False})

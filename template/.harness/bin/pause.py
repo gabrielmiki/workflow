@@ -126,6 +126,19 @@ def answers(records: list[dict]) -> dict[str, dict]:
     return out
 
 
+def waits(records: list[dict]) -> dict[str, float]:
+    """``{pause id: seconds}`` from each answered pause's question to its answer, the human's time.
+    Takes records as :func:`answers` does; a pause or answer with no readable time has no wait."""
+    asked = {r["id"]: r.get("at") for r in records if r["type"] == TYPE}
+    out: dict[str, float] = {}
+    for ref, answer in answers(records).items():
+        try:
+            out[ref] = (clock.parse(answer["at"]) - clock.parse(asked[ref])).total_seconds()
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
 def open_pause(records: list[dict], ticket: str, relayed=frozenset()) -> dict | None:
     """The ticket's newest pause that is neither answered nor ``relayed``."""
     settled = set(answers(records)) | set(relayed)

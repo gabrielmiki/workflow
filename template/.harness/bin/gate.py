@@ -38,6 +38,7 @@ from pathlib import Path
 
 import gates
 import proc
+import production
 import scope
 import scopecheck
 import signals
@@ -136,13 +137,10 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
 
 def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None:
     """G2 runs on a green base: every gate before it green and newer than the last production commit."""
-    import audit  # the production-commit rule is the audit's
-
     try:
-        prod = audit.production_commits(cfg, base)
-    except audit.AuditError as exc:
+        since = production.last_commit(cfg, base)
+    except production.ProductionError as exc:
         raise ValueError(f"G2 cannot check the gates before it: {exc}") from None
-    since = max(prod) if prod else None
     missing = [(g, detail) for g in gates.prerequisites(cfg, st, gates.G2)
                for _, detail in gates.problems(st, g, since)]
     if missing:
