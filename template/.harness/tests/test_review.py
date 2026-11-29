@@ -365,5 +365,9 @@ class RefuseLeaks(GitRepoCase):
             review.refuse_leaks(self.cfg, "lens output", {"findings": [{"evidence": f"key {token}"}]})
         self.assertIn("lens output failed the secret/personal-data scan", str(caught.exception))
         self.assertNotIn(token, str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith("; nothing published"))
         with self.assertRaises(state.StateError):
             review.refuse_leaks(self.cfg, "disposition text", token, error=state.StateError)
+        with self.assertRaises(review.ReviewBlockedError) as caught:
+            review.refuse_leaks(self.cfg, "arbiter output", token, publishing=False)
+        self.assertNotIn("nothing published", str(caught.exception))

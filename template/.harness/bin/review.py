@@ -320,18 +320,20 @@ def _strings(obj) -> list[str]:
     return []
 
 
-def refuse_leaks(cfg, what: str, *parts, error=None, then: str = "; nothing published") -> None:
+def refuse_leaks(cfg, what: str, *parts, error=None, publishing: bool = True) -> None:
     """Raise (``ReviewBlockedError`` by default) when any text in ``parts`` (strings, or JSON-like
     objects, every string in them) fails the secret/personal-data scan.
 
     Every reviewer text passes it before it is published or recorded: the single reviewer's
     output, the lenses' kept findings, the organiser's groups, the rendered review, the
     disposition comment and the arbiter's answer. A session does not scan its own output: the
-    canary runs the lenses on planted defects and publishes nothing.
+    canary runs the lenses on planted defects and publishes nothing. A refusal says nothing was
+    published unless ``publishing=False``: the arbiter's answer is recorded, never published.
     """
     leaks = scan.find(cfg, "\n".join(s for part in parts for s in _strings(part)))
     if leaks:
-        raise (error or ReviewBlockedError)(f"{what} failed the secret/personal-data scan: {', '.join(leaks)}{then}")
+        message = f"{what} failed the secret/personal-data scan: {', '.join(leaks)}"
+        raise (error or ReviewBlockedError)(message + ("; nothing published" if publishing else ""))
 
 
 def _neutralise(text: str) -> str:
@@ -967,7 +969,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     marker = forge_mod.marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
-    refuse_leaks(cfg, "disposition text", body, dispositions, error=state_mod.StateError, then="")
+    refuse_leaks(cfg, "disposition text", body, dispositions, error=state_mod.StateError)
     comment_id = forge.find_comment(receipt, marker)
     if comment_id is None:
         comment_id = forge.post_comment(receipt, body)
@@ -1044,7 +1046,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
         answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
                               validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp), tag="arbiter")
-    refuse_leaks(cfg, "arbiter output", answer, then="")
+    refuse_leaks(cfg, "arbiter output", answer, publishing=False)
     return answer
 
 
