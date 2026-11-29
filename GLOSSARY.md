@@ -160,7 +160,8 @@ _Avoid_: sandbox
 A point in a run where compaction is safe (C1 before RED, C3 before close).
 
 **Scorecard**:
-A per-ticket account of wall-clock time, by phase, with the unexplained gaps listed.
+A per-ticket account of wall-clock time: the whole run, the human's waits on pauses, and the
+unexplained gaps listed for a human to label. Time by phase is the retro's summary, not the scorecard.
 
 ## Reference project
 
