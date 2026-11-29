@@ -397,7 +397,8 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None,
 
     * ``in_progress -> in_review``: a passing ``h audit`` at the checked-out commit;
     * ``-> done``: a merged review receipt (``h review finalize``), or ``human_override``, the
-      human's reason for recording a merge without one, which is kept and signalled.
+      human's reason for recording a merge without one, which is kept and signalled. With a merged
+      receipt the override is refused: it would record a bypass that did not happen.
     """
     state = _require(cfg, ticket)
     if status not in VALID_STATUSES:
@@ -424,7 +425,10 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None,
     override = (human_override or "").strip()
     if human_override is not None and (status != "done" or not override):
         raise StateError("--human-override is for done only, with the human's reason")
-    if status == "done" and not receipt_mod.reached(receipt_mod.of(state), receipt_mod.MERGED):
+    merged = receipt_mod.reached(receipt_mod.of(state), receipt_mod.MERGED)
+    if status == "done" and merged and override:
+        raise StateError(f"{ticket}: the review is merged, so done needs no --human-override; drop it")
+    if status == "done" and not merged:
         if not override:
             raise StateError(f"{ticket}: done needs a merged review: h review finalize {ticket}. Only the "
                              "human records a merge without one")
@@ -438,7 +442,7 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None,
     _write(cfg, state)
     if status == "aborted":
         signals.emit(cfg, "abort", ticket, phase=state.get("phase"), detail={"reason": reason or ""})
-    if state.get("status_override") and status == "done":
+    if override:
         signals.emit(cfg, "status_override", ticket, phase=state.get("phase"),
                      detail={"status": status, "reason": override})
     return state

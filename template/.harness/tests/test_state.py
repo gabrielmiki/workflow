@@ -222,6 +222,9 @@ class Status(StateCase):
         with self.assertRaises(state.StateError):
             state.set_status(self.cfg, "T-1", "aborted", human_override="no review needed")
         state.record_review(self.cfg, "T-1", {"outcome": "published", "pr": 7, "merged_verified_at": "x"})
+        with self.assertRaises(state.StateError) as caught:  # merged: an override would record no bypass
+            state.set_status(self.cfg, "T-1", "done", human_override="merged on the forge")
+        self.assertIn("needs no --human-override", str(caught.exception))
         state.set_status(self.cfg, "T-1", "done")
         self.assertNotIn("status_override", state.read(self.cfg, "T-1"))
         self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "status_override"], [])

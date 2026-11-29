@@ -25,7 +25,8 @@ preconditions, but these lived elsewhere:
 - **`-> done`** needs a merged review receipt, the one `h review finalize` writes. Otherwise
   `--human-override "<why>"` records the human's own account of a merge made without one. The
   reason is kept in the state (`status_override`) and sent as a `status_override` signal.
-  The flag is for `done` only, and a blank reason is refused.
+  The flag is for `done` only, and a blank reason is refused. With a merged receipt it is refused
+  too: there is no bypass to record.
 - `finalize`'s message no longer suggests a command.
 
 ## Alternatives
