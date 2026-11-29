@@ -123,13 +123,18 @@ def evidence(cfg, st: dict, pr_body: str) -> list[dict]:
                        f"in the suite, not in the PR body: {show(real - claimed)}"}]
 
 
+def production_commits(cfg, base: str | None = None) -> list[datetime.datetime]:
+    """When each commit on the branch that touches production code was authored."""
+    conf = settings(cfg)
+    branch = commits(cfg, base or scopecheck.default_base(cfg))
+    return [at for at, files in branch if any(is_production(cfg, f, conf["non_production"]) for f in files)]
+
+
 def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None or st.get("status") == "draft":
         raise AuditError(f"no armed state for {ticket}")
-    conf = settings(cfg)
-    branch = commits(cfg, base or scopecheck.default_base(cfg))
-    prod = [at for at, files in branch if any(is_production(cfg, f, conf["non_production"]) for f in files)]
+    prod = production_commits(cfg, base)
     last_prod = max(prod) if prod else None
     records = signals.load(cfg)
     findings: list[dict] = []

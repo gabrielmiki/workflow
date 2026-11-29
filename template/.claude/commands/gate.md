@@ -36,7 +36,9 @@ Done when: `verdict require` exits 0 and no blocking finding is open.
 ```bash
 python3 .harness/bin/h gate full <ID>
 ```
-It runs `[gates] full`, the same gate CI runs, and records `G2` in the ticket state. On a failure,
+It runs `[gates] full`, the same gate CI runs, and records `G2` in the ticket state. It refuses to
+run (exit 2) while G0, G0-scope or G0b is missing, red or older than the last production commit,
+and names the gate to run first: cheapest first. On a failure,
 read the lines it names (rule id, test id, `file:line`) and fix the cause. A suppression comment is
 never the primary fix.
 

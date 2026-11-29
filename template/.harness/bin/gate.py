@@ -134,10 +134,29 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
     return checks, []
 
 
+def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None:
+    """G2 runs on a green base: every gate before it green and newer than the last production commit."""
+    import audit  # the production-commit rule is the audit's
+
+    try:
+        prod = audit.production_commits(cfg, base)
+    except audit.AuditError as exc:
+        raise ValueError(f"G2 cannot check the gates before it: {exc}") from None
+    since = max(prod) if prod else None
+    missing = [(g, detail) for g in gates.prerequisites(cfg, st, gates.G2)
+               for _, detail in gates.problems(st, g, since)]
+    if missing:
+        first = missing[0][0]
+        raise ValueError("G2 runs only on a green base: " + "; ".join(d for _, d in missing)
+                         + f". Run {gates.RUN[first].replace('<ID>', ticket)} first (cheapest first)")
+
+
 def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None:
         raise ValueError(f"no state for {ticket}: arm it with `h state init` first")
+    if scope == "full":
+        _require_earlier_gates(cfg, st, ticket, base)
     checks, notes = commands(cfg, scope, ticket, base)
     for note in notes:
         print(f"  note {note}")

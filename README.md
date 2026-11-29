@@ -53,6 +53,13 @@ The next steps, in order:
    `settings.local.json`.
 4. Commit the install through a reviewed PR.
 
+**Updating an install with tickets in flight.** Three rules came in on 2026-11-28/29, and a ticket
+already under way meets them at its next step:
+- moving to `in_review` needs a `h audit` that passed at the checked-out commit. An audit recorded
+  before the audit recorded its commit does not count: run it again (ADR-0003);
+- `h gate full` runs only on green, fresh G0, G0-scope and G0b records;
+- G1 proves a `pin+mutant` AC only with the pin's own `test` evidence as well as `mutant`.
+
 ## The loop
 
 | Step | Command | Mechanical exit check |

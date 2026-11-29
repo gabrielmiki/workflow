@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import stat
 
@@ -173,6 +174,32 @@ class Gates(GitRepoCase):
         self.git("branch", "-f", "main")
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
 
+    def green_base(self):
+        """G0, G0-scope and G0b green: what G2 runs on."""
+        for name in ("G0", "G0-scope", "G0b"):
+            state.record_gate(self.cfg, "T-1", name, {"ok": True})
+
+    def test_g2_refuses_a_red_missing_or_stale_base(self):
+        code, _, err = run_quiet(gate.main, self.cfg, ["full", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("no G0 record", err)
+        self.assertIn("Run h trace T-1 first", err)
+        self.green_base()
+        state.record_gate(self.cfg, "T-1", "G0b", {"ok": False})
+        self.assertIn("the last G0b run was red", run_quiet(gate.main, self.cfg, ["full", "T-1"])[2])
+        state.record_gate(self.cfg, "T-1", "G0b", {"ok": True})
+        path = state.state_path(self.cfg, "T-1")
+        st = json.loads(path.read_text())
+        for rec in st["gates"].values():
+            rec["at"] = "2020-01-01T00:00:00+00:00"  # the gates ran before the commit below
+        path.write_text(json.dumps(st))
+        self.write("src/app/late.py", "x = 1\n")  # production code after the gates ran
+        self.commit_all("late")
+        code, _, err = run_quiet(gate.main, self.cfg, ["full", "T-1", "--base", "main"])
+        self.assertEqual(code, 2)
+        self.assertIn("older than the last production commit", err)
+        self.assertNotIn("G2", state.read(self.cfg, "T-1")["gates"])
+
     def test_g0b_selects_touched_area_dirs_plus_area_always_as_absolute_paths(self):
         self.write("src/app/x.py", "x")
         self.commit_all()
@@ -189,6 +216,7 @@ class Gates(GitRepoCase):
         self.assertIn("area ops: verify-only, no G0b", gate.area_dirs(cfg, ["ops/x.yaml", "ops/y"])[1][0])
 
     def test_full_runs_every_command_and_signals_each_red_one(self):
+        self.green_base()
         self.write("FULL_RED", "")
         code, out, _ = run_quiet(gate.main, self.cfg, ["full", "T-1"])
         self.assertEqual(code, 1)
@@ -201,6 +229,7 @@ class Gates(GitRepoCase):
     def test_full_runs_the_harness_selftest_first(self):
         from unittest import mock
 
+        self.green_base()
         cases = {"green": ("true", 0), "red": ("false", 1)}
         for name, (command, expected) in cases.items():
             with self.subTest(name), mock.patch.dict(os.environ), \
@@ -245,7 +274,11 @@ class SecurityNotConfigured(GitRepoCase):
         code, out, _ = run_quiet(gate.main, self.cfg, ["security", "T-1"])
         self.assertEqual(code, 0)
         self.assertIn("no scanner configured", out)
-        self.assertEqual(run_quiet(gate.main, self.cfg, ["full", "T-1"])[0], 2)  # full is required
+        for name in ("G0", "G0-scope", "G0b"):
+            state.record_gate(self.cfg, "T-1", name, {"ok": True})
+        code, _, err = run_quiet(gate.main, self.cfg, ["full", "T-1"])
+        self.assertEqual(code, 2)  # full is required
+        self.assertIn("[gates] full is required", err)
 
 
 class PreflightWorktree(GitRepoCase):

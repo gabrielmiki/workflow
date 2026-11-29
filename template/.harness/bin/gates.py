@@ -8,7 +8,8 @@ Keys: ``G0``, ``G0-scope``, ``G0b``, ``G2``, ``security-scan``, ``G1-prepare``, 
 per-AC ``G0:AC-NN``, ``RED:AC-NN``, ``mutant:AC-NN``. G1 is not recorded here: its verdict is the
 SubagentStop hook's ``agent_verdict`` signal, which the audit judges on its own.
 
-Each gate must pass before the next (AGENTS.md); only the audit at close checks it today.
+Each gate must pass before the next (AGENTS.md). ``h gate full`` (G2, the expensive one) asks
+:func:`prerequisites` and refuses to run on a red or stale base; the audit at close checks them all.
 """
 
 from __future__ import annotations
@@ -70,6 +71,17 @@ def required(cfg, st: dict) -> list[str]:
     if "runtime" in cfg.raw:
         gates.append(G1)
     return gates + [G2]
+
+
+#: How to run each gate that comes before G2, for a refusal to name.
+RUN = {G0: "h trace <ID>", G0_SCOPE: "h scopecheck <ID>", G0B: "h gate g0b <ID>"}
+
+
+def prerequisites(cfg, st: dict, gate: str) -> list[str]:
+    """The recorded gates a ticket passes before ``gate``, in order. G1 is not one: its verdict is a
+    signal, judged at close."""
+    order = required(cfg, st)
+    return [g for g in order[:order.index(gate)] if g != G1]
 
 
 def when(rec: dict | None) -> datetime.datetime:

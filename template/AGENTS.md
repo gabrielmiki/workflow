@@ -29,7 +29,7 @@ One ticket per session, in dependency order. Every step is a slash command in `.
 | Spec: Gherkin ACs with seams, `allowed_paths`, scope sweep, approval, arm the guard, plan | `/ticket-normalize <ID>` | `h verdict require` (tdd-reviewer, architecture-reviewer) |
 | RED: tagged failing tests | `/ac-red <ID> [AC-NN]` | `h trace <ID> --expect red` |
 | GREEN: one AC at a time, gated commit, inline review | `/ac-green <ID> <AC-NN>` | `h commit`; cap of 3 attempts per AC |
-| Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next |
+| Gates, cheapest first | G0 `h trace` · G0-scope `h scopecheck` · G0b `h gate g0b` · G1 runtime-evaluator · G2 `/gate` | each must pass before the next (G2 refuses a red or stale base) |
 | Close: handoff, post-mortem, run audit, PR, `in_review` | `/ticket-close <ID>` | `h scopecheck`; merge-base check; `h audit` |
 | Cross-family review (six lenses), one correction batch with a proof per finding | `/ticket-pr-review <ID>` | `h review final`; stops for the human |
 | Several tickets in parallel: one worker per slot, this session relays | `/fleet <ID> …` | never merges; `h fleet status` |
