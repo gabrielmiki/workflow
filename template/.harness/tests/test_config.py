@@ -75,6 +75,7 @@ class ConfigRejects(RepoCase):
             with self.subTest(where):
                 self.assertRejected(CONFIG + f"\n[ac]\n{line}\n", where)
         self.assertRejected(CONFIG + "\n[mutant]\ntimeout = 0\n", "mutant.timeout")
+        self.assertRejected(CONFIG + "\n[mutant]\nfail_exit_codes = [true]\n", "mutant.fail_exit_codes")
         good = "tag = '@ac\\({ticket}:(AC-\\d{{2}})\\)'\nrun = 'pytest {files}'\nno_tests_exit_codes = [5]\n"
         self.reload(CONFIG + f"\n[ac]\n{good}no_tests_patterns = ['^no tests']\n\n[mutant]\ntimeout = 60\n")
 

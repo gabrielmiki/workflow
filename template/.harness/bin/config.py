@@ -254,7 +254,7 @@ def load(root: Path | None = None) -> Config:
     if "run" in mutant and (not isinstance(mutant["run"], str) or "{test}" not in mutant["run"]):
         raise ConfigError("mutant.run must be a command containing {test}")
     codes = mutant.get("fail_exit_codes", [1])
-    if not isinstance(codes, list) or not codes or not all(isinstance(c, int) and c > 0 for c in codes):
+    if not isinstance(codes, list) or not codes or not all(isinstance(c, int) and not isinstance(c, bool) and c > 0 for c in codes):
         raise ConfigError("mutant.fail_exit_codes must be a list of positive exit codes")
     timeout = mutant.get("timeout", 600)
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
