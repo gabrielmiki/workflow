@@ -20,7 +20,7 @@ It prints one JSON object and records it in the ticket state as gate ``mutant:<A
 * ``survived``       still passing on the broken variant: the pin does not pin it;
 * ``baseline_red``   not passing before the break, or it ran no test: no claim;
 * ``broken``         the break stopped the test from running at all (any syntax error does that
-  to any test, so it is not a kill);
+  to any test, so it is not a kill), or left the runner no test to run, even with exit 0;
 * ``does_not_apply`` the diff is stale against ``HEAD``: save it again;
 * ``refused``        the request is outside what this does. Exit 2.
 
@@ -142,8 +142,9 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
                 out["result"], out["error"] = "does_not_apply", msg.strip()[-300:]
                 return out
             out["mutant"] = acrun.run_test(cfg, ticket, test, worktree, env=NO_CACHE_ENV)
-            out["result"] = ("survived" if out["mutant"]["rc"] == 0 else
-                             "killed" if out["mutant"]["failed"] else "broken")
+            run = out["mutant"]
+            out["result"] = ("broken" if run["no_tests"] else "survived" if run["rc"] == 0 else
+                             "killed" if run["failed"] else "broken")
             return out
         finally:
             proc.git(cfg.root, "worktree", "remove", "--force", str(worktree))

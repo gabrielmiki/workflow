@@ -120,6 +120,12 @@ class Mutant(GitRepoCase):
         self.cfg.raw["mutant"] = {"run": "python3 tools/runner.py {test}", "fail_exit_codes": [7]}
         self.assertEqual(self.run_mutant(self.save(crash))[1]["result"], "broken")
 
+    def test_a_break_that_leaves_no_test_to_run_is_broken_not_survived(self):
+        # The runner finds the test only while the limit is 3: after the break it runs nothing and exits 0.
+        self.cfg.raw["mutant"] = {"run": "if grep -q 'LIMIT = 3' src/app/rules.py; "
+                                         "then python3 tools/runner.py {test}; else echo 'collected 0 items'; fi"}
+        self.assertEqual(self.run_mutant(self.save())[1]["result"], "broken")
+
     def test_the_ac_runner_gets_the_same_placeholders_as_in_g0(self):
         self.cfg.raw["ac"]["run"] = "test {ticket} = T-1 && python3 tools/runner.py {files}"
         self.assertEqual(self.run_mutant(self.save())[1]["result"], "killed")
