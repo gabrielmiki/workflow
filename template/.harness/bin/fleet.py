@@ -479,6 +479,8 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
         "ticket": ticket, "slot": str(slot), "lease_id": lease_id, "window": out.strip().splitlines()[-1],
         "model": model, "effort": effort, "permission_mode": permission_mode,
         "spawned_at": clock.now().isoformat(timespec="seconds"),
+        # Spawn order within one second (spawned_at has no finer grain); a registry from before has none.
+        "seq": 1 + max((w.get("seq", 0) for w in registry["workers"].values()), default=0),
         # What an earlier run of this ticket left in the slot's store is not news.
         "seen": [r["id"] for r in signals.read(slot / _store_rel(cfg)) if r.get("ticket") == ticket and "id" in r],
         "state": "active", "silent_at": None, "silent_count": 0,
@@ -911,8 +913,9 @@ def overlap(cfg) -> list[dict]:
         state = _state(cfg, worker) if worker["state"] != "retired" else None
         if state is None or state.get("status") in state_mod.TERMINAL_STATUSES:
             continue
-        live.append((worker["spawned_at"], ticket, scope.globs(state)))
-    live.sort()
+        live.append(((worker["spawned_at"], worker.get("seq", 0)), ticket, scope.globs(state)))
+    # Spawn order. Workers from an older registry (no seq) tie by id, as before.
+    live.sort(key=lambda entry: entry[0])
     collisions = []
     for index, (_, later, later_scope) in enumerate(live):
         for _, earlier, earlier_scope in live[:index]:

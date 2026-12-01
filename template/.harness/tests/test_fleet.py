@@ -471,6 +471,17 @@ class Overlap(FleetCase):
         self.assertEqual(code, 1, why)
         self.assertEqual(out["collisions"], [{"hold": "T-2", "with": "T-1", "paths": [["src/app/billing.py", "src/app/**"]]}], why)
 
+    def test_spawn_order_decides_within_one_second(self):
+        # Same second: the order the lead spawned them in decides, not the ids as text ("T-10" < "T-9").
+        moment = clock.now()
+        with mock.patch.object(clock, "now", lambda: moment):
+            _, nine = self.spawn("T-9")
+            _, ten = self.spawn("T-10")
+        self.worker(nine, "T-9", ("src/app/**",))
+        self.worker(ten, "T-10", ("src/app/billing.py",))
+        out = quiet(fleet.main, self.cfg, ["overlap"])[1]
+        self.assertEqual([(c["hold"], c["with"]) for c in out["collisions"]], [("T-10", "T-9")], out)
+
 
 class Prs(FleetCase):
     def test_rows_attention_and_closed_cache(self):
