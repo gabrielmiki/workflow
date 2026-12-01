@@ -5,7 +5,8 @@ one place that turns that name into a path, reads sections out of it and adds to
 
 * :func:`path` resolves it, in this checkout or in another one of the same layout (a fleet slot).
 * :func:`add` appends an entry at the end of a ``## `` section. A missing section opens just
-  before ``## Post-mortem``, which stays the last section; the file is replaced atomically.
+  before ``## Post-mortem``, which stays the last section; the file is replaced atomically and
+  keeps its mode.
 * :func:`sections` gives named sections' lines, heading included, for the context hook's resume.
 * :func:`mutants_dir`: a ticket's saved mutants live in ``mutants/`` beside its handoff.
 
@@ -15,6 +16,7 @@ Imports nothing from the harness, so the hooks that use it stay light.
 from __future__ import annotations
 
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -86,6 +88,7 @@ def _replace(handoff: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
+        os.chmod(tmp, stat.S_IMODE(handoff.stat().st_mode))  # mkstemp makes it 0600
         os.replace(tmp, handoff)  # atomic: a crash never truncates the handoff
     except Exception:
         if os.path.exists(tmp):

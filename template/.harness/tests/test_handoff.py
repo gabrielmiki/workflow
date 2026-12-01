@@ -1,3 +1,4 @@
+import stat
 from pathlib import Path
 
 from support import RepoCase
@@ -50,6 +51,13 @@ class Add(RepoCase):
     def test_the_write_leaves_no_temporary_file(self):
         handoff.add(self.file, "## Agent Outputs", "\n### one")
         self.assertEqual([p.name for p in self.file.parent.iterdir()], ["T-1.md"])
+
+    def test_the_file_keeps_its_mode(self):
+        for mode in (0o644, 0o664):
+            with self.subTest(oct(mode)):
+                self.file.chmod(mode)
+                handoff.add(self.file, "## Agent Outputs", "\n### one")
+                self.assertEqual(stat.S_IMODE(self.file.stat().st_mode), mode)
 
 
 class Sections(RepoCase):
