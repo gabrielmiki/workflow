@@ -1027,7 +1027,7 @@ def _arbiter_brief(conf: dict, answer: dict) -> str:
 def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
     if not handoff:
         return "(no handoff recorded)"
-    if not handoff_mod.path(cfg, {"handoff": handoff}).is_file():
+    if not handoff_mod.resolve(cfg, handoff).is_file():
         return f"{handoff} (absent: the file does not exist yet; do not guess its content)"
     return handoff
 

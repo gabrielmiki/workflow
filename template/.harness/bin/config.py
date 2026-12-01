@@ -288,7 +288,7 @@ def section_errors(cfg: Config) -> list[str]:
 
     errors = []
     for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,
-                  ticket.tracker, acrun.settings, actrace.tag_settings):
+                  ticket.tracker, acrun.settings, actrace.check_tag):
         try:
             parse(cfg)
         except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's

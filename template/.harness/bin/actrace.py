@@ -64,10 +64,14 @@ def tag_regexes(cfg, ticket: str) -> tuple[re.Pattern, re.Pattern | None]:
     return owned, bare
 
 
-def tag_settings(cfg) -> None:
+#: Any ticket id: ``check_tag`` compiles the tag for one to find what G0 would refuse.
+SAMPLE_TICKET = "T-0"
+
+
+def check_tag(cfg) -> None:
     """``h config``'s check of ``ac.tag``, when there is one: what G0 would refuse."""
     if "tag" in (cfg.raw.get("ac") or {}):
-        tag_regexes(cfg, "T-0")
+        tag_regexes(cfg, SAMPLE_TICKET)
 
 
 def candidate_files(cfg) -> list[str]:

@@ -21,6 +21,10 @@ class Where(RepoCase):
         self.assertIsNone(handoff.path(self.cfg, {}))
         self.assertIsNone(handoff.path(self.cfg, None))
 
+    def test_a_bare_name_resolves_the_same_way(self):
+        self.assertEqual(handoff.resolve(self.cfg, "work/h.md"), self.root / "work/h.md")
+        self.assertIsNone(handoff.resolve(self.cfg, ""))
+
     def test_the_mutants_live_beside_it(self):
         self.assertEqual(handoff.mutants_dir(Path("/w/h/T-1.md")), Path("/w/h/mutants"))
 

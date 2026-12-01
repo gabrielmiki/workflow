@@ -3,7 +3,8 @@
 The ticket state names it (``handoff``, relative to the checkout or absolute). This module is the
 one place that turns that name into a path, reads sections out of it and adds to them:
 
-* :func:`path` resolves it, in this checkout or in another one of the same layout (a fleet slot).
+* :func:`path` resolves it (:func:`resolve`, a bare name), in this checkout or in another one of
+  the same layout (a fleet slot).
 * :func:`add` appends an entry at the end of a ``## `` section. A missing section opens just
   before ``## Post-mortem``, which stays the last section; the file is replaced atomically and
   keeps its mode.
@@ -26,7 +27,11 @@ POST_MORTEM = "## Post-mortem"
 def path(cfg, st: dict, root: Path | None = None) -> Path | None:
     """Where the state's handoff is, or None when it names none. Whether it exists is the caller's
     question. A relative name is under ``root`` (default: this checkout)."""
-    name = (st or {}).get("handoff")
+    return resolve(cfg, (st or {}).get("handoff"), root)
+
+
+def resolve(cfg, name: str | None, root: Path | None = None) -> Path | None:
+    """A handoff name (as the state records it) as a path; None for no name."""
     if not name:
         return None
     return Path(root or cfg.root) / name  # an absolute name stays as it is
