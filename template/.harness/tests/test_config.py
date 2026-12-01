@@ -65,24 +65,6 @@ class ConfigRejects(RepoCase):
     def test_invalid_toml(self):
         self.assertRejected("[project\n", "config.toml")
 
-    def test_the_ac_runner_and_the_mutant_are_checked_at_load(self):
-        cases = {
-            "ac.run": "run = 'pytest'",
-            "ac.no_tests_exit_codes": "no_tests_exit_codes = ['5']",
-            "ac.no_tests_patterns": "no_tests_patterns = ['(']",
-        }
-        for where, line in cases.items():
-            with self.subTest(where):
-                self.assertRejected(CONFIG + f"\n[ac]\n{line}\n", where)
-        self.assertRejected(CONFIG + "\n[mutant]\ntimeout = 0\n", "mutant.timeout")
-        self.assertRejected(CONFIG + "\n[mutant]\nfail_exit_codes = [true]\n", "mutant.fail_exit_codes")
-        good = "tag = '@ac\\({ticket}:(AC-\\d{{2}})\\)'\nrun = 'pytest {files}'\nno_tests_exit_codes = [5]\n"
-        self.reload(CONFIG + f"\n[ac]\n{good}no_tests_patterns = ['^no tests']\n\n[mutant]\ntimeout = 60\n")
-
-    def test_an_unknown_tracker_kind(self):
-        self.assertRejected(CONFIG + "\n[tracker]\nkind = 'gitlab'\n", "tracker.kind")
-        self.assertRejected(CONFIG + "\n[tracker]\ndir = 3\n", "tracker.dir")
-
     def test_unknown_cap(self):
         self.assertRejected(CONFIG + "\n[caps]\nretries = 2\n", "unknown cap")
 
@@ -191,12 +173,31 @@ class SectionErrors(RepoCase):
             "fleet.effort": "\n[fleet]\neffort = 'maximal'\n",
             "review.scan_patterns.id": "\n[review]\nscan_patterns = { id = '(' }\n",
             "ac.tag": "\n[ac]\ntag = '@ac(AC-\\d+)'\n",
+            "ac.run": "\n[ac]\nrun = 'pytest'\n",
+            "ac.no_tests_exit_codes": "\n[ac]\nno_tests_exit_codes = ['5']\n",
+            "ac.no_tests_patterns": "\n[ac]\nno_tests_patterns = ['(']\n",
+            "mutant.run": "\n[mutant]\nrun = 'pytest'\n",
+            "mutant.fail_exit_codes": "\n[mutant]\nfail_exit_codes = [true]\n",
+            "mutant.timeout": "\n[mutant]\ntimeout = 0\n",
+            "tracker.kind": "\n[tracker]\nkind = 'gitlab'\n",
+            "tracker.dir": "\n[tracker]\ndir = 3\n",
         }
         for where, extra in cases.items():
             with self.subTest(where):
                 found = self.errors(extra)
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(where, found[0])
+
+    def test_a_bad_runner_or_tracker_does_not_stop_the_load(self):
+        # The guard loads the config on every write: these sections fail at h config, not there.
+        extra = "\n[mutant]\ntimeout = 0\n\n[tracker]\nkind = 'gitlab'\n"
+        found = self.errors(extra)  # errors() loads the config first: load accepts them
+        self.assertEqual(len(found), 2, found)
+
+    def test_a_good_runner_is_clean(self):
+        extra = ("\n[mutant]\nrun = 'pytest {test}'\nfail_exit_codes = [1, 2]\ntimeout = 60\n"
+                 "\n[tracker]\nkind = 'none'\ndir = 'tickets'\n")
+        self.assertEqual(self.errors(extra), [])
 
     def test_a_missing_review_schema_is_an_error(self):
         (self.root / ".harness/review/lens-schema.json").unlink()

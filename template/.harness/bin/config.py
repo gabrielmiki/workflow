@@ -36,8 +36,6 @@ KNOWN_SECTIONS = frozenset(
     }
 )
 LOOPS = frozenset({"tdd", "verify-only"})
-#: local and none: the ticket file is the record · github: gh · linear-mcp: printed for the MCP
-TRACKER_KINDS = frozenset({"local", "github", "linear-mcp", "none"})
 RED_MODES = frozenset({"all", "per-ac"})  # all ACs RED first (default) | the per-AC pilot
 DEFAULT_CAPS = {
     "ac_iterations": 3,
@@ -181,29 +179,11 @@ def load(root: Path | None = None) -> Config:
             raise ConfigError(f"areas.{area_name} is verify-only, so it needs a 'verify' command list")
         _str_list(area, "test_dirs", f"areas.{area_name}")
 
-    tracker = raw.get("tracker", {})
-    if not isinstance(tracker, dict):
-        raise ConfigError("[tracker] must be a table")
-    if tracker.get("kind", "local") not in TRACKER_KINDS:
-        raise ConfigError(f"tracker.kind must be one of {sorted(TRACKER_KINDS)}, got {tracker.get('kind')!r}")
-    if not isinstance(tracker.get("dir", "work/tickets"), str) or not tracker.get("dir", "work/tickets").strip():
-        raise ConfigError("tracker.dir must be a non-empty path")
-
     ac = raw.get("ac", {})
     if not isinstance(ac, dict):
         raise ConfigError("[ac] must be a table")
     if ac.get("red", "all") not in RED_MODES:
         raise ConfigError(f"ac.red must be one of {sorted(RED_MODES)}, got {ac.get('red')!r}")
-    if "run" in ac and (not isinstance(ac["run"], str) or "{files}" not in ac["run"]):
-        raise ConfigError("ac.run must be a command containing {files}")
-    no_tests = ac.get("no_tests_exit_codes", [])
-    if not isinstance(no_tests, list) or not all(isinstance(c, int) and not isinstance(c, bool) for c in no_tests):
-        raise ConfigError("ac.no_tests_exit_codes must be a list of exit codes")
-    for pattern_ in _str_list(ac, "no_tests_patterns", "ac"):
-        try:
-            re.compile(pattern_)
-        except re.error as exc:
-            raise ConfigError(f"ac.no_tests_patterns entry {pattern_!r} is not a valid regex: {exc}") from exc
 
     caps = dict(DEFAULT_CAPS)
     user_caps = raw.get("caps", {})
@@ -247,18 +227,6 @@ def load(root: Path | None = None) -> Config:
             re.compile(pattern_)
         except re.error as exc:
             raise ConfigError(f"quiet.cause_patterns entry {pattern_!r} is not a valid regex: {exc}") from exc
-
-    mutant = raw.get("mutant", {})
-    if not isinstance(mutant, dict):
-        raise ConfigError("[mutant] must be a table")
-    if "run" in mutant and (not isinstance(mutant["run"], str) or "{test}" not in mutant["run"]):
-        raise ConfigError("mutant.run must be a command containing {test}")
-    codes = mutant.get("fail_exit_codes", [1])
-    if not isinstance(codes, list) or not codes or not all(isinstance(c, int) and not isinstance(c, bool) and c > 0 for c in codes):
-        raise ConfigError("mutant.fail_exit_codes must be a list of positive exit codes")
-    timeout = mutant.get("timeout", 600)
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
-        raise ConfigError("mutant.timeout must be a positive number of seconds")
 
     audit = raw.get("audit", {})
     if not isinstance(audit, dict):
@@ -304,19 +272,23 @@ def load(root: Path | None = None) -> Config:
 
 def section_errors(cfg: Config) -> list[str]:
     """Errors from each section's own parser, so ``h config`` and preflight catch a bad ``[review]``,
-    ``[review.arbiter]``, ``[fleet]``, scan pattern or ``ac.tag`` before the step that reads it.
+    ``[review.arbiter]``, ``[fleet]``, scan pattern, ``[tracker]``, AC runner, ``ac.tag`` or ``[mutant]``
+    before the step that reads it.
 
-    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``actrace``). ``load`` does not
-    run them: the guard loads the config on every write and must stay light.
+    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``ticket``, ``acrun``,
+    ``actrace``). ``load`` does not run them: the guard loads the config on every write and must stay light,
+    and a mistake in one of these sections must not block every write.
     """
+    import acrun
     import actrace
     import fleet
     import review
     import scan
+    import ticket
 
     errors = []
     for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,
-                  actrace.tag_settings):
+                  ticket.tracker, acrun.settings, actrace.tag_settings):
         try:
             parse(cfg)
         except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's

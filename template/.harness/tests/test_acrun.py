@@ -56,6 +56,18 @@ class RunTest(Case):
 
     def test_no_runner_is_none_and_running_one_is_refused(self):
         del self.cfg.raw["ac"]["run"]
-        self.assertIsNone(acrun.mutant_settings(self.cfg))
+        self.assertIsNone(acrun.settings(self.cfg)["mutant"])
+        for refused in (lambda: acrun.mutant_runner(self.cfg), lambda: self.run_with(None)):
+            with self.assertRaises(acrun.RunnerError):
+                refused()
+
+
+class Settings(Case):
+    def test_the_mutant_defaults(self):
+        mutant = acrun.settings(self.cfg)["mutant"]
+        self.assertEqual(mutant, {"run": "true {test}", "fail": {1}, "timeout": 600, "absolute": True})
+
+    def test_a_bad_value_is_refused_where_it_is_read(self):
+        self.cfg.raw["mutant"] = {"timeout": 0}
         with self.assertRaises(acrun.RunnerError):
-            self.run_with(None)
+            acrun.run_files(self.cfg, "T-1", ["t.py"])

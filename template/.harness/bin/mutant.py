@@ -117,8 +117,10 @@ def check(cfg, ticket: str, ac: str, diff_raw: str, test: str) -> dict:
         raise Refused(f"no state for {ticket}")
     if ac not in st.get("acceptance_criteria", []):
         raise Refused(f"{ac} is not an AC of {ticket}")
-    if acrun.mutant_settings(cfg) is None:
-        raise Refused("set [mutant] run (a command with {test}) or [ac] run (with {files})")
+    try:
+        acrun.mutant_runner(cfg)
+    except acrun.RunnerError as exc:
+        raise Refused(str(exc)) from exc
     diff, files = check_request(cfg, st, diff_raw, test)
     out = {"ticket": ticket, "ac": ac, "diff": diff.relative_to(cfg.root.resolve()).as_posix(),
            "test": test, "files": files}

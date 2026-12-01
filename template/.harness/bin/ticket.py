@@ -30,6 +30,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import config
+
 TYPES = frozenset({"story", "task", "bug"})
 COMPLEXITY = frozenset({"simple", "medium", "complex"})
 REQUIRED = ("id", "title", "type", "area", "traces_to", "complexity")
@@ -44,13 +46,24 @@ class TicketError(ValueError):
     """The ticket file cannot be read at all."""
 
 
-#: Tracker kinds whose record is the ticket file itself (the kinds: ``config.TRACKER_KINDS``).
+#: local and none: the ticket file is the record · github: gh · linear-mcp: printed for the MCP
+TRACKER_KINDS = ("local", "github", "linear-mcp", "none")
+#: Tracker kinds whose record is the ticket file itself.
 FILE_IS_RECORD = ("local", "none")
 
 
 def tracker(cfg) -> dict:
-    raw = cfg.raw.get("tracker") or {}
-    return {"kind": raw.get("kind", "local"), "dir": raw.get("dir", "work/tickets")}
+    """``[tracker]``, checked: ``kind`` (one of TRACKER_KINDS) and ``dir``. ``h config`` runs this
+    (``config.section_errors``); a bad value raises ``config.ConfigError``."""
+    raw = cfg.raw.get("tracker", {})
+    if not isinstance(raw, dict):
+        raise config.ConfigError("[tracker] must be a table")
+    kind, folder = raw.get("kind", "local"), raw.get("dir", "work/tickets")
+    if kind not in TRACKER_KINDS:
+        raise config.ConfigError(f"tracker.kind must be one of {list(TRACKER_KINDS)}, got {kind!r}")
+    if not isinstance(folder, str) or not folder.strip():
+        raise config.ConfigError("tracker.dir must be a non-empty path")
+    return {"kind": kind, "dir": folder}
 
 
 def ticket_path(cfg, ticket: str) -> Path:
@@ -297,7 +310,7 @@ def main(cfg, argv: list[str]) -> int:
             print("h ticket validate: no ticket files found", file=sys.stderr)
             return 2
         report = validate(cfg, paths)
-    except TicketError as exc:
+    except (TicketError, config.ConfigError) as exc:
         print(f"h ticket: {exc}", file=sys.stderr)
         return 2
     bad = {k: v for k, v in report.items() if v}
