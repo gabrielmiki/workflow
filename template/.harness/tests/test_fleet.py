@@ -467,8 +467,9 @@ class Overlap(FleetCase):
         self.worker(one, "T-1", ("src/app/**",))
         self.worker(two, "T-2", ("src/app/billing.py", "docs/x.md"))
         code, out = quiet(fleet.main, self.cfg, ["overlap"])
-        self.assertEqual(code, 1)
-        self.assertEqual(out["collisions"], [{"hold": "T-2", "with": "T-1", "paths": [["src/app/billing.py", "src/app/**"]]}])
+        why = {"out": out, "registry": self.registry()}  # unreproduced flake (seen only in G2's nested selftest)
+        self.assertEqual(code, 1, why)
+        self.assertEqual(out["collisions"], [{"hold": "T-2", "with": "T-1", "paths": [["src/app/billing.py", "src/app/**"]]}], why)
 
 
 class Prs(FleetCase):
