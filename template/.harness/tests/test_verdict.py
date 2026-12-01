@@ -9,6 +9,7 @@ import sys
 from support import GitRepoCase, RepoCase
 
 import clock
+import handoff as handoff_mod
 import preflight
 import render
 import signals
@@ -73,6 +74,16 @@ class Filing(RepoCase):
         self.assertIn(f"agent-json:{result['hash']}", body)
         entry = state.read(self.cfg, "T-1")["verdicts"][0]
         self.assertEqual((entry["agent"], entry["phase"], entry["verdict"]), ("tdd-reviewer", "plan", "PASS"))
+
+    def test_a_verdict_after_an_amendment_lands_in_agent_outputs(self):
+        state.amend(self.cfg, "T-1", "src/lib/**", "AC-01 needs the shared limit in src/lib, unknown at planning")
+        result = verdict.file_verdict(self.cfg, "T-1", "tdd-reviewer", V1)
+        outputs = "\n".join(handoff_mod.sections(self.handoff, ("Agent Outputs",)))
+        amendments = "\n".join(handoff_mod.sections(self.handoff, ("allowed_paths amendments",)))
+        self.assertIn(result["hash"], outputs)
+        self.assertIn("src/lib/**", amendments)
+        self.assertNotIn(result["hash"], amendments)
+        self.assertTrue(self.handoff.read_text().endswith("## Post-mortem\n- lessons\n"))
 
     def test_the_entry_is_stamped_as_every_record_is(self):
         result = verdict.file_verdict(self.cfg, "T-1", "tdd-reviewer", V1)

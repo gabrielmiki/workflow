@@ -52,6 +52,12 @@ class Add(RepoCase):
         handoff.add(self.file, "## Agent Outputs", "\n### one")
         self.assertEqual([p.name for p in self.file.parent.iterdir()], ["T-1.md"])
 
+    def test_a_failed_write_leaves_the_handoff_as_it_was(self):
+        with self.assertRaises(UnicodeEncodeError):  # a lone surrogate cannot be written as UTF-8
+            handoff.add(self.file, "## Agent Outputs", "\n### \ud800")
+        self.assertEqual(self.file.read_text(), SKELETON)
+        self.assertEqual([p.name for p in self.file.parent.iterdir()], ["T-1.md"])
+
     def test_the_file_keeps_its_mode(self):
         for mode in (0o644, 0o664):
             with self.subTest(oct(mode)):
