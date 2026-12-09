@@ -89,10 +89,80 @@ flowchart LR
 
 - `guard` exits 2 to block a write; `verdict` and `context` always exit 0. Each hook is a
   shim in `.claude/hooks/` that imports its module directly, not through `h` (#57).
-- `h commit` is the one commit path: it runs G0, G0-scope, G0b and G2 as gate commands and
-  commits with `git` only if all pass.
+- `h commit` is the one commit path: it runs the AC's tests and the light checks, and commits
+  with `git` only if all pass. The gates run on their own commands (`h trace`, `h scopecheck`,
+  `h gate`).
 - `h ticket sync` mirrors the approved ticket through the `tracker` port: `gh` for `github`, a
   printed block for `linear-mcp`, nothing for `local`/`none`.
+
+### In order: `h commit`
+
+`h commit <ID> [--ac AC-NN] -m <message> [--cold] -- <file>…`, the one commit path of an
+armed run. Nothing is committed before the last step, but `[gates] fix` and the checks
+may have rewritten the listed files by then.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Agent session
+  participant GD as guard hook
+  participant H as h commit
+  participant S as run/state
+  participant G as git repo
+  participant P as project commands
+  participant R as run/running, run/logs
+  participant SIG as signals.jsonl
+
+  opt the agent tries a raw git commit
+    A->>GD: hook call: PreToolUse, Bash git commit
+    GD-->>A: exit 2, use h commit
+  end
+  A->>H: CLI call: h commit ID --ac AC-NN -m message -- files
+  H->>S: file: read the state
+  Note over H: refuse -a, an empty list, and any harness, foundation,<br/>evidence or out-of-scope path (exit 2)
+  H->>G: git: which listed files leave the index
+  opt --ac given
+    H->>P: CLI call: [gates] fix on the listed files (exit code ignored)
+    H->>P: CLI call: the AC's tagged tests ([ac] run)
+    alt no tagged test ran
+      H-->>A: exit 2, finish RED first
+    else the tests are red
+      H->>S: file: bump ac_iterations
+      H->>SIG: file: append ac_iteration (cause test)
+      H-->>A: exit 1, or exit 3 at the cap: abort the run
+    else the tests are green
+      Note over H: go on to the checks
+    end
+  end
+  loop each check of gates.light, then gates.typecheck, never stopping at a red one
+    H->>R: file: running marker commit:NAME
+    H->>P: CLI call: the check
+    P-->>H: exit code and output
+    H->>R: file: the check's log
+    opt the check is red
+      H->>SIG: file: append gate_failure (its cause)
+    end
+  end
+  alt any check is red
+    opt --ac given
+      H->>S: file: bump commit_refusals (not an attempt)
+    end
+    H-->>A: exit 1, not committed
+  else every check is green
+    H->>G: git: add the listed files
+    H->>G: git: commit --only the listed files
+    H-->>A: exit 0
+  end
+```
+
+- A check entry may run only when a listed file matches its `when` globs; `--cold` adds its
+  `cold` flag.
+- A slow check also leaves a `gate_run` signal. `fleet` reads the running markers to report
+  what a worker is running.
+- When a listed file leaves the index (deleted, or `git rm --cached`), it is not checked, and
+  the commit takes the whole index, refused if the index holds any other file.
+- `h commit` runs the AC's tests and the light checks only. The gates G0 to G2 run on their
+  own commands: `h trace`, `h scopecheck`, `h gate`.
 
 ## Review a PR
 
@@ -149,7 +219,7 @@ flowchart LR
 - `h canary` runs the same lens sessions on a planted defect.
 - The worktree is removed when the review ends.
 
-### In order
+### In order: `h review review`
 
 `h review review <ID> <PR>`, step by step. Any step that blocks (a lens fails, `node` times
 out, a leak is found, the forge refuses) records a blocked receipt and a `review_verdict`
