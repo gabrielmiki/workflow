@@ -166,9 +166,10 @@ unexplained gaps listed for a human to label. Time by phase is the retro's summa
 ## Harness code
 
 **Layer**:
-One of the six levels the modules of `.harness/bin/` sit in, from 0 (tools and ports) to 5
-(entry). A module imports only from a lower layer, or from its own without closing a cycle
-(ADR-0004).
+One of the three levels the modules of `.harness/bin/` sit in: Core, Commands, Entry. A module
+imports only from the layer directly below its own, or from its own without closing a cycle; no
+import skips a layer. Inside a layer, modules sit in groups (for example Rules, which must stay
+pure) that are for reading only (ADR-0005).
 
 **Port**:
 The one module that stands for an outside tool that differs between projects: the forge, the
