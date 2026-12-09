@@ -18,7 +18,7 @@
 
 How it works:
 
-* A **worker** is one ``claude`` session running ``/ticket-run <ID>`` in its own slot (a
+* A **worker** is one agent session (``sessions.py``: Claude Code) running ``/ticket-run <ID>`` in its own slot (a
   ``[worktree] tool`` lease, or a plain ``git worktree`` under ``[fleet] slot_dir``, by default
   ``.harness/run/fleet/slots/<ID>`` inside the main checkout: gitignored, and trusted by Claude
   Code because the main checkout is) and its own window of the tmux session ``[fleet] session``.
@@ -67,7 +67,6 @@ import itertools
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -82,11 +81,11 @@ import pause as pause_mod
 import proc
 import scan
 import scope
+import sessions
 import signals
 import state as state_mod
 import tracker
 
-PROJECTS_DIR = Path.home() / ".claude" / "projects"
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
             "slot_dir": "",
             "permission_mode": "auto", "silent_minutes": 30, "interval": 20, "gap_minutes": 30,
@@ -95,11 +94,6 @@ DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claud
 PERMISSION_MODES = ("auto", "default", "acceptEdits", "plan")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 QUESTION_CUT = 500
-#: Claude Code's workspace-trust dialog, as a worker's pane shows it before anything else.
-TRUST_DIALOG = re.compile(r"Yes, I trust this folder|Is this a project you created or one you trust")
-CLAUDE_CONFIG = Path.home() / ".claude.json"
-#: The worker's own settings on top of the slot's: no guessed next prompt in an unwatched window.
-WORKER_ENV = {"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}
 CONTINUE = "FLEET CONTINUE: the compaction is done. Carry on from the handoff's Next steps."
 RELAUNCH = (
     "FLEET RELAUNCH: your window died and this session was started again in the same checkout. "
@@ -152,7 +146,7 @@ class FleetError(RuntimeError):
     """A refused command. Exit 2."""
 
 
-# ── small helpers (tmux, time, files) ─────────────────────────────────────────────────
+# ── small helpers (processes, time, files) ─────────────────────────────────────────────────
 
 
 def _run(argv, cwd=None) -> tuple[int, str]:
@@ -204,22 +198,6 @@ def slot_parent(cfg) -> Path:
         return fleet_dir(cfg) / "slots"
     path = Path(configured).expanduser()
     return path if path.is_absolute() else cfg.root / path
-
-
-def trusted(path: Path) -> bool | None:
-    """Has Claude Code's trust dialog been accepted for ``path`` or a folder above it?
-
-    Read from Claude Code's own record, never written. ``None`` when the record cannot be read.
-    """
-    try:
-        projects = json.loads(CLAUDE_CONFIG.read_text(encoding="utf-8")).get("projects") or {}
-    except (OSError, json.JSONDecodeError, AttributeError):
-        return None
-    here = path.resolve()
-    for folder in (here, *here.parents):
-        if (projects.get(str(folder)) or {}).get("hasTrustDialogAccepted"):
-            return True
-    return False
 
 
 def load(cfg) -> dict:
@@ -286,7 +264,7 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
     """When the worker last wrote a signal or a transcript line."""
     slot = Path(worker["slot"])
     paths = [_slot_store(cfg, worker)]
-    paths += (PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", str(slot))).glob("*.jsonl")
+    paths += _agent(cfg).transcripts(slot)
     times = [p.stat().st_mtime for p in paths if p.is_file()]
     spawned = clock.parse(worker["spawned_at"])
     if not times:
@@ -302,25 +280,6 @@ def _running_gate(cfg, worker: dict) -> dict | None:
     """
     alive = proc.runs(cfg, worker["slot"])
     return {"name": alive[0]["name"], "minutes": _minutes(alive[0]["started"], clock.now())} if alive else None
-
-
-def _windows() -> set[str]:
-    rc, out = _run(["tmux", "list-windows", "-a", "-F", "#{window_id}"])
-    return set(out.split()) if rc == 0 else set()
-
-
-def _type(window: str, text: str) -> bool:
-    """Type one line into the worker's prompt, then submit it with a separate Enter.
-
-    Text first, Enter second: an idle prompt may show a greyed suggestion, and a bare Enter
-    would submit it.
-    """
-    rc, _ = _run(["tmux", "send-keys", "-t", window, "-l", _one_line(text)])
-    if rc != 0:
-        return False
-    _sleep(0.5)  # the prompt must take the paste before the Enter
-    rc, _ = _run(["tmux", "send-keys", "-t", window, "Enter"])
-    return rc == 0
 
 
 # ── slots ────────────────────────────────────────────────────────────────────────────
@@ -393,40 +352,22 @@ def _furnish(cfg, slot: Path) -> list[str]:
     return warnings
 
 
-def _claude(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str, tail: list) -> str:
+def _agent(cfg, conf: dict | None = None) -> sessions.ClaudeCode:
+    return sessions.agent((conf or settings(cfg))["claude"])
+
+
+def _worker_command(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str,
+                    prompt: str, resume: bool = False) -> str:
     """The worker's command line: the same model, effort, mode and rules at spawn and relaunch."""
-    branch = cfg.default_branch
-    rules = WORKER_RULES.format(ticket=ticket, slot=slot, branch=branch, drafts=conf["drafts"])
-    head = shlex.split(conf["claude"])  # an executable, or a command with its own arguments
-    if model:
-        head += ["--model", model]
-    if effort:
-        head += ["--effort", effort]
-    head += ["--permission-mode", permission_mode]
-    head += ["--settings", json.dumps(_worker_settings(cfg, slot), sort_keys=True)]
-    return shlex.join([*head, "--append-system-prompt", rules, *tail])
+    rules = WORKER_RULES.format(ticket=ticket, slot=slot, branch=cfg.default_branch, drafts=conf["drafts"])
+    return _agent(cfg, conf).interactive(root=cfg.root, cwd=slot, model=model, effort=effort,
+                                         permission_mode=permission_mode, system_prompt=rules, prompt=prompt,
+                                         resume=resume)
 
 
-def _worker_settings(cfg, slot) -> dict:
-    """Added to the slot's own settings: no prompt suggestions, and, for a slot inside the main
-    checkout, the main checkout's own ``CLAUDE.md`` excluded. Claude Code 2.1.332 already stops
-    at the slot's worktree root (checked with ``/context``); the exclusion keeps it so if a
-    version reads the folders above it, since the main checkout may be on an older commit."""
-    extra: dict = {"promptSuggestionEnabled": False}
-    root = cfg.root.resolve()
-    if Path(slot).resolve().is_relative_to(root):
-        extra["claudeMdExcludes"] = [str(root / "CLAUDE.md"), str(root / "CLAUDE.local.md"),
-                                     str(root / ".claude" / "CLAUDE.md")]
-    return extra
-
-
-def _open_window(conf: dict, ticket: str, slot, command: str) -> tuple[int, str]:
-    has_session, _ = _run(["tmux", "has-session", "-t", conf["session"]])
-    opener = (["tmux", "new-window", "-d", "-t", f"{conf['session']}:"] if has_session == 0
-              else ["tmux", "new-session", "-d", "-s", conf["session"]])
-    env = [arg for key, value in {"HARNESS_FLEET_TICKET": ticket, **WORKER_ENV}.items()
-           for arg in ("-e", f"{key}={value}")]
-    return _run([*opener, "-n", ticket, "-c", slot, *env, "-P", "-F", "#{window_id}", command])
+def _open_window(cfg, conf: dict, ticket: str, slot, command: str) -> tuple[int, str]:
+    return sessions.open_window(conf["session"], ticket, slot,
+                                {"HARNESS_FLEET_TICKET": ticket, **_agent(cfg, conf).env}, command)
 
 
 def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
@@ -458,14 +399,15 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     except FleetError:
         _give_back(cfg, slot, lease_id)
         raise
-    if trusted(slot) is False:
-        warnings.append(f"{slot} is not under a folder Claude Code trusts: the window will open on the trust "
+    agent = _agent(cfg, conf)
+    if agent.trusted(slot) is False:
+        warnings.append(f"{slot} is not under a folder {agent.label} trusts: the window will open on the trust "
                         "dialog (a `trust` event); the human accepts it with "
                         f"`tmux attach -t {conf['session']}`")
     model = conf["model"] if model is None else model
     effort = conf["effort"] if effort is None else effort
-    command = _claude(cfg, conf, ticket, slot, model, effort, permission_mode, [f"/ticket-run {ticket}"])
-    rc, out = _open_window(conf, ticket, slot, command)
+    command = _worker_command(cfg, conf, ticket, slot, model, effort, permission_mode, f"/ticket-run {ticket}")
+    rc, out = _open_window(cfg, conf, ticket, slot, command)
     if rc != 0:
         _give_back(cfg, slot, lease_id)
         raise FleetError(f"tmux could not open a window: {out.strip()[-300:]}")
@@ -534,12 +476,12 @@ def _next_signal(cfg, worker: dict, records: list[dict]) -> dict | None:
     return None
 
 
-def _trust_prompt(worker: dict, records: list[dict]) -> dict | None:
+def _trust_prompt(cfg, worker: dict, records: list[dict]) -> dict | None:
     """The window waits on the trust dialog. Looked for only before the worker's first signal."""
     if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"] for r in records):
         return None
-    rc, pane = _run(["tmux", "capture-pane", "-p", "-t", worker["window"]])
-    if rc != 0 or not TRUST_DIALOG.search(pane):
+    pane = sessions.capture(worker["window"])
+    if pane is None or not _agent(cfg).on_trust_dialog(pane):
         return None
     worker["trust_reported"] = True
     return {"event": "trust", "detail": {"window": worker["window"], "slot": worker["slot"]}}
@@ -637,9 +579,9 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         if found is None and worker.get("status_reported") == "done":
             found = _chore_pr(cfg, worker)
         if found is None:
-            found = _trust_prompt(worker, records)
+            found = _trust_prompt(cfg, worker, records)
         if found is None:
-            windows = _windows() if windows is None else windows
+            windows = sessions.windows() if windows is None else windows
             if worker["window"] not in windows:
                 worker["state"] = "dead"
                 found = {"event": "dead", "detail": {"window": worker["window"]}}
@@ -710,7 +652,7 @@ def watch(cfg, interval: int, silent_minutes: int, once: bool) -> dict:
 
 
 def status(cfg) -> dict:
-    windows = _windows()
+    windows = sessions.windows()
     rows = []
     for ticket, worker in sorted(load(cfg)["workers"].items()):
         if worker["state"] == "retired":
@@ -773,7 +715,7 @@ def answer(cfg, ticket: str, ref: str, text: str | None, resend: bool) -> dict:
         inbox.parent.mkdir(parents=True, exist_ok=True)
         inbox.write_text(f"# Answer to {ref} ({ticket}), {clock.now().isoformat(timespec='seconds')}\n\n{text.strip()}\n",
                          encoding="utf-8")
-    delivered = _type(worker["window"], f"FLEET ANSWER {ref}: {_one_line(text)} (full text: {inbox})")
+    delivered = sessions.type_line(worker["window"], f"FLEET ANSWER {ref}: {_one_line(text)} (full text: {inbox})")
     out = {"ticket": ticket, "ref": ref, "inbox": str(inbox), "delivered": delivered}
     if not delivered:
         out["next"] = f"the answer is recorded; check `h fleet status`, then `h fleet answer {ticket} --ref {ref} --resend`"
@@ -784,7 +726,7 @@ def tell(cfg, ticket: str, text: str) -> dict:
     if not text.strip():
         raise FleetError("give the instruction with --text")
     worker = _worker(load(cfg), ticket)
-    return {"ticket": ticket, "delivered": _type(worker["window"], f"FLEET {text}")}
+    return {"ticket": ticket, "delivered": sessions.type_line(worker["window"], f"FLEET {text}")}
 
 
 # ── a stuck worker: inspect, interrupt, relaunch ─────────────────────────────────────
@@ -799,14 +741,14 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     mine = [r for r in records if r.get("ticket") == ticket]
     question = _open_question(cfg, records, ticket)
     history = state.get("phase_history") or []
-    alive = worker["window"] in _windows()
+    alive = worker["window"] in sessions.windows()
     rc, out = _run(["git", "status", "--porcelain", "--branch"], cwd=slot)
     porcelain = out.splitlines() if rc == 0 else []
     rc_ahead, ahead = _run(["git", "log", "--oneline", "@{upstream}..HEAD"], cwd=slot)
     pane = None
     if alive:
-        rc_pane, text = _run(["tmux", "capture-pane", "-p", "-t", worker["window"], "-S", f"-{lines}"])
-        pane = "\n".join(text.rstrip().splitlines()[-lines:]) if rc_pane == 0 else None
+        text = sessions.capture(worker["window"], lines)
+        pane = "\n".join(text.rstrip().splitlines()[-lines:]) if text is not None else None
     since = history[-1].get("at") if history else None
     return {
         "ticket": ticket, "slot": str(slot), "slot_exists": slot.is_dir(), "window_alive": alive,
@@ -828,8 +770,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
 
 def interrupt(cfg, ticket: str) -> dict:
     worker = _worker(load(cfg), ticket)
-    rc, _ = _run(["tmux", "send-keys", "-t", worker["window"], "Escape"])
-    return {"ticket": ticket, "delivered": rc == 0}
+    return {"ticket": ticket, "delivered": sessions.press(worker["window"], _agent(cfg).interrupt_key)}
 
 
 def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
@@ -837,7 +778,7 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
     conf = settings(cfg)
     registry = load(cfg)
     worker = _worker(registry, ticket)
-    if worker["window"] in _windows():
+    if worker["window"] in sessions.windows():
         raise FleetError(f"{ticket}'s window is alive: a live agent still owns the slot. Use `tell`, or "
                          "`interrupt` first; relaunch is for a dead window only")
     current = (_state(cfg, worker) or {}).get("status")
@@ -850,10 +791,9 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
         raise FleetError(f"{ticket} died after a relaunch already: report it to the human as blocked, with both "
                          "phases. Another start only on the human's word: h fleet relaunch --force")
     message = RELAUNCH.format(ticket=ticket)
-    tail = [message] if fresh else ["--continue", message]
-    command = _claude(cfg, conf, ticket, slot, worker.get("model", ""), worker.get("effort", ""),
-                      worker.get("permission_mode", conf["permission_mode"]), tail)
-    rc, out = _open_window(conf, ticket, slot, command)
+    command = _worker_command(cfg, conf, ticket, slot, worker.get("model", ""), worker.get("effort", ""),
+                              worker.get("permission_mode", conf["permission_mode"]), message, resume=not fresh)
+    rc, out = _open_window(cfg, conf, ticket, slot, command)
     if rc != 0:
         raise FleetError(f"tmux could not open a window: {out.strip()[-300:]}")
     worker.update(window=out.strip().splitlines()[-1], state="active", relaunches=worker.get("relaunches", 0) + 1,
@@ -884,7 +824,7 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
         raise FleetError(f"{ticket} is not waiting at a checkpoint: compact only after its `checkpoint` event")
     name = (checkpoint.get("detail") or {}).get("name")
     if not continue_only:
-        if not _type(worker["window"], "/compact"):
+        if not sessions.type_line(worker["window"], _agent(cfg).compact):
             return 1, {"ticket": ticket, "checkpoint": name, "compacted": False, "continued": False}
         waited = 0
         while not resumed and waited < timeout:
@@ -895,7 +835,7 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
         return 1, {"ticket": ticket, "checkpoint": name, "compacted": False, "continued": False,
                    "next": f"no compaction_resumed signal in {store}: look at the window, then "
                            f"`h fleet compact {ticket} --continue-only` once it is recorded"}
-    continued = _type(worker["window"], CONTINUE)
+    continued = sessions.type_line(worker["window"], CONTINUE)
     return (0 if continued else 1), {"ticket": ticket, "checkpoint": name, "compacted": True, "continued": continued}
 
 
@@ -961,7 +901,7 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
     refused = _save_drafts(cfg, slot, drafts)
     if refused:
         return 1, {"error": refused}
-    _run(["tmux", "kill-window", "-t", worker["window"]])
+    sessions.close(worker["window"])
     worker["state"] = "dead"
     for rel in drafts:  # moved, not copied: the returned slot keeps no second copy
         (slot / rel).unlink(missing_ok=True)

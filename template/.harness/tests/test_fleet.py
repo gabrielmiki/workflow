@@ -23,6 +23,7 @@ import config
 import fleet
 import gate
 import quiet as quiet_cmd
+import sessions
 import signals
 import state
 import status as status_mod
@@ -119,9 +120,10 @@ class FleetCase(GitRepoCase):
         # Claude Code's trust record: this checkout is trusted, as it is for a lead running in it.
         self.claude_config = self.bin / "claude.json"
         self.trust(self.root)
-        patches = [mock.patch.object(fleet, "PROJECTS_DIR", self.bin / "projects"),
-                   mock.patch.object(fleet, "CLAUDE_CONFIG", self.claude_config),
-                   mock.patch.object(fleet, "_sleep", lambda s: None)]
+        patches = [mock.patch.object(sessions, "PROJECTS_DIR", self.bin / "projects"),
+                   mock.patch.object(sessions, "CLAUDE_CONFIG", self.claude_config),
+                   mock.patch.object(fleet, "_sleep", lambda s: None),
+                   mock.patch.object(sessions, "_sleep", lambda s: None)]
         for patcher in patches:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -560,7 +562,7 @@ class FleetRunFixes(FleetCase):
         self.assertIsNone(self.event()["event"])
 
     def test_a_slot_outside_the_checkout_loads_its_own_claude_md_only_when_nested(self):
-        settings = fleet._worker_settings(self.cfg, self.root.parent / "elsewhere")
+        settings = sessions.agent().worker_settings(self.cfg.root, self.root.parent / "elsewhere")
         self.assertEqual(settings, {"promptSuggestionEnabled": False})
 
     def test_worker_rules_guard_answers_and_ticket_ids(self):
