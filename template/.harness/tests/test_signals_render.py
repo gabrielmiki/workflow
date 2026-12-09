@@ -183,6 +183,12 @@ class Summary(RepoCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stdout, (fixtures / "retro-summary.json").read_text(encoding="utf-8"))
 
+    def test_a_missing_store_is_retros_own_refusal(self):
+        missing = self.root / "no-such-store.jsonl"
+        code, out, err = self.summary_cli("--store", str(missing))
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, f"h signal: --store {missing}: no such file\n")
+
     def test_h_signal_still_stores_and_reads(self):
         res = subprocess.run([sys.executable, str(BIN / "h"), "signal", "tail"],
                              cwd=self.root, capture_output=True, text=True, timeout=60)
