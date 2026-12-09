@@ -5,8 +5,9 @@
 The harness's modules (`template/.harness/bin/`) in the three layers of ADR-0005, as the
 code is today. A module imports from the layer directly below its own, or from its own layer
 without closing a cycle; a module of the Rules group imports only other rules, `clock` and
-`globs`. The ADR holds the designed view; this file shows the code, and its known exceptions
-are where the two still differ.
+`globs`. In Core, each group imports only the groups below it: Records imports Records,
+Rules and Tools; Ports and Tools import only Tools. The ADR holds the designed view; this
+file shows the code, and its known exceptions are where the two still differ.
 
 Four views, from coarse to fine: the layers and their groups, each layer on its own, the full
 import matrix, and a table of every module. Then the known exceptions and the cycles.
@@ -21,50 +22,55 @@ flowchart TB
   end
   subgraph L1["Commands"]
     direction TB
-    subgraph L1_3["Run a ticket"]
+    subgraph L1_4["Run a ticket"]
       direction LR
       ticket; preflight; retro; render; statecmd; signalcmd; verbs
     end
-    subgraph L1_4["Gates"]
+    subgraph L1_5["Gates"]
       direction LR
       actrace; scopecheck; gate; commit; mutant; quiet
     end
-    subgraph L1_5["Review and close"]
+    subgraph L1_6["Review and close"]
       direction LR
       review; lenses; canary; verdict; audit; status; ask
     end
-    subgraph L1_6["Many tickets"]
+    subgraph L1_7["Many tickets"]
       direction LR
       fleet; cycle
     end
-    subgraph L1_7["Hooks"]
+    subgraph L1_8["Hooks"]
       direction LR
       guard; context
     end
   end
   subgraph L0["Core"]
     direction TB
-    subgraph L0_0["Rules · pure"]
-      direction LR
-      scope; receipt; proofs; pause
-    end
-    subgraph L0_1["Records"]
+    subgraph L0_0["Records"]
       direction LR
       state; signals; handoff; gates; production; config
     end
-    subgraph L0_2["Tools and ports"]
+    subgraph L0_1["Rules · pure"]
       direction LR
-      clock; proc; scan; acrun; forge; tracker; sessions; globs
+      scope; receipt; proofs; pause
+    end
+    subgraph L0_2["Ports"]
+      direction LR
+      forge; tracker; sessions
+    end
+    subgraph L0_3["Tools"]
+      direction LR
+      clock; globs; proc; scan; acrun
     end
   end
   L2 --> L1
   L1 --> L0
-  L1_3 ~~~ L1_4
   L1_4 ~~~ L1_5
   L1_5 ~~~ L1_6
   L1_6 ~~~ L1_7
+  L1_7 ~~~ L1_8
   L0_0 ~~~ L0_1
   L0_1 ~~~ L0_2
+  L0_2 ~~~ L0_3
 ```
 
 An arrow means the upper layer imports from the lower one. Red: it skips a layer or
@@ -75,15 +81,16 @@ not see them.
 |---|---|---|---|
 | **Entry** | `h`: sets up the module path and hands the verb to Commands. | It is the one command line the hooks and the permission rule call. | Commands |
 | **Commands** | One module per `h` verb or hook, each doing one job. | A person, a skill or a hook asks for it by name. | Commands, Core |
-| ↳ Run a ticket | Setting a ticket up and keeping its records: the ticket file and its tracker mirror, preflight, the state and signal command lines, the retro summary, the generated settings. | It starts, records or inspects one ticket's run, outside the gates and the review. | Run a ticket, Review and close, Many tickets, Hooks, Rules, Records, Tools and ports |
-| ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. | Gates, Rules, Records, Tools and ports |
-| ↳ Review and close | The cross-family review and its canary, reviewer verdicts, the audit of a run's claims, status changes, and asking the human. | It judges a finished change or moves a ticket's status. | Gates, Review and close, Rules, Records, Tools and ports |
-| ↳ Many tickets | Runs that drive several tickets or sessions; the only modules that know workers, slots and the lead session. | It coordinates more than one ticket or session. | Run a ticket, Gates, Review and close, Many tickets, Rules, Records, Tools and ports |
-| ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. | Rules, Records |
-| **Core** | What the commands work with. | Commands use it, and it knows no verb. | Core |
-| ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools and ports |
-| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the gate ledger, production commits, the config. Each has one writer. | It reads or writes one harness file and decides nothing beyond that file's format. | Rules, Records, Tools and ports |
-| ↳ Tools and ports | Time, shell and git, path globs, the secret scan, the AC runner, and the three ports a project can swap: `forge`, `tracker`, `sessions`. | It knows no harness concept. | Tools and ports |
+| ↳ Run a ticket | Setting a ticket up and keeping its records: the ticket file and its tracker mirror, preflight, the state and signal command lines, the retro summary, the generated settings. | It starts, records or inspects one ticket's run, outside the gates and the review. | Run a ticket, Review and close, Many tickets, Hooks, Records, Rules, Ports, Tools |
+| ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. | Gates, Records, Rules, Tools |
+| ↳ Review and close | The cross-family review and its canary, reviewer verdicts, the audit of a run's claims, status changes, and asking the human. | It judges a finished change or moves a ticket's status. | Gates, Review and close, Records, Rules, Ports, Tools |
+| ↳ Many tickets | Runs that drive several tickets or sessions; the only modules that know workers, slots and the lead session. | It coordinates more than one ticket or session. | Run a ticket, Gates, Review and close, Many tickets, Records, Rules, Ports, Tools |
+| ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. | Records, Rules |
+| **Core** | What the commands work with, in four groups: each imports only the groups below it, and nothing in Core imports a port. | Commands use it, and it knows no verb. | Core |
+| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the config. Each has one writer. `gates` and `production` own no file and move to Rules (#53, #52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
+| ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools |
+| ↳ Ports | The three places a project can swap: where PRs live (`forge`), where tickets are mirrored (`tracker`), the agent sessions (`sessions`). | Projects differ in the outside program behind it. Checked: it imports only Tools. | Tools |
+| ↳ Tools | Time, path globs, shell and git, the secret scan, the AC runner. | Every group may use it. Checked: it imports only other tools. (`proc` also keeps the run records until #51.) | Tools |
 
 ## Each layer
 
@@ -259,24 +266,24 @@ an upward import or closes a cycle. The *L* column is the layer.
 
 | Module | Layer | Owns | Imports | Imported by |
 |---|---|---|---|---|
-| `clock` | Core · Tools and ports | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | ask, audit, fleet, gates, pause, proc, production, proofs, retro, review, signals, state, verdict |
-| `globs` | Core · Tools and ports | The glob language for repository paths: ``*`` stays in one folder, ``**`` crosses folders. | – | actrace, commit, config, gate, mutant, preflight, production, scope, state |
+| `clock` | Core · Tools | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | ask, audit, fleet, gates, pause, proc, production, proofs, retro, review, signals, state, verdict |
+| `globs` | Core · Tools | The glob language for repository paths: ``*`` stays in one folder, ``**`` crosses folders. | – | actrace, commit, config, gate, mutant, preflight, production, scope, state |
 | `config` | Core · Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | globs | context, fleet, guard, lenses, preflight, review, ticket, verbs, verdict |
 | `handoff` | Core · Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
 | `pause` | Core · Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock | ask, fleet, proofs, retro, review |
-| `proc` | Core · Tools and ports | Small shared helpers: run a configured shell command, fill placeholders, quote paths. | clock | acrun, actrace, audit, commit, fleet, forge, gate, lenses, mutant, preflight, production, quiet, review, scopecheck |
-| `acrun` | Core · Tools and ports | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
-| `forge` | Core · Tools and ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
+| `proc` | Core · Tools | Small shared helpers: run a configured shell command, fill placeholders, quote paths. | clock | acrun, actrace, audit, commit, fleet, forge, gate, lenses, mutant, preflight, production, quiet, review, scopecheck |
+| `acrun` | Core · Tools | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
+| `forge` | Core · Ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
 | `production` | Core · Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, globs, proc | audit, gate |
 | `proofs` | Core · Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | clock, pause | audit, gates, state, verdict |
 | `receipt` | Core · Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, review, status |
-| `scan` | Core · Tools and ports | What must never be published: credential shapes, and the project's personal-data patterns. | – | ask, cycle, fleet, lenses, review |
+| `scan` | Core · Tools | What must never be published: credential shapes, and the project's personal-data patterns. | – | ask, cycle, fleet, lenses, review |
 | `scope` | Core · Rules | The armed scope: the paths a ticket may write, and where a path falls. | globs | actrace, audit, commit, fleet, guard, scopecheck, state |
-| `sessions` | Core · Tools and ports | Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its interactive sessions live in (tmux). | – | cycle, fleet, preflight |
+| `sessions` | Core · Ports | Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its interactive sessions live in (tmux). | – | cycle, fleet, preflight |
 | `signals` | Core · Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | ask, audit, canary, commit, context, cycle, fleet, gate, guard, retro, review, scopecheck, signalcmd, state, statecmd, status, verdict |
 | `state` | Core · Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, globs, handoff, scope, signals, proofs\* | actrace, ask, audit, canary, commit, context, cycle, fleet, gate, gates, mutant, preflight, review, scopecheck, statecmd, status, verdict |
 | `gates` | Core · Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, proofs, state | actrace, audit, gate, mutant, scopecheck |
-| `tracker` | Core · Tools and ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | – | cycle, fleet, ticket |
+| `tracker` | Core · Ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | – | cycle, fleet, ticket |
 | `ask` | Commands · Review and close | Asking the human: record a human pause (GLOSSARY), with the arbiter's advice or why there is none. | clock, forge, pause, scan, signals, state | review |
 | `context` | Commands · Hooks | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |
 | `fleet` | Commands · Many tickets | The fleet: several ``/ticket-run`` workers under one lead session (``/fleet``). | clock, config, forge, handoff, pause, proc, scan, scope, sessions, signals, state, tracker | cycle |

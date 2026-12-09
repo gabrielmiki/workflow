@@ -125,5 +125,26 @@ class GroupCase(unittest.TestCase):
         self.assertEqual(errs, ["mid is in two groups: Rules and Again"])
 
 
+class GroupImportsCase(unittest.TestCase):
+    # Middle layer: "Top" may import only "Base"; "Base" has no rule of its own.
+    GROUPS = [("L1", "Top", ["mid"]), ("L1", "Base", ["peer"])]
+
+    def check(self, m, rules):
+        return module_view.check(m, LAYERS, [], self.GROUPS, rules)
+
+    def test_a_group_importing_a_group_its_rule_allows_passes(self):
+        self.assertEqual(self.check(mods(mid=["peer"]), {"Top": {"Base"}}), [])
+
+    def test_a_group_importing_a_group_its_rule_forbids_fails(self):
+        self.assertEqual(self.check(mods(peer=["mid"]), {"Base": {"Base"}}),
+                         ["peer (Base) imports mid (Top): Base imports only Base"])
+
+    def test_a_group_without_a_rule_imports_freely(self):
+        self.assertEqual(self.check(mods(peer=["mid"]), {"Top": {"Base"}}), [])
+
+    def test_the_rule_does_not_reach_across_layers(self):
+        self.assertEqual(self.check(mods(mid=["low"]), {"Top": {"Top"}}), [])
+
+
 if __name__ == "__main__":
     unittest.main()
