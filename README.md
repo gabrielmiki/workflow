@@ -111,7 +111,7 @@ What makes it hold:
 | `examples/stacks/` | filled configs, one per stack (not installed) |
 | `examples/extras/` | optional, domain-specific add-ons (not installed) |
 | `tests/` | this repo's own tests (`python3 -m unittest discover -s tests`) |
-| `tools/` | this repo's own tools: `module_view.py` checks the layers of `template/.harness/bin/` (ADR-0004) and generates `docs/architecture.md` from its imports |
+| `tools/` | this repo's own tools: `module_view.py` checks the layers of `template/.harness/bin/` (ADR-0005) and generates `docs/architecture.md` from its imports |
 
 The installed harness's tests live in `template/.harness/tests/` and run with
 `h selftest`.

@@ -1,4 +1,4 @@
-"""tools/module_view.py: the harness keeps to its layers (ADR-0004), and docs/architecture.md matches its imports.
+"""tools/module_view.py: the harness keeps to its layers (ADR-0005), and docs/architecture.md matches its imports.
 
 Run from the repository root: ``python3 -m unittest discover -s tests``.
 """
@@ -8,6 +8,7 @@ import io
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -16,6 +17,8 @@ import module_view  # noqa: E402
 from module_view import Module  # noqa: E402
 
 LAYERS = [("L0", "0 Low", ["low"]), ("L1", "1 Mid", ["mid", "peer"]), ("L2", "2 High", ["high"])]
+# Groups in the middle layer; "Rules" is the pure group of the real tool.
+GROUPS = [("L1", "Rules", ["mid"]), ("L1", "Other", ["peer"])]
 
 
 def mods(**imports):
@@ -41,15 +44,22 @@ class RealHarnessCase(unittest.TestCase):
 
     def test_every_exception_names_a_move_or_none(self):
         for a, b, move in module_view.EXCEPTIONS:
-            self.assertIn(move, (None, *range(1, 11)), f"{a} → {b}")
+            self.assertIn(move, (None, *range(1, 6)), f"{a} → {b}")
 
 
 class CheckCase(unittest.TestCase):
-    def check(self, m, exceptions=()):
-        return module_view.check(m, LAYERS, list(exceptions))
+    def check(self, m, exceptions=(), groups=()):
+        return module_view.check(m, LAYERS, list(exceptions), list(groups))
 
-    def test_downward_and_acyclic_same_layer_imports_pass(self):
-        self.assertEqual(self.check(mods(high=["mid", "low"], mid=["low", "peer"])), [])
+    def test_imports_to_the_layer_below_and_acyclic_same_layer_imports_pass(self):
+        self.assertEqual(self.check(mods(high=["mid", "peer"], mid=["low", "peer"], peer=["low"])), [])
+
+    def test_an_import_that_skips_a_layer_fails(self):
+        errs = self.check(mods(lazy_high=["low"]))
+        self.assertEqual(errs, ["high (2 High) imports low (0 Low), skipping 1 Mid"])
+
+    def test_a_listed_skip_passes(self):
+        self.assertEqual(self.check(mods(high=["low"]), [("high", "low", 2)]), [])
 
     def test_a_planted_upward_import_fails(self):
         errs = self.check(mods(lazy_low=["high"]))
@@ -70,9 +80,9 @@ class CheckCase(unittest.TestCase):
         self.assertEqual(errs, ["EXCEPTIONS lists low → high, but low no longer imports high: delete it"])
 
     def test_an_exception_for_an_import_that_keeps_the_rule_fails(self):
-        down = self.check(mods(high=["low"]), [("high", "low", None)])
+        down = self.check(mods(high=["mid"]), [("high", "mid", None)])
         no_cycle = self.check(mods(mid=["peer"]), [("mid", "peer", 7)])
-        for errs, (a, b) in ((down, ("high", "low")), (no_cycle, ("mid", "peer"))):
+        for errs, (a, b) in ((down, ("high", "mid")), (no_cycle, ("mid", "peer"))):
             self.assertEqual(errs, [f"EXCEPTIONS lists {a} → {b}, which no longer breaks the rule: "
                                     "delete it"])
 
@@ -85,6 +95,34 @@ class CheckCase(unittest.TestCase):
         m = mods()
         del m["peer"]
         self.assertEqual(self.check(m), ["LAYERS lists peer, which does not exist"])
+
+
+class GroupCase(unittest.TestCase):
+    def check(self, m, groups=GROUPS):
+        return module_view.check(m, LAYERS, [], list(groups))
+
+    def test_a_rule_importing_another_group_fails(self):
+        errs = self.check(mods(mid=["peer", "low"]))
+        self.assertEqual(errs, [
+            "mid (Rules) imports low: a rule imports only other rules, clock, globs",
+            "mid (Rules) imports peer: a rule imports only other rules, clock, globs"])
+
+    def test_a_rule_importing_an_allowed_tool_passes(self):
+        with mock.patch.object(module_view, "PURE_ALLOWED", {"low"}):
+            self.assertEqual(self.check(mods(mid=["low"])), [])
+
+    def test_a_module_without_a_group_in_a_grouped_layer_fails(self):
+        self.assertEqual(self.check(mods(), [("L1", "Rules", ["mid"])]),
+                         ["module peer has no group in 1 Mid"])
+
+    def test_a_group_listing_a_module_of_another_layer_fails(self):
+        errs = self.check(mods(), GROUPS + [("L2", "Top", ["low"])])
+        self.assertEqual(errs, ["group Top lists low, which is not in 2 High",
+                                "module high has no group in 2 High"])
+
+    def test_a_module_in_two_groups_fails(self):
+        errs = self.check(mods(), GROUPS + [("L1", "Again", ["mid"])])
+        self.assertEqual(errs, ["mid is in two groups: Rules and Again"])
 
 
 if __name__ == "__main__":

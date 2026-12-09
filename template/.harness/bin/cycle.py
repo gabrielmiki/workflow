@@ -62,9 +62,8 @@ def section_errors(cfg) -> list[str]:
     ``actrace``). ``load`` does not run them: the guard loads the config on every write and must stay light,
     and a mistake in one of these sections must not block every write.
 
-    Collected here, in layer 4, because ``fleet.settings`` is one of them: ``config`` (layer 2) and
-    ``preflight`` (layer 3) may not import the fleet, so ``h config``, ``h preflight`` and the cycle pass
-    these errors in.
+    Collected here, a command beside ``fleet``, because ``fleet.settings`` is one of them and ``config``
+    (Core) may not import a command; ``h config``, ``h preflight`` and the cycle pass these errors in.
     """
     errors = []
     for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,

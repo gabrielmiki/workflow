@@ -97,7 +97,7 @@ def _active(cfg, lines: list[str]) -> bool:
 
 def run(cfg, section_errors: list[str]) -> tuple[bool, list[str]]:
     """``section_errors``: each config section's own check, from ``cycle.section_errors`` (the caller
-    collects them: one is the fleet's, which this layer may not import)."""
+    collects them, beside the fleet's own parser)."""
     lines, ok = [], True
     for error in section_errors:
         ok = False
