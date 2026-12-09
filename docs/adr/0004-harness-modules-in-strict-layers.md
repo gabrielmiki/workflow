@@ -36,7 +36,7 @@ below its own. Within a layer, imports are allowed but must not form a cycle.
 | 0 Tools and ports | Helpers and the outside world | `clock`, `proc`, `scan`, `acrun`, `forge`, `tracker`, `sessions` |
 
 - **Ports only where projects differ.** The forge, the tracker and the agent sessions
-  (`claude -p`, tmux, the worktree tool) each sit behind one module with a small interface,
+  (`claude -p`, tmux) each sit behind one module with a small interface,
   so a project can swap them. The file stores get no port: they are the harness's own format.
 - **The fleet is strictly above the single-ticket loop.** No module below layer 4 knows about
   slots or a fleet lead. `root=` names a checkout, not a slot, so it stays.
