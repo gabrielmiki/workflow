@@ -1,0 +1,409 @@
+{
+  "window": {
+    "tickets": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "records": 48,
+    "from": "2026-11-02T09:00:00+00:00",
+    "to": "2026-11-02T13:20:00+00:00",
+    "thin": false
+  },
+  "by_type": {
+    "abort": 2,
+    "ac_iteration": 2,
+    "agent_verdict": 3,
+    "checkpoint": 1,
+    "compaction": 2,
+    "compaction_resumed": 1,
+    "context_size": 3,
+    "follow_up": 2,
+    "gate_failure": 3,
+    "gate_run": 1,
+    "hook_noop": 2,
+    "human_pause": 5,
+    "phase": 7,
+    "review_disposition": 1,
+    "review_final": 2,
+    "review_verdict": 2,
+    "run_audit": 3,
+    "scope_amendment": 1,
+    "scope_block": 3,
+    "status_override": 1,
+    "test_escape": 1
+  },
+  "by_ticket": {
+    "T-1": {
+      "phase": 3,
+      "scope_block": 3,
+      "scope_amendment": 1,
+      "gate_failure": 2,
+      "ac_iteration": 2,
+      "human_pause": 5,
+      "follow_up": 2,
+      "compaction": 2,
+      "compaction_resumed": 1,
+      "context_size": 3
+    },
+    "-": {
+      "hook_noop": 1
+    },
+    "T-2": {
+      "phase": 2,
+      "run_audit": 3,
+      "agent_verdict": 3,
+      "abort": 2,
+      "hook_noop": 1,
+      "test_escape": 1,
+      "review_verdict": 2,
+      "review_disposition": 1,
+      "review_final": 2,
+      "gate_run": 1,
+      "checkpoint": 1,
+      "status_override": 1
+    },
+    "T-3": {
+      "gate_failure": 1,
+      "phase": 2
+    }
+  },
+  "scope_blocks": {
+    "amended": {
+      "db/migrations/1.sql": {
+        "count": 1,
+        "tickets": [
+          "T-1"
+        ],
+        "ids": [
+          "r002"
+        ]
+      }
+    },
+    "unresolved": {
+      "README.md": {
+        "count": 1,
+        "tickets": [
+          "T-1"
+        ],
+        "ids": [
+          "r005"
+        ]
+      }
+    },
+    "other": {
+      "docs/x.md": {
+        "count": 1,
+        "tickets": [
+          "T-1"
+        ],
+        "ids": [
+          "r006"
+        ]
+      }
+    }
+  },
+  "amendment_globs": {
+    "db/migrations/**": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r003"
+      ]
+    }
+  },
+  "gate_failures": {
+    "full:full[0]": {
+      "count": 2,
+      "tickets": [
+        "T-1",
+        "T-3"
+      ],
+      "ids": [
+        "r009",
+        "r051"
+      ]
+    },
+    "g0b:area[0]": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r010"
+      ]
+    }
+  },
+  "ac_iterations": {
+    "T-1 AC-01": {
+      "count": 2,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r011",
+        "r012"
+      ]
+    }
+  },
+  "test_escapes": [
+    {
+      "id": "r041",
+      "ticket": "T-2",
+      "ac": "AC-02",
+      "finding": "header missing"
+    }
+  ],
+  "aborts": {
+    "spec wrong": {
+      "count": 1,
+      "tickets": [
+        "T-2"
+      ],
+      "ids": [
+        "r038"
+      ]
+    },
+    "?": {
+      "count": 1,
+      "tickets": [
+        "T-2"
+      ],
+      "ids": [
+        "r039"
+      ]
+    }
+  },
+  "hook_noops": {
+    "no verdict": {
+      "count": 2,
+      "tickets": [
+        "-",
+        "T-2"
+      ],
+      "ids": [
+        "r030",
+        "r040"
+      ]
+    }
+  },
+  "reviews": {
+    "verdicts": {
+      "changes": 1,
+      "approve": 1
+    },
+    "dispositions": {
+      "lens:security": {
+        "fixed": 1
+      },
+      "lens:performance": {
+        "escalated": 1
+      },
+      "primary": {
+        "fixed": 1
+      }
+    },
+    "dropped_low_confidence": 2,
+    "proof": {
+      "run": 1,
+      "none": 2
+    },
+    "final": {
+      "count": 2,
+      "moved_after_dispose": 1
+    }
+  },
+  "arbiter": {
+    "answered": 3,
+    "by_status": {
+      "answered": 3,
+      "human_only": 1,
+      "unavailable": 1
+    },
+    "by_decision": {
+      "answer": 2,
+      "escalate": 1
+    },
+    "agreed": 1,
+    "disagreed": 1
+  },
+  "gate_failure_causes": {
+    "test": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r009"
+      ]
+    },
+    "?": {
+      "count": 2,
+      "tickets": [
+        "T-1",
+        "T-3"
+      ],
+      "ids": [
+        "r010",
+        "r051"
+      ]
+    }
+  },
+  "phase_minutes": {
+    "plan": {
+      "minutes": 50.0,
+      "tickets": [
+        "T-1",
+        "T-2"
+      ]
+    },
+    "build": {
+      "minutes": 129.0,
+      "tickets": [
+        "T-1",
+        "T-3"
+      ]
+    }
+  },
+  "human_pauses": {
+    "technical": {
+      "count": 2,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r013",
+        "r019"
+      ],
+      "open": [],
+      "wait_minutes": [
+        30.0,
+        1.0
+      ]
+    },
+    "merge": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r015"
+      ],
+      "open": [
+        "r015"
+      ],
+      "wait_minutes": []
+    },
+    "routing": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r016"
+      ],
+      "open": [
+        "r016"
+      ],
+      "wait_minutes": []
+    },
+    "mechanical": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r017"
+      ],
+      "open": [],
+      "wait_minutes": [
+        7.0
+      ]
+    }
+  },
+  "follow_ups": {
+    "new_ticket": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r022"
+      ]
+    },
+    "drop": {
+      "count": 1,
+      "tickets": [
+        "T-1"
+      ],
+      "ids": [
+        "r023"
+      ]
+    }
+  },
+  "compactions": {
+    "count": 2,
+    "unsafe": 1,
+    "by_phase": {
+      "build": 1,
+      "close": 1
+    },
+    "ids": [
+      "r024",
+      "r025"
+    ]
+  },
+  "context_max_tokens": {
+    "build": 140000
+  },
+  "agent_verdicts": {
+    "code-reviewer": {
+      "APPROVE": 1,
+      "BLOCKED": 1
+    },
+    "runtime-evaluator": {
+      "PASS": 1
+    }
+  },
+  "run_audits": {
+    "count": 3,
+    "blocking_red": 1,
+    "findings": {
+      "g1": {
+        "count": 2,
+        "tickets": [
+          "T-2"
+        ],
+        "ids": [
+          "r032",
+          "r033"
+        ]
+      },
+      "scope": {
+        "count": 1,
+        "tickets": [
+          "T-2"
+        ],
+        "ids": [
+          "r032"
+        ]
+      }
+    },
+    "exceptions": {
+      "mutant": {
+        "count": 1,
+        "tickets": [
+          "T-2"
+        ],
+        "ids": [
+          "r032"
+        ]
+      }
+    },
+    "errors": [
+      "r033"
+    ]
+  }
+}

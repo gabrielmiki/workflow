@@ -22,6 +22,7 @@ import config
 import canary
 import pause
 import review
+import retro
 import signals
 import state
 
@@ -482,7 +483,7 @@ class Arbiter(LensCase):
             if answer:
                 signals.resolve(self.cfg, self.pause()["id"], answer)
         self.ask("merge")
-        out = signals.summarize(signals.load(self.cfg))["arbiter"]
+        out = retro.summarize(signals.load(self.cfg))["arbiter"]
         self.assertEqual((out["answered"], out["agreed"], out["disagreed"]), (3, 1, 1))
         self.assertEqual(out["by_status"], {"answered": 3, "human_only": 1})
 

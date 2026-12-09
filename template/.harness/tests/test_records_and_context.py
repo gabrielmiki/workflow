@@ -12,6 +12,7 @@ import context
 import proc
 import quiet
 import render
+import retro
 import signals
 import state
 import verdict
@@ -112,7 +113,7 @@ class Phases(RepoCase):
         for at, to in (("2026-01-01T10:00:00+00:00", "normalize"), ("2026-01-01T10:30:00+00:00", "red"),
                        ("2026-01-01T10:45:00+00:00", "green")):
             signals.emit(self.cfg, "phase", "T-1", phase=to, detail={"to": to}, at=at)
-        minutes = signals.summarize(signals.load(self.cfg))["phase_minutes"]
+        minutes = retro.summarize(signals.load(self.cfg))["phase_minutes"]
         self.assertEqual({k: v["minutes"] for k, v in minutes.items()}, {"normalize": 30.0, "red": 15.0})
 
 
@@ -131,7 +132,7 @@ class PausesAndFollowUps(RepoCase):
         res = signals.resolve(self.cfg, pid, "approved")
         self.assertEqual(res["detail"]["answered_at"], res["at"])
         signals.emit(self.cfg, "follow_up", "T-1", detail={"decision": "new_ticket", "id": "FU-1"})
-        summary = signals.summarize(signals.load(self.cfg))
+        summary = retro.summarize(signals.load(self.cfg))
         self.assertEqual(summary["human_pauses"]["ac_approval"]["open"], [])
         self.assertEqual(len(summary["human_pauses"]["ac_approval"]["wait_minutes"]), 1)
         self.assertEqual(len(summary["human_pauses"]["merge"]["open"]), 1)

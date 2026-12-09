@@ -10,6 +10,7 @@ from pathlib import Path
 from support import BIN, RepoCase
 
 import render
+import retro
 import signals
 
 
@@ -59,7 +60,7 @@ class Signals(RepoCase):
             signals.resolve(self.cfg, pause["id"], "  ")
         # one already in a store (written before resolve refused it) still leaves the question open
         signals.emit(self.cfg, "resolution", "-", detail={"ref": pause["id"], "resolution": ""})
-        self.assertEqual(signals.summarize(signals.load(self.cfg))["human_pauses"]["technical"]["open"],
+        self.assertEqual(retro.summarize(signals.load(self.cfg))["human_pauses"]["technical"]["open"],
                          [pause["id"]])
 
     def test_corrupt_lines_are_skipped_and_missing_store_is_empty(self):
@@ -129,7 +130,7 @@ class Summary(RepoCase):
 
     def test_counts_pairings_and_ids(self):
         ids = self.seed()
-        out = signals.summarize(signals.load(self.cfg))
+        out = retro.summarize(signals.load(self.cfg))
         self.assertEqual(out["window"]["tickets"], ["T-1", "T-2", "T-3"])
         self.assertEqual(out["window"]["records"], 12)  # resolutions are folded, not counted
         self.assertTrue(out["window"]["thin"])
@@ -146,10 +147,10 @@ class Summary(RepoCase):
     def test_window_selectors(self):
         self.seed()
         records = signals.load(self.cfg)
-        self.assertEqual(signals.summarize(records, last=2)["window"]["tickets"], ["T-2", "T-3"])
-        self.assertEqual(signals.summarize(records, tickets=["T-1"])["by_type"],
+        self.assertEqual(retro.summarize(records, last=2)["window"]["tickets"], ["T-2", "T-3"])
+        self.assertEqual(retro.summarize(records, tickets=["T-1"])["by_type"],
                          {"gate_failure": 1, "scope_amendment": 1, "scope_block": 2})
-        self.assertEqual(signals.summarize(records, since="2999-01-01")["window"]["records"], 0)
+        self.assertEqual(retro.summarize(records, since="2999-01-01")["window"]["records"], 0)
 
     def test_cli_reads_several_stores_and_dedupes(self):
         self.seed()
@@ -157,14 +158,34 @@ class Summary(RepoCase):
         lines = self.cfg.signals_store.read_text().splitlines()
         other.write_text("\n".join(lines[:3]) + "\n" + json.dumps({"id": "x1", "at": "9999", "type": "abort",
                                                                      "ticket": "T-9", "detail": {}}) + "\n")
-        code, out, err = Signals.cli(self, "summary", "--store", str(self.cfg.signals_store), "--store", str(other))
+        code, out, err = self.summary_cli("--store", str(self.cfg.signals_store), "--store", str(other))
         self.assertEqual(code, 0, err)
         data = json.loads(out)
         self.assertEqual(data["window"]["tickets"], ["T-1", "T-2", "T-3", "T-9"])
         self.assertEqual(data["by_type"]["abort"], 1)
         self.assertEqual(data["by_type"]["scope_block"], 2)
-        self.assertEqual(Signals.cli(self, "summary", "--store", "nope.jsonl")[0], 2)
-        self.assertEqual(Signals.cli(self, "summary", "--last", "2", "--tickets", "T-1")[0], 2)
+        self.assertEqual(self.summary_cli("--store", "nope.jsonl")[0], 2)
+        self.assertEqual(self.summary_cli("--last", "2", "--tickets", "T-1")[0], 2)
+
+    def summary_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = retro.main(self.cfg, list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_h_signal_summary_gives_the_same_json_for_a_fixed_store(self):
+        # The JSON `h signal summary` printed for this store before the retro command took it.
+        fixtures = Path(__file__).resolve().parent / "fixtures"
+        res = subprocess.run([sys.executable, str(BIN / "h"), "signal", "summary",
+                              "--store", str(fixtures / "retro-store.jsonl")],
+                             cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout, (fixtures / "retro-summary.json").read_text(encoding="utf-8"))
+
+    def test_h_signal_still_stores_and_reads(self):
+        res = subprocess.run([sys.executable, str(BIN / "h"), "signal", "tail"],
+                             cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual((res.returncode, res.stdout), (0, ""), res.stderr)
 
 
 class Render(RepoCase):

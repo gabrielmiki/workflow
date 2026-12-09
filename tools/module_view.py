@@ -32,7 +32,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
     ("L1", "1 Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L2", "2 Records", ["state", "signals", "handoff", "gates", "production", "config"]),
     ("L3", "3 Commands", ["ticket", "actrace", "scopecheck", "gate", "commit", "mutant", "verdict",
-                          "audit", "review", "canary", "preflight", "render", "quiet"]),
+                          "audit", "review", "canary", "retro", "preflight", "render", "quiet"]),
     ("L4", "4 Many tickets", ["fleet", "cycle"]),
     ("L5", "5 Entry", ["h", "guard", "context"]),
 ]
