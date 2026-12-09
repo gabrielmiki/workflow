@@ -84,6 +84,7 @@ import scan
 import scope
 import signals
 import state as state_mod
+import tracker
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
@@ -1092,15 +1093,13 @@ def reserve_id(cfg, ticket: str) -> dict:
     on ``origin`` (a chore branch carries a new ticket before it merges), and earlier
     reservations. The new id keeps ``ticket``'s prefix and takes the next number.
     """
-    import ticket as ticket_mod
-
     registry = load(cfg)
     _worker(registry, ticket)
     match = re.fullmatch(r"(.*?)(\d+)", ticket)
     if not match:
         raise FleetError(f"{ticket} ends in no number: give the new ticket an id by hand")
     prefix = match.group(1)
-    folder = ticket_mod.tracker(cfg)["dir"]
+    folder = tracker.settings(cfg)["dir"]
     used: set[str] = set(registry.get("reserved", {}))
     roots = [cfg.root] + [Path(w["slot"]) for w in registry["workers"].values() if w["state"] != "retired"]
     for root in roots:

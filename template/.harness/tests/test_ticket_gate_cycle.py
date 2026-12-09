@@ -163,6 +163,24 @@ class GithubTracker(RepoCase):
         self.assertIn("`src/app/**`", body)
 
 
+class LinearTracker(RepoCase):
+    config_text = RepoCase.config_text + '\n[tracker]\nkind = "linear-mcp"\n'
+
+    def test_show_without_a_working_copy_points_to_the_mcp(self):
+        code, _, err = run_quiet(ticket.main, self.cfg, ["show", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("read T-1 through its MCP", err)
+        self.assertIn("work/tickets/T-1.md", err)
+
+    def test_sync_prints_the_block_for_the_mcp(self):
+        self.write("work/tickets/T-1.md", GOOD.replace("dependencies = []", 'dependencies = []\nallowed_paths = ["src/app/**"]'))
+        code, out, _ = run_quiet(ticket.main, self.cfg, ["sync", "T-1"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("Post this through its MCP", out)
+        self.assertIn("### AC-02: reject", out)
+        self.assertIn("`src/app/**`", out)
+
+
 G0B_CONFIG = (GitRepoCase.config_text
               .replace('loop  = "tdd"', 'loop  = "tdd"\ntest_dirs = ["src/*/tests"]', 1)
               .replace("[gates]\n", '[gates]\narea = "python3 tools/area.py {area_dirs}"\n'

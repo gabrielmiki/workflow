@@ -41,7 +41,7 @@ import scan
 import signals
 import state as state_mod
 import status as status_mod
-import ticket as ticket_mod
+import tracker
 
 AGENT = "claude"
 REFUSED_MODES = frozenset({"bypassPermissions"})
@@ -65,7 +65,7 @@ def section_errors(cfg) -> list[str]:
     ``[review.arbiter]``, ``[fleet]``, scan pattern, ``[tracker]``, AC runner, ``ac.tag`` or ``[mutant]``
     before the step that reads it.
 
-    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``ticket``, ``acrun``,
+    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``tracker``, ``acrun``,
     ``actrace``). ``load`` does not run them: the guard loads the config on every write and must stay light,
     and a mistake in one of these sections must not block every write.
 
@@ -75,7 +75,7 @@ def section_errors(cfg) -> list[str]:
     """
     errors = []
     for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,
-                  ticket_mod.tracker, acrun.settings, actrace.check_tag):
+                  tracker.settings, acrun.settings, actrace.check_tag):
         try:
             parse(cfg)
         except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's
