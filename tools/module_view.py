@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Build the module view of the harness from its own imports: ``docs/architecture.md``.
+"""Build the module view of the harness from its own imports, and check its layers (ADR-0004).
 
     python3 tools/module_view.py            # rewrite docs/architecture.md
-    python3 tools/module_view.py --check    # exit 1 if the file is stale or a layer is unassigned
+    python3 tools/module_view.py --check    # exit 1 if the layer rule is broken or the file is stale
 
-The edges come from the code (``ast``), never from memory. The layers are the one hand-kept part:
-``LAYERS`` below. A module missing from it, or listed but gone, is an error, so a new module cannot
-slip in without a place in the view.
+The edges come from the code (``ast``), never from memory. Two parts are kept by hand: ``LAYERS``,
+the layer of each module, and ``EXCEPTIONS``, the imports that break the rule today. The rule: a
+module imports from a lower layer, or from its own layer without closing a cycle.
+
+The check fails on an import that breaks the rule and is not an exception, on an exception that
+no longer breaks it (so the list only shrinks), on a module with no layer and on a listed module
+that does not exist.
 """
 
 from __future__ import annotations
@@ -21,18 +25,29 @@ REPO = Path(__file__).resolve().parent.parent
 BIN = REPO / "template" / ".harness" / "bin"
 OUT = REPO / "docs" / "architecture.md"
 
-# Lowest layer first. A module may import its own layer or a lower one; anything else is "upward".
+# Lowest layer first: (key, title, modules). Each module sits where its code is today. A module
+# that ADR-0004 splits across two layers sits where its name stays after the split.
 LAYERS: list[tuple[str, str, list[str]]] = [
-    ("foundation", "Foundation: no harness concept, shared by everything",
-     ["clock", "proc", "quiet", "scan", "scope", "render"]),
-    ("records", "Records: the files the harness writes and reads back",
-     ["config", "state", "signals", "pause", "gates", "proofs", "production", "receipt",
-      "handoff", "verdict", "ticket", "forge"]),
-    ("checks", "Checks: one gate or proof each",
-     ["acrun", "actrace", "scopecheck", "guard", "mutant", "canary"]),
-    ("workflow", "Workflow: the verbs a run steps through",
-     ["commit", "gate", "audit", "review", "preflight", "context", "cycle", "fleet"]),
-    ("entry", "Entry point", ["h"]),
+    ("L0", "0 Tools and ports", ["clock", "proc", "scan", "acrun", "forge"]),
+    ("L1", "1 Rules", ["scope", "receipt", "proofs", "pause"]),
+    ("L2", "2 Records", ["state", "signals", "handoff", "gates", "production", "config"]),
+    ("L3", "3 Commands", ["ticket", "actrace", "scopecheck", "gate", "commit", "mutant", "verdict",
+                          "audit", "review", "canary", "preflight", "render", "quiet"]),
+    ("L4", "4 Many tickets", ["fleet", "cycle"]),
+    ("L5", "5 Entry", ["h", "guard", "context"]),
+]
+
+# The imports that break the rule today: (importer, imported, the ADR-0004 move that removes it,
+# or None when no move does yet). Each move deletes its entries; the target is an empty list.
+EXCEPTIONS: list[tuple[str, str, int | None]] = [
+    ("proc", "signals", 1), ("proc", "state", 1),
+    ("proofs", "gates", 3),
+    ("pause", "signals", 4), ("pause", "state", 4),
+    ("state", "audit", 5),
+    ("config", "actrace", 6), ("config", "fleet", 6), ("config", "review", 6),
+    ("config", "ticket", 6), ("preflight", "fleet", 6),
+    ("review", "canary", 7),
+    ("forge", "receipt", 10),
 ]
 
 
@@ -71,20 +86,12 @@ def modules() -> dict[str, Module]:
     return found
 
 
-def layer_of() -> dict[str, int]:
-    return {m: i for i, (_, _, ms) in enumerate(LAYERS) for m in ms}
+def layer_of(layers: list[tuple[str, str, list[str]]] | None = None) -> dict[str, int]:
+    return {m: i for i, (_, _, ms) in enumerate(layers or LAYERS) for m in ms}
 
 
-def check_layers(mods: dict[str, Module]) -> list[str]:
-    listed = layer_of()
-    errs = [f"module {m} has no layer in LAYERS" for m in sorted(set(mods) - set(listed))]
-    errs += [f"LAYERS lists {m}, which does not exist" for m in sorted(set(listed) - set(mods))]
-    return errs
-
-
-def cycles(mods: dict[str, Module], lazy: bool) -> list[list[str]]:
-    """Strongly connected components of more than one module (Tarjan)."""
-    graph = {m: sorted(mod.top | (mod.lazy if lazy else set())) for m, mod in mods.items()}
+def components(graph: dict[str, set[str]]) -> list[list[str]]:
+    """Strongly connected components of more than one module (Tarjan), each sorted."""
     index: dict[str, int] = {}
     low: dict[str, int] = {}
     stack: list[str] = []
@@ -95,7 +102,7 @@ def cycles(mods: dict[str, Module], lazy: bool) -> list[list[str]]:
         index[v] = low[v] = len(index)
         stack.append(v)
         on.add(v)
-        for w in graph[v]:
+        for w in sorted(graph[v]):
             if w not in index:
                 visit(w)
                 low[v] = min(low[v], low[w])
@@ -116,6 +123,50 @@ def cycles(mods: dict[str, Module], lazy: bool) -> list[list[str]]:
         if v not in index:
             visit(v)
     return sorted(out)
+
+
+def cycles(mods: dict[str, Module], lazy: bool) -> list[list[str]]:
+    return components({m: mod.top | (mod.lazy if lazy else set()) for m, mod in mods.items()})
+
+
+def reaches(graph: dict[str, set[str]], src: str, dst: str) -> bool:
+    seen, todo = {src}, [src]
+    while todo:
+        for w in graph[todo.pop()]:
+            if w == dst:
+                return True
+            if w not in seen:
+                seen.add(w)
+                todo.append(w)
+    return False
+
+
+def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | None = None,
+          exceptions: list[tuple[str, str, int | None]] | None = None) -> list[str]:
+    """Every way the code breaks the layer rule, beyond the listed exceptions; empty when it keeps it."""
+    layers = LAYERS if layers is None else layers
+    exceptions = EXCEPTIONS if exceptions is None else exceptions
+    lay = layer_of(layers)
+    errs = [f"module {m} has no layer in LAYERS" for m in sorted(set(mods) - set(lay))]
+    errs += [f"LAYERS lists {m}, which does not exist" for m in sorted(set(lay) - set(mods))]
+    if errs:
+        return errs
+    name = {i: t for i, (_, t, _) in enumerate(layers)}
+    listed = {(a, b) for a, b, _ in exceptions}
+    graph = {m: mod.top | mod.lazy for m, mod in mods.items()}
+    for m, t, _ in edges(mods):
+        if lay[t] > lay[m] and (m, t) not in listed:
+            errs.append(f"{m} ({name[lay[m]]}) imports {t} ({name[lay[t]]}), a higher layer")
+    kept = {m: {t for t in ts if (m, t) not in listed and lay[t] <= lay[m]}
+            for m, ts in graph.items()}
+    for comp in components(kept):
+        errs.append(f"import cycle in layer {name[lay[comp[0]]]}: {' ↔ '.join(comp)}")
+    for a, b, _ in exceptions:
+        if b not in graph.get(a, set()):
+            errs.append(f"EXCEPTIONS lists {a} → {b}, but {a} no longer imports {b}: delete it")
+        elif lay[b] < lay[a] or (lay[b] == lay[a] and not reaches(graph, b, a)):
+            errs.append(f"EXCEPTIONS lists {a} → {b}, which no longer breaks the rule: delete it")
+    return errs
 
 
 def ordered(mods: dict[str, Module]) -> list[str]:
@@ -164,7 +215,8 @@ def mermaid_links(links: list[tuple[str, str, int, int, bool]]) -> list[str]:
 def render(mods: dict[str, Module]) -> str:
     lay = layer_of()
     key = {i: k for i, (k, _, _) in enumerate(LAYERS)}
-    short = {i: t.split(":")[0] for i, (_, t, _) in enumerate(LAYERS)}
+    short = {i: t for i, (_, t, _) in enumerate(LAYERS)}
+    listed = {(a, b) for a, b, _ in EXCEPTIONS}
     all_edges = edges(mods)
     importers: dict[str, set[str]] = {m: set() for m in mods}
     for m, t, _ in all_edges:
@@ -176,13 +228,18 @@ def render(mods: dict[str, Module]) -> str:
         "<!-- Generated by tools/module_view.py from the imports in template/.harness/bin/."
         " Do not edit by hand. -->",
         "",
-        "The harness's modules (`template/.harness/bin/`) in five layers, lowest first. A module may",
-        "import its own layer or a lower one. Three views, from coarse to fine: the layers, each layer",
-        "on its own, and the full import matrix. Then a table of every module, and the findings.",
+        "The harness's modules (`template/.harness/bin/`) in the six layers of ADR-0004, lowest",
+        "first, as the code is today. A module imports from a lower layer, or from its own layer",
+        "without closing a cycle. The ADR holds the designed diagram; this file shows the code, and",
+        "its known exceptions are where the two still differ.",
+        "",
+        "Three views, from coarse to fine: the layers, each layer on its own, and the full import",
+        "matrix. Then a table of every module, the known exceptions and the cycles.",
         "",
         "In the diagrams an arrow means *imports*, labelled with how many imports it stands for;",
         "\"in fn\" counts imports made inside a function only (usually on purpose, to break a cycle or",
-        "to keep a hook fast). Dotted: all of them are inside a function. Red: the arrow points up.",
+        "to keep a hook fast). Dotted: all of them are inside a function. Red: the arrow points up,",
+        "or, inside a layer, it is a known exception.",
         "",
         "## Layers",
         "",
@@ -211,11 +268,12 @@ def render(mods: dict[str, Module]) -> str:
         targets = sorted({b for _, b, _ in out})
         lines += [f'  {key[b]}(["{short[b]}"])' for b in targets]
         lines += [f"  {m} {'-->' if top else '-.->'} {t}" for m, t, top in inner]
-        collapsed = mermaid_links([(k, key[b], top, lazy, b > a)
-                                   for a, b, top, lazy in layer_links(out)])
-        lines += [ln if not ln.startswith("  linkStyle") else
-                  "  linkStyle " + ",".join(str(int(n) + len(inner)) for n in ln.split()[1].split(","))
-                  + " " + ln.split()[2] for ln in collapsed]
+        collapsed = layer_links(out)
+        lines += mermaid_links([(k, key[b], top, lazy, False) for _, b, top, lazy in collapsed])
+        red = [n for n, (m, t, _) in enumerate(inner) if (m, t) in listed]
+        red += [len(inner) + n for n, (a, b, _, _) in enumerate(collapsed) if b > a]
+        if red:
+            lines.append(f"  linkStyle {','.join(map(str, red))} stroke:#d33,stroke-width:2px")
         lines += ["```", ""]
 
     order = ordered(mods)
@@ -224,7 +282,7 @@ def render(mods: dict[str, Module]) -> str:
               "Row imports column: `●` at module level, `○` inside a function only. Rows and columns",
               "are in layer order, and inside a layer a module comes after what it imports. So every",
               "import that keeps to the layers sits below the diagonal (`╲`), and any mark above it is",
-              "an upward import or closes a cycle. The *L* column is the layer's first letter.", "",
+              "an upward import or closes a cycle. The *L* column is the layer.", "",
               "| # | Module | L | " + " | ".join(str(n) for n in pos.values()) + " |",
               "|--:|---|---|" + "|".join(":-:" for _ in order) + "|"]
     for m in order:
@@ -238,7 +296,7 @@ def render(mods: dict[str, Module]) -> str:
                 cells.append("○")
             else:
                 cells.append(" ")
-        lines.append(f"| {pos[m]} | `{m}` | {key[lay[m]][0].upper()} | " + " | ".join(cells) + " |")
+        lines.append(f"| {pos[m]} | `{m}` | {lay[m]} | " + " | ".join(cells) + " |")
 
     lines += ["", "## Modules", "",
               "| Module | Layer | Owns | Imports | Imported by |",
@@ -247,33 +305,44 @@ def render(mods: dict[str, Module]) -> str:
         mod = mods[m]
         imp = sorted(mod.top) + [f"{t}\\*" for t in sorted(mod.lazy)]
         summary = mod.summary.replace("|", "\\|")
-        lines.append(f"| `{m}` | {key[lay[m]]} | {summary} | {', '.join(imp) or '–'} | "
+        lines.append(f"| `{m}` | {short[lay[m]]} | {summary} | {', '.join(imp) or '–'} | "
                      f"{', '.join(sorted(importers[m])) or '–'} |")
-    lines += ["", "\\* inside a function only.", "", "## Findings", ""]
+    lines += ["", "\\* inside a function only.", "", "## Known exceptions", ""]
 
+    if not EXCEPTIONS:
+        lines.append("None: every import keeps to the layers.")
+    else:
+        lines += ["The imports that break the rule today, listed in `EXCEPTIONS` in the tool. Each",
+                  "ADR-0004 move deletes its rows; the check fails if a row is no longer needed.", "",
+                  "| Import | Breaks the rule by | Where | Removed by |",
+                  "|---|---|---|---|"]
+        for a, b, move in sorted(EXCEPTIONS, key=lambda e: (e[2] is None, e[2] or 0, e[0], e[1])):
+            how = (f"going up from {short[lay[a]]} to {short[lay[b]]}" if lay[b] > lay[a]
+                   else f"closing a cycle in {short[lay[a]]}")
+            where = "module level" if b in mods[a].top else "inside a function"
+            lines.append(f"| `{a}` → `{b}` | {how} | {where} | "
+                         f"{f'move {move}' if move else 'no move yet'} |")
+
+    lines += ["", "## Cycles", ""]
     hard = cycles(mods, lazy=False)
     soft = [c for c in cycles(mods, lazy=True) if c not in hard]
-    ups = [(m, t, top) for m, t, top in all_edges if lay[t] > lay[m]]
-    if not (hard or soft or ups):
-        lines.append("None: no cycles, no upward imports.")
+    if not (hard or soft):
+        lines.append("None.")
     for c in hard:
-        lines.append(f"- **Cycle at module level:** {' ↔ '.join(f'`{m}`' for m in c)}")
+        lines.append(f"- **At module level:** {' ↔ '.join(f'`{m}`' for m in c)}")
     for c in soft:
-        lines.append(f"- **Cycle through a function-level import:** "
-                     f"{' ↔ '.join(f'`{m}`' for m in c)}")
-    for m, t, top in ups:
-        kind = "module level" if top else "inside a function"
-        lines.append(f"- **Upward import** ({kind}): `{m}` ({key[lay[m]]}) → `{t}` ({key[lay[t]]})")
+        lines.append(f"- **Through a function-level import:** {' ↔ '.join(f'`{m}`' for m in c)}")
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--check", action="store_true", help="fail if docs/architecture.md is stale")
+    ap.add_argument("--check", action="store_true",
+                    help="fail if the layer rule is broken or docs/architecture.md is stale")
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args(argv)
     mods = modules()
-    errs = check_layers(mods)
+    errs = check(mods)
     if errs:
         print("\n".join(f"module_view: {e}" for e in errs), file=sys.stderr)
         return 1
