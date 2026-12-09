@@ -68,7 +68,7 @@ flowchart TB
     end
     subgraph rev["Review and close"]
       direction LR
-      review; canary; verdict; audit; status; ask
+      review; lenses; canary; verdict; audit; status; ask
     end
     subgraph many["Many tickets"]
       direction LR
