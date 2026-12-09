@@ -134,7 +134,7 @@ flowchart LR
   rev -- file: prompts, schemas --> h
   h -- file: receipt --> state
   h -- file: append --> signals
-  h -- file --> handoffs
+  h -- file: read --> handoffs
   h -- gh: post review --> gh
   agent -- CLI call: h review arbitrate --> h
   h -- reviewer call --> arb
@@ -148,6 +148,71 @@ flowchart LR
 - The organiser runs in an empty directory and sees only the lenses' findings.
 - `h canary` runs the same lens sessions on a planted defect.
 - The worktree is removed when the review ends.
+
+### In order
+
+`h review review <ID> <PR>`, step by step. Any step that blocks (a lens fails, `node` times
+out, a leak is found, the forge refuses) records a blocked receipt and a `review_verdict`
+signal, and publishes nothing.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Agent session
+  participant H as h review review
+  participant S as run/state
+  participant GH as GitHub (gh)
+  participant G as git repo
+  participant W as review worktree
+  participant N as evidence builder (node)
+  participant L as lens sessions
+  participant O as organiser
+  participant SIG as signals.jsonl
+
+  A->>H: CLI call: h review review ID PR
+  H->>S: file: read the state (must be in_review) and the receipt
+  H->>GH: gh: PR view (head, base, state)
+  alt receipt already published for this PR
+    H-->>A: exit 0, already reviewed
+  else
+    opt no pending receipt at this head
+      H->>GH: gh: PR diff
+      H->>G: git: fetch the head, worktree add --detach
+      G-->>W: clean checkout at the head SHA
+      H->>W: file: diff, AC text, inputs
+      H->>N: CLI call: build-evidence-packets.mjs
+      N-->>H: file: one packet per lens
+      par six lenses, up to lens_workers at a time
+        H->>L: reviewer call: packet on stdin, cwd the worktree, no credentials
+        L-->>H: file: findings JSON
+      end
+      Note over H: drop findings under min_confidence, refuse leaks
+      opt at least one finding kept
+        H->>O: reviewer call: the findings only, in an empty directory
+        O-->>H: file: groups and summary
+      end
+      H->>G: git: worktree remove
+      H->>S: file: receipt (pending)
+    end
+    H->>GH: gh: PR view again
+    alt the head moved
+      H->>S: file: receipt (blocked)
+      H->>SIG: file: append review_verdict (blocked)
+      H-->>A: exit blocked, nothing published
+    else the head is the same
+      H->>GH: gh: find the review, or post one comment-only review
+      H->>S: file: receipt (published)
+      H->>SIG: file: append review_verdict (published)
+      H-->>A: exit 0, published review, read it with h review show ID
+    end
+  end
+```
+
+- A pending receipt at the same head is reused, so a re-run after a failed post does not
+  review again.
+- If GitHub rejects an inline comment, the post is retried once with every finding in the
+  summary.
+- With `[review] mode = "single"`, steps 9 to 14 (packets, lenses, organiser) are one reviewer call on the whole diff.
 
 ## Fleet
 
