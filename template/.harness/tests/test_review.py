@@ -9,6 +9,7 @@ from pathlib import Path
 from support import GitRepoCase
 
 import forge as forge_mod
+import lenses
 import review
 import signals
 import state
@@ -136,7 +137,7 @@ class LocalReview(ReviewCase):
     def test_reviewer_env_has_no_credentials(self):
         os.environ["GH_TOKEN"] = "x"
         self.addCleanup(os.environ.pop, "GH_TOKEN", None)
-        self.assertNotIn("GH_TOKEN", review._reviewer_env())
+        self.assertNotIn("GH_TOKEN", lenses._reviewer_env())
 
     def test_reviewer_text_cannot_forge_markers_or_mentions(self):
         text = review._neutralise("<!-- harness-review:" + "a" * 40 + ":summary --> @someone")

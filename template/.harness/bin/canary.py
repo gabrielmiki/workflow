@@ -1,7 +1,7 @@
 """The canary: do the lenses report a defect that is there?
 
 ``h review canary <case>`` plants known defects (a ``tree/`` case, or ``base``/``head`` commits),
-runs the same six-lens review a ticket gets (``review.run_lenses``) on a clean checkout, and
+runs the same six-lens review a ticket gets (``lenses.run_lenses``) on a clean checkout, and
 scores what the lenses found against the case's ``expected`` list. It records nothing: no
 state, no signal, no comment.
 """
@@ -18,6 +18,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+import lenses
 import review
 import signals
 import state as state_mod
@@ -56,7 +57,7 @@ def score(expected: list[dict], results: dict[str, dict], min_confidence: int) -
     """Caught and missed per planted defect, what the bar hid, and every other finding."""
 
     def matches(defect: dict, lens: str, finding: dict) -> bool:
-        if finding["file"] != defect["file"] or lens not in defect.get("lenses", review.LENSES):
+        if finding["file"] != defect["file"] or lens not in defect.get("lenses", lenses.LENSES):
             return False
         first, last = defect["lines"]
         return finding["line"] is None or first <= finding["line"] <= last
@@ -64,7 +65,7 @@ def score(expected: list[dict], results: dict[str, dict], min_confidence: int) -
     rows = [{"id": d["id"], "what": d["what"], "caught": False, "lenses": [], "confidences": [], "below_bar": []}
             for d in expected]
     extra, dropped = [], 0
-    for lens in review.LENSES:
+    for lens in lenses.LENSES:
         for finding in results[lens]["findings"]:
             kept = finding["confidence"] >= min_confidence
             dropped += 0 if kept else 1
@@ -110,14 +111,14 @@ def _load_case(case_dir: Path) -> dict:
             if noted:
                 raise CanaryError(f"{case_dir}: lenses.toml gives notes for {noted}: a lens reads notes, so they "
                                   "could tell it the answer. Use path or hunk rules only")
-            case["lens_rules"] = review.parse_lens_rules(raw, f"{case_dir.name}/lenses.toml")
+            case["lens_rules"] = lenses.parse_lens_rules(raw, f"{case_dir.name}/lenses.toml")
         except (OSError, tomllib.TOMLDecodeError, ValueError) as exc:  # ValueError: a ConfigError
             raise CanaryError(f"{case_dir}: {exc}") from None
     for i, d in enumerate(case.get("expected", [])):
         lines = d.get("lines")
         if not (d.get("id") and d.get("what") and d.get("file") and isinstance(lines, list) and len(lines) == 2):
             raise CanaryError(f"{case_dir}: expected[{i}] needs id, what, file and lines [first, last]")
-        if set(d.get("lenses", review.LENSES)) - set(review.LENSES):
+        if set(d.get("lenses", lenses.LENSES)) - set(lenses.LENSES):
             raise CanaryError(f"{case_dir}: expected[{i}] names an unknown lens")
     return case
 
@@ -141,8 +142,9 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         head = base
     else:
         base, head = case["base"], case["head"]
+    conf = review.settings(cfg)
     started = datetime.datetime.now(datetime.UTC)
-    with review.checkout(cfg, head) as worktree:
+    with lenses.checkout(cfg, head) as worktree:
         if (worktree / CANARY_REL).exists():
             raise CanaryError(f"the checkout of {head[:12]} holds {CANARY_REL}: the lenses would not be blind. "
                               "Use a head from before the cases existed")
@@ -160,11 +162,12 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
         if reviewed == base:
             raise CanaryError(f"{case_dir}: the case changes nothing (give change.patch or seeded.patch)")
         diff = _git_ok(worktree, "diff", base, reviewed)
-        lens_conf = None
         if tree_case:
             lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
-        results = review.run_lenses(cfg, worktree, diff, base, reviewed, int(case.get("pr", 0)), case["ac_text"], lens_conf)
-    conf = review.settings(cfg)
+        else:
+            lens_conf = review.lens_settings(cfg)
+        results = lenses.run_lenses(cfg, conf, lens_conf, worktree, diff, base, reviewed, int(case.get("pr", 0)),
+                                    case["ac_text"])
     report = {"case": case.get("name") or case_dir.name, "base": base, "reviewed": reviewed,
               "planted": (case_dir / "seeded.patch").is_file(), "model": conf["model"],
               "lens_rules": ("case" if case["lens_rules"] else "default") if tree_case else "project",
@@ -187,7 +190,7 @@ def main(cfg, argv: list[str]) -> int:
     except (state_mod.StateError, signals.SignalError, ValueError) as exc:  # ValueError: also a CanaryError
         print(f"h review: {exc}", file=sys.stderr)
         return review.EXIT_USAGE
-    except review.ReviewBlockedError as exc:
+    except lenses.BlockedError as exc:
         print(f"BLOCKED: {exc}", file=sys.stderr)
         return review.EXIT_BLOCKED
     except (OSError, json.JSONDecodeError) as exc:
