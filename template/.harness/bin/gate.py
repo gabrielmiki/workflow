@@ -109,6 +109,31 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
 DEFAULT_CAUSE = {"g0b": "test", "selftest": "test", "full": "test", "prepare": "runtime"}
 
 
+def entries(raw, where: str) -> list[dict]:
+    """Normalise a configured command list: each entry is a string or ``{run, when, cold, cause}``.
+
+    The shape of every list of checks in the config: ``[gates]`` (``light``, ``typecheck``, ``fix``,
+    ``area``, ``full``, ``security``), ``[runtime] up`` / ``prepare`` and ``[areas.<name>] verify``.
+    Raises ``ValueError`` naming ``where`` on any other shape. ``h commit`` and G0 read it here.
+    """
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        raise ValueError(f"{where} must be a command string or a list")
+    out = []
+    for item in raw:
+        if isinstance(item, str):
+            out.append({"run": item, "when": [], "cold": "", "cause": ""})
+        elif isinstance(item, dict) and isinstance(item.get("run"), str):
+            out.append({"run": item["run"], "when": list(item.get("when", [])), "cold": item.get("cold", ""),
+                        "cause": item.get("cause", "")})
+        else:
+            raise ValueError(f"{where}: each entry is a string or a table with 'run'")
+    return out
+
+
 def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str, str]], list[str]]:
     """``(name, command, cause)`` per check of ``scope``, in run order, and notes to print."""
     section = cfg.raw.get("gates") or {}
@@ -121,7 +146,7 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
             return [], notes + ["no test directory selected"]
         absolute = proc.quote(cfg.root / d for d in dirs)
         out = []
-        for index, entry in enumerate(proc.entries(template, "gates.area")):
+        for index, entry in enumerate(entries(template, "gates.area")):
             out.append((f"area[{index}]", proc.fill(entry["run"], area_dirs=absolute, ticket=ticket),
                         entry["cause"] or DEFAULT_CAUSE["g0b"]))
         return out, notes + [f"dirs: {' '.join(dirs)}"]
@@ -129,15 +154,15 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
         runtime = cfg.raw.get("runtime") or {}
         out = []
         for key in ("up", "prepare"):
-            for i, e in enumerate(proc.entries(runtime.get(key), f"runtime.{key}")):
+            for i, e in enumerate(entries(runtime.get(key), f"runtime.{key}")):
                 out.append((f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"] or DEFAULT_CAUSE["prepare"]))
         return out, ([] if out else ["[runtime] up and prepare are not configured"])
     key = "full" if scope == "full" else "security"
-    entries = proc.entries(section.get(key), f"gates.{key}")
-    if not entries:
+    listed = entries(section.get(key), f"gates.{key}")
+    if not listed:
         return [], [f"[gates] {key} is not configured"]
     checks = [(f"{key}[{i}]", proc.fill(e["run"], ticket=ticket), e["cause"] or DEFAULT_CAUSE.get(key, ""))
-              for i, e in enumerate(entries)]
+              for i, e in enumerate(listed)]
     if key == "full" and _selftest_on(section):
         checks.insert(0, ("selftest", selftest_command(), DEFAULT_CAUSE["selftest"]))
     return checks, []

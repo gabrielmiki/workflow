@@ -32,9 +32,10 @@ import re
 import sys
 
 import acrun
+import gate
 import gates
-import proc
 import globs
+import proc
 import scope
 import state as state_mod
 
@@ -115,7 +116,7 @@ def scan(cfg, ticket: str, allowed: list[str]) -> tuple[dict[str, list[dict]], l
 
 
 def run_verify(cfg, area: str) -> dict:
-    commands = proc.entries((cfg.areas.get(area) or {}).get("verify"), f"areas.{area}.verify")
+    commands = gate.entries((cfg.areas.get(area) or {}).get("verify"), f"areas.{area}.verify")
     results, ok = [], True
     for entry in commands:
         rc, out = proc.sh(entry["run"], cfg.root)
