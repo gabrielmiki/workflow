@@ -7,7 +7,7 @@ A ticket is ``<tracker.dir>/<ID>.md`` (default ``work/tickets``): TOML front-mat
 lines, then ``## Description``, ``## Scope`` and ``## Acceptance criteria`` with one
 ``### AC-NN: …`` block per criterion (Given / When / exactly one Then). With ``kind = "local"`` the
 file *is* the tracker. With another kind it is the working copy: written at ``/ticket-normalize``
-and mirrored by ``h ticket sync``.
+and mirrored by ``h ticket sync``. What each tracker kind does is ``tracker.py``'s (the port).
 
 Verbs::
 
@@ -24,13 +24,12 @@ from __future__ import annotations
 
 import argparse
 import re
-import shutil
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 import config
+import tracker
 
 TYPES = frozenset({"story", "task", "bug"})
 COMPLEXITY = frozenset({"simple", "medium", "complex"})
@@ -46,28 +45,8 @@ class TicketError(ValueError):
     """The ticket file cannot be read at all."""
 
 
-#: local and none: the ticket file is the record · github: gh · linear-mcp: printed for the MCP
-TRACKER_KINDS = ("local", "github", "linear-mcp", "none")
-#: Tracker kinds whose record is the ticket file itself.
-FILE_IS_RECORD = ("local", "none")
-
-
-def tracker(cfg) -> dict:
-    """``[tracker]``, checked: ``kind`` (one of TRACKER_KINDS) and ``dir``. ``h config`` runs this
-    (``cycle.section_errors``); a bad value raises ``config.ConfigError``."""
-    raw = cfg.raw.get("tracker", {})
-    if not isinstance(raw, dict):
-        raise config.ConfigError("[tracker] must be a table")
-    kind, folder = raw.get("kind", "local"), raw.get("dir", "work/tickets")
-    if kind not in TRACKER_KINDS:
-        raise config.ConfigError(f"tracker.kind must be one of {list(TRACKER_KINDS)}, got {kind!r}")
-    if not isinstance(folder, str) or not folder.strip():
-        raise config.ConfigError("tracker.dir must be a non-empty path")
-    return {"kind": kind, "dir": folder}
-
-
 def ticket_path(cfg, ticket: str) -> Path:
-    return cfg.root / tracker(cfg)["dir"] / f"{ticket}.md"
+    return cfg.root / tracker.settings(cfg)["dir"] / f"{ticket}.md"
 
 
 def parse(text: str) -> tuple[dict, dict[str, str]]:
@@ -198,7 +177,7 @@ def validate_text(cfg, text: str, name: str, known_ids: set[str]) -> list[str]:
 
 
 def _known_ids(cfg) -> set[str]:
-    folder = cfg.root / tracker(cfg)["dir"]
+    folder = cfg.root / tracker.settings(cfg)["dir"]
     return {p.stem for p in folder.glob("*.md")} if folder.is_dir() else set()
 
 
@@ -215,20 +194,6 @@ def validate(cfg, paths: list[Path]) -> dict[str, list[str]]:
     return report
 
 
-def _issue_number(ticket: str) -> str:
-    digits = re.findall(r"\d+", ticket)
-    if not digits:
-        raise TicketError(f"{ticket!r} has no number to map to a GitHub issue")
-    return digits[-1]
-
-
-def _gh(*args: str, stdin: str | None = None) -> tuple[int, str]:
-    if shutil.which("gh") is None:
-        return 2, "gh is not installed"
-    proc = subprocess.run(["gh", *args], input=stdin or "", capture_output=True, text=True, check=False)  # noqa: S603,S607
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
-
 def mirror_body(front: dict, sections: dict[str, str]) -> str:
     paths = "\n".join(f"- `{p}`" for p in front.get("allowed_paths", []))
     return (f"**Approved spec for {front['id']}** (mirrored by `h ticket sync`; ticket state is the "
@@ -237,21 +202,8 @@ def mirror_body(front: dict, sections: dict[str, str]) -> str:
 
 
 def show(cfg, ticket: str) -> int:
-    kind = tracker(cfg)["kind"]
     path = ticket_path(cfg, ticket)
-    if kind in FILE_IS_RECORD or path.is_file():
-        if not path.is_file():
-            print(f"h ticket: no ticket file at {path.relative_to(cfg.root)}", file=sys.stderr)
-            return 2
-        print(path.read_text(encoding="utf-8"), end="")
-        return 0
-    if kind == "github":
-        rc, out = _gh("issue", "view", _issue_number(ticket), "--json", "title,body,labels,state,url")
-        print(out, end="" if rc == 0 else "\n", file=sys.stdout if rc == 0 else sys.stderr)
-        return 0 if rc == 0 else 2
-    print(f"h ticket: tracker kind {kind!r} has no CLI adapter; read {ticket} through its MCP "
-          f"(working copy goes to {path.relative_to(cfg.root)})", file=sys.stderr)
-    return 2
+    return tracker.show(tracker.settings(cfg)["kind"], ticket, path, str(path.relative_to(cfg.root)))
 
 
 def sync(cfg, ticket: str) -> int:
@@ -267,17 +219,7 @@ def sync(cfg, ticket: str) -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    kind = tracker(cfg)["kind"]
-    if kind in FILE_IS_RECORD:
-        print(f"{ticket}: tracker kind {kind!r}, the working copy is the record; nothing to mirror")
-        return 0
-    body = mirror_body(front, sections)
-    if kind == "github":
-        rc, out = _gh("issue", "comment", _issue_number(ticket), "--body-file", "-", stdin=body)
-        print(out.strip() or f"{ticket}: mirrored to GitHub")
-        return 0 if rc == 0 else 2
-    print(f"{ticket}: tracker kind {kind!r} has no CLI adapter. Post this through its MCP:\n\n{body}")
-    return 0
+    return tracker.mirror(tracker.settings(cfg)["kind"], ticket, mirror_body(front, sections))
 
 
 def main(cfg, argv: list[str]) -> int:
@@ -303,14 +245,14 @@ def main(cfg, argv: list[str]) -> int:
                     p = ticket_path(cfg, raw)
                 paths += sorted(p.glob("*.md")) if p.is_dir() else [p]
         else:
-            folder = cfg.root / tracker(cfg)["dir"]
+            folder = cfg.root / tracker.settings(cfg)["dir"]
             paths = sorted(folder.glob("*.md")) if folder.is_dir() else []
         paths = [p for p in paths if p.name.lower() != "readme.md"]
         if not paths:
             print("h ticket validate: no ticket files found", file=sys.stderr)
             return 2
         report = validate(cfg, paths)
-    except (TicketError, config.ConfigError) as exc:
+    except (TicketError, tracker.TrackerError, config.ConfigError) as exc:
         print(f"h ticket: {exc}", file=sys.stderr)
         return 2
     bad = {k: v for k, v in report.items() if v}
