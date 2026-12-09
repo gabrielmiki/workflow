@@ -108,6 +108,12 @@ _ENV_DENY = re.compile(
 ReviewBlockedError = forge_mod.BlockedError
 
 
+class ReviewError(Exception):
+    """A review step refused on its own preconditions: the ticket is not ``in_review``, a
+    disposition or proof is malformed, a step is out of order, the PR is not merged. ``h review``
+    prints it and exits 2 (usage). The state's own refusals stay ``state.StateError``."""
+
+
 
 
 def review_dir(cfg) -> Path:
@@ -778,10 +784,10 @@ def publish(cfg, forge, receipt: dict) -> dict:
 def _require_in_review(cfg, ticket: str) -> dict:
     st = state_mod.read(cfg, ticket)
     if st is None:
-        raise state_mod.StateError(f"no state for {ticket}")
+        raise ReviewError(f"no state for {ticket}")
     if st.get("status") != "in_review":
-        raise state_mod.StateError(f"{ticket} is {st.get('status')!r}; /ticket-pr-review runs only on a "
-                                   "ticket in_review (PR open, gates green)")
+        raise ReviewError(f"{ticket} is {st.get('status')!r}; /ticket-pr-review runs only on a "
+                          "ticket in_review (PR open, gates green)")
     return st
 
 
@@ -845,17 +851,17 @@ def _proof(fid: str, proof) -> dict:
            'that failed before and passes after: add "test": "<its id>"), or '
            '"proof": {"no_run": "<why nothing can be run>"} for a finding with no behaviour to run')
     if not isinstance(proof, dict):
-        raise state_mod.StateError(how)
+        raise ReviewError(how)
     text = {k: v.strip() for k, v in proof.items() if isinstance(v, str)}
     reason, command, output = text.get("no_run", ""), text.get("command", ""), text.get("output", "")
     if reason and (command or output):
-        raise state_mod.StateError(f"{fid}: a proof is a run or a no_run reason, not both")
+        raise ReviewError(f"{fid}: a proof is a run or a no_run reason, not both")
     if reason:
         if len(reason) < MIN_NO_RUN_CHARS:
-            raise state_mod.StateError(f"{fid}: proof no_run needs the reason (at least {MIN_NO_RUN_CHARS} chars)")
+            raise ReviewError(f"{fid}: proof no_run needs the reason (at least {MIN_NO_RUN_CHARS} chars)")
         return {"no_run": reason}
     if not command or not output:
-        raise state_mod.StateError(how)
+        raise ReviewError(how)
     kept = {"command": command, "output": output[-PROOF_OUTPUT_CHARS:]}
     if text.get("test"):
         kept["test"] = text["test"]
@@ -887,28 +893,28 @@ def validate_dispositions(receipt: dict, items, decisions: frozenset[str] = froz
     agent never settles one on its own.
     """
     if not isinstance(items, list):
-        raise state_mod.StateError("dispositions must be a list")
+        raise ReviewError("dispositions must be a list")
     by_id = {f["id"]: f for f in receipt["findings"]}
     seen: dict[str, dict] = {}
     for item in items:
         fid = (item or {}).get("id")
         if fid not in by_id:
-            raise state_mod.StateError(f"disposition for unknown finding {fid!r}")
+            raise ReviewError(f"disposition for unknown finding {fid!r}")
         if fid in seen:
-            raise state_mod.StateError(f"two dispositions for {fid}")
+            raise ReviewError(f"two dispositions for {fid}")
         finding, kind, note = by_id[fid], item.get("disposition"), (item.get("note") or "").strip()
         if kind not in DISPOSITIONS:
-            raise state_mod.StateError(f"{fid}: disposition {kind!r} not in {sorted(DISPOSITIONS)}")
+            raise ReviewError(f"{fid}: disposition {kind!r} not in {sorted(DISPOSITIONS)}")
         decision = item.get("decision")
         if finding["must_escalate"] and kind != "escalated" and decision not in decisions:
-            raise state_mod.StateError(f"{fid} is category {finding['category']!r}: it must be escalated "
-                                       f"to the human, not {kind}. Once the human has answered, record the "
-                                       "outcome with \"decision\": \"<the answered human_pause id>\"")
+            raise ReviewError(f"{fid} is category {finding['category']!r}: it must be escalated "
+                              f"to the human, not {kind}. Once the human has answered, record the "
+                              "outcome with \"decision\": \"<the answered human_pause id>\"")
         if kind == "fixed" and not _COMMIT_RE.match(item.get("commit") or ""):
-            raise state_mod.StateError(f"{fid}: 'fixed' needs the commit SHA that fixes it")
+            raise ReviewError(f"{fid}: 'fixed' needs the commit SHA that fixes it")
         if kind == "rejected_with_evidence" and len(note) < MIN_REJECTION_CHARS:
-            raise state_mod.StateError(f"{fid}: a rejection needs evidence (at least {MIN_REJECTION_CHARS} chars: "
-                                       "what the run shows)")
+            raise ReviewError(f"{fid}: a rejection needs evidence (at least {MIN_REJECTION_CHARS} chars: "
+                              "what the run shows)")
         record = {"id": fid, "disposition": kind, "note": note, "commit": item.get("commit")}
         if decision and finding["must_escalate"] and kind != "escalated":
             record["decision"] = decision
@@ -917,7 +923,7 @@ def validate_dispositions(receipt: dict, items, decisions: frozenset[str] = froz
         seen[fid] = record
     missing = sorted(set(by_id) - set(seen))
     if missing:
-        raise state_mod.StateError(f"no disposition for {', '.join(missing)}: every finding needs one")
+        raise ReviewError(f"no disposition for {', '.join(missing)}: every finding needs one")
     return [seen[f["id"]] for f in receipt["findings"]]
 
 
@@ -947,10 +953,10 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.PUBLISHED):
-        raise state_mod.StateError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
+        raise ReviewError(f"{ticket} has no published review (outcome {receipt.get('outcome')!r})")
     data = json.loads(proc.read_input(path))
     if "shadow_judgements" in data:
-        raise state_mod.StateError("shadow_judgements are retired with the shadow review; drop them")
+        raise ReviewError("shadow_judgements are retired with the shadow review; drop them")
     answered = frozenset(pause_mod.answers(pause_mod.of(signals.load(cfg), ticket)))
     dispositions = validate_dispositions(receipt, data.get("dispositions"), answered)
     by_id = {f["id"]: f for f in receipt["findings"]}
@@ -972,7 +978,7 @@ def dispose(cfg, forge, ticket: str, path: Path) -> int:
     marker = forge_mod.marker(sha, key)
     lines.append(marker)
     body = "\n".join(lines)
-    refuse_leaks(cfg, "disposition text", body, dispositions, error=state_mod.StateError)
+    refuse_leaks(cfg, "disposition text", body, dispositions, error=ReviewError)
     comment_id = forge.find_comment(receipt, marker)
     if comment_id is None:
         comment_id = forge.post_comment(receipt, body)
@@ -1000,7 +1006,7 @@ def final(cfg, forge, ticket: str) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
-        raise state_mod.StateError(f"{ticket}: record the dispositions first (h review dispose)")
+        raise ReviewError(f"{ticket}: record the dispositions first (h review dispose)")
     head = forge.view(receipt["pr"])["headRefOid"]
     moved = head != receipt_mod.final_baseline(receipt)
     state_mod.record_review(cfg, ticket, receipt_mod.final(receipt, head, clock.stamp()))
@@ -1092,14 +1098,14 @@ def finalize(cfg, forge, ticket: str) -> int:
     st = _require_in_review(cfg, ticket)
     receipt = receipt_mod.of(st)
     if not receipt_mod.reached(receipt, receipt_mod.DISPOSED):
-        raise state_mod.StateError(
+        raise ReviewError(
             f"{ticket}: no published review with dispositions, so there is nothing to finalize. A merge "
             "without a review is the human's to record, not an agent's")
     if not receipt_mod.reached(receipt, receipt_mod.FINAL):
-        raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
+        raise ReviewError(f"{ticket}: record the head the human merges first: h review final {ticket}")
     merged, merge = forge.merged(receipt["pr"], receipt_mod.merge_head(receipt))
     if not merged:
-        raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
+        raise ReviewError(f"PR #{receipt['pr']} is not merged; the human merges first")
     state_mod.record_review(cfg, ticket, receipt_mod.merged(receipt, merge, clock.stamp()))
     status_mod.set_status(cfg, ticket, "done", reason=f"PR #{receipt['pr']} merged as {merge}")
     released = state_mod.release(cfg, ticket)
@@ -1145,7 +1151,7 @@ def main(cfg, argv: list[str], forge=None) -> int:
             forge = forge or forge_mod.for_config(cfg)  # the one place a command's forge is built
         if args.cmd == "review":
             if forge.hosts_prs and args.pr <= 0:
-                raise state_mod.StateError(f"--pr <number> is required with forge {forge.name}")
+                raise ReviewError(f"--pr <number> is required with forge {forge.name}")
             return review(cfg, forge, args.ticket, args.pr, args.ac_file)
         if args.cmd == "dispose":
             return dispose(cfg, forge, args.ticket, args.file)
@@ -1156,7 +1162,7 @@ def main(cfg, argv: list[str], forge=None) -> int:
         if args.cmd == "finalize":
             return finalize(cfg, forge, args.ticket)
         return show(cfg, args.ticket)
-    except (state_mod.StateError, signals.SignalError, ValueError) as exc:
+    except (ReviewError, state_mod.StateError, signals.SignalError, ValueError) as exc:
         print(f"h review: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except ReviewBlockedError as exc:
