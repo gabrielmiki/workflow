@@ -5,9 +5,11 @@
 The harness's modules (`template/.harness/bin/`) in the three layers of ADR-0005, as the
 code is today. A module imports from the layer directly below its own, or from its own layer
 without closing a cycle; a module of the Rules group imports only other rules, `clock` and
-`globs`. In Core, each group imports only the groups below it: Records imports Records,
-Rules and Tools; Ports and Tools import only Tools. The ADR holds the designed view; this
-file shows the code, and its known exceptions are where the two still differ.
+`globs`. Inside a layer, each group imports only the groups below it: in Commands, Dispatch,
+Many tickets, Run a ticket, Review and close, Gates, top to bottom, with Hooks on its own; in
+Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. The
+ADR holds the designed view; this file shows the code, and its known exceptions are where
+the two still differ.
 
 Four views, from coarse to fine: the layers and their groups, each layer on its own, the full
 import matrix, and a table of every module. Then the known exceptions and the cycles.
@@ -22,23 +24,27 @@ flowchart TB
   end
   subgraph L1["Commands"]
     direction TB
-    subgraph L1_4["Run a ticket"]
+    subgraph L1_4["Dispatch"]
       direction LR
-      ticket; preflight; retro; render; statecmd; signalcmd; verbs
+      verbs
     end
-    subgraph L1_5["Gates"]
-      direction LR
-      actrace; scopecheck; gate; commit; mutant; quiet
-    end
-    subgraph L1_6["Review and close"]
-      direction LR
-      review; lenses; canary; verdict; audit; status; ask
-    end
-    subgraph L1_7["Many tickets"]
+    subgraph L1_5["Many tickets"]
       direction LR
       fleet; cycle
     end
-    subgraph L1_8["Hooks"]
+    subgraph L1_6["Run a ticket"]
+      direction LR
+      ticket; preflight; retro; render; statecmd; signalcmd
+    end
+    subgraph L1_7["Review and close"]
+      direction LR
+      review; lenses; canary; verdict; audit; status; ask
+    end
+    subgraph L1_8["Gates"]
+      direction LR
+      actrace; scopecheck; gate; commit; mutant; quiet
+    end
+    subgraph L1_9["Hooks"]
       direction LR
       guard; context
     end
@@ -68,6 +74,7 @@ flowchart TB
   L1_5 ~~~ L1_6
   L1_6 ~~~ L1_7
   L1_7 ~~~ L1_8
+  L1_8 ~~~ L1_9
   L0_0 ~~~ L0_1
   L0_1 ~~~ L0_2
   L0_2 ~~~ L0_3
@@ -80,12 +87,13 @@ not see them.
 | Layer · group | Holds | A module belongs here when | Imports from (today) |
 |---|---|---|---|
 | **Entry** | `h`: sets up the module path and hands the verb to Commands. | It is the one command line the hooks and the permission rule call. | Commands |
-| **Commands** | One module per `h` verb or hook, each doing one job. | A person, a skill or a hook asks for it by name. | Commands, Core |
-| ↳ Run a ticket | Setting a ticket up and keeping its records: the ticket file and its tracker mirror, preflight, the state and signal command lines, the retro summary, the generated settings. | It starts, records or inspects one ticket's run, outside the gates and the review. | Run a ticket, Review and close, Many tickets, Hooks, Records, Rules, Ports, Tools |
-| ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. | Gates, Records, Rules, Tools |
-| ↳ Review and close | The cross-family review and its canary, reviewer verdicts, the audit of a run's claims, status changes, and asking the human. | It judges a finished change or moves a ticket's status. | Gates, Review and close, Records, Rules, Ports, Tools |
-| ↳ Many tickets | Runs that drive several tickets or sessions; the only modules that know workers, slots and the lead session. | It coordinates more than one ticket or session. | Run a ticket, Gates, Review and close, Many tickets, Records, Rules, Ports, Tools |
-| ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. | Records, Rules |
+| **Commands** | One module per `h` verb or hook, each doing one job, in groups that each import only the groups below them. | A person, a skill or a hook asks for it by name. | Commands, Core |
+| ↳ Dispatch | `verbs`: the table from each `h` verb to the command that runs it, config loading and `h config`. | It routes a verb to the command that runs it. Checked: it may import any Commands group. (Config validation moves out with #56.) | Many tickets, Run a ticket, Review and close, Hooks, Records |
+| ↳ Many tickets | Runs that drive several tickets or sessions; the only modules that know workers, slots and the lead session. | It coordinates more than one ticket or session. Checked: it imports any group but Dispatch and Hooks. | Many tickets, Run a ticket, Review and close, Gates, Records, Rules, Ports, Tools |
+| ↳ Run a ticket | Setting a ticket up and keeping its records: the ticket file and its tracker mirror, preflight, the state and signal command lines, the retro summary, the generated settings. | It starts, records or inspects one ticket's run, outside the gates and the review. Checked: it imports only Run a ticket and Review and close. | Review and close, Records, Rules, Ports, Tools |
+| ↳ Review and close | The cross-family review and its canary, reviewer verdicts, the audit of a run's claims, status changes, and asking the human. | It judges a finished change or moves a ticket's status. Checked: it imports only Review and close and Gates. | Review and close, Gates, Records, Rules, Ports, Tools |
+| ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. Checked: it imports only other gates. | Gates, Records, Rules, Tools |
+| ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. Checked: it imports only other hooks. | Records, Rules |
 | **Core** | What the commands work with, in four groups: each imports only the groups below it, and nothing in Core imports a port. | Commands use it, and it knows no verb. | Core |
 | ↳ Records | The harness's files: ticket state, the signal log, the handoff, the config. Each has one writer. `gates` and `production` own no file and move to Rules (#53, #52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
 | ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools |
@@ -153,24 +161,22 @@ flowchart TB
 flowchart TB
   subgraph L1["Commands"]
     direction TB
-    subgraph L1_0["Run a ticket"]
+    subgraph L1_0["Dispatch"]
+      verbs
+    end
+    subgraph L1_1["Many tickets"]
+      fleet
+      cycle
+    end
+    subgraph L1_2["Run a ticket"]
       ticket
       preflight
       retro
       render
       statecmd
       signalcmd
-      verbs
     end
-    subgraph L1_1["Gates"]
-      actrace
-      scopecheck
-      gate
-      commit
-      mutant
-      quiet
-    end
-    subgraph L1_2["Review and close"]
+    subgraph L1_3["Review and close"]
       review
       lenses
       canary
@@ -179,11 +185,15 @@ flowchart TB
       status
       ask
     end
-    subgraph L1_3["Many tickets"]
-      fleet
-      cycle
+    subgraph L1_4["Gates"]
+      actrace
+      scopecheck
+      gate
+      commit
+      mutant
+      quiet
     end
-    subgraph L1_4["Hooks"]
+    subgraph L1_5["Hooks"]
       guard
       context
     end
@@ -317,7 +327,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `preflight` | Commands · Run a ticket | Refuse to start a run when the environment is wrong, before any tokens are spent. | config, globs, handoff, proc, review, sessions, state | cycle, verbs |
 | `cycle` | Commands · Many tickets | The unattended wrapper around ``/ticket-run``. Deliberately thin. | acrun, actrace, fleet, preflight, review, scan, sessions, signals, state, status, tracker | verbs |
 | `ticket` | Commands · Run a ticket | Tickets: read one, validate the format in code, mirror the approved spec to the tracker. | config, tracker | – |
-| `verbs` | Commands · Run a ticket | The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4). | config, canary\*, cycle\*, guard\*, preflight\*, render\*, retro\*, signalcmd\*, statecmd\*, status\*, verdict\* | h |
+| `verbs` | Commands · Dispatch | The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4). | config, canary\*, cycle\*, guard\*, preflight\*, render\*, retro\*, signalcmd\*, statecmd\*, status\*, verdict\* | h |
 | `verdict` | Commands · Review and close | Review-agent verdicts: filed by the SubagentStop hook, required by the gates. | clock, handoff, config\*, proofs\*, signals\*, state\* | verbs |
 | `h` | Entry | The harness entry point: ``python3 .harness/bin/h <verb> …``. One entry point, one permission rule. | verbs | – |
 

@@ -48,10 +48,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L0", "Ports", ["forge", "tracker", "sessions"]),
     ("L0", "Tools", ["clock", "globs", "proc", "scan", "acrun"]),
-    ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs"]),
-    ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
-    ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
+    ("L1", "Dispatch", ["verbs"]),
     ("L1", "Many tickets", ["fleet", "cycle"]),
+    ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd"]),
+    ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
+    ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
     ("L1", "Hooks", ["guard", "context"]),
 ]
 
@@ -60,8 +61,14 @@ PURE_GROUP = "Rules"
 PURE_ALLOWED = {"clock", "globs"}
 
 # The groups whose imports inside their layer are ruled (ADR-0005): group -> the groups it may
-# import. A group not named here (the Commands groups) imports any group of its layer.
+# import. Rules is ruled by its purity check instead (PURE_GROUP).
 GROUP_IMPORTS: dict[str, set[str]] = {
+    "Dispatch": {"Dispatch", "Many tickets", "Run a ticket", "Review and close", "Gates", "Hooks"},
+    "Many tickets": {"Many tickets", "Run a ticket", "Review and close", "Gates"},
+    "Run a ticket": {"Run a ticket", "Review and close"},
+    "Review and close": {"Review and close", "Gates"},
+    "Gates": {"Gates"},
+    "Hooks": {"Hooks"},
     "Records": {"Records", "Rules", "Tools"},
     "Ports": {"Tools"},
     "Tools": {"Tools"},
@@ -75,24 +82,33 @@ HUBS = {"clock", "globs"}
 DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Entry": ("`h`: sets up the module path and hands the verb to Commands.",
               "It is the one command line the hooks and the permission rule call."),
-    "Commands": ("One module per `h` verb or hook, each doing one job.",
+    "Commands": ("One module per `h` verb or hook, each doing one job, in groups that each import "
+                 "only the groups below them.",
                  "A person, a skill or a hook asks for it by name."),
+    "Dispatch": ("`verbs`: the table from each `h` verb to the command that runs it, config loading "
+                 "and `h config`.",
+                 "It routes a verb to the command that runs it. Checked: it may import any Commands "
+                 "group. "
+                 "(Config validation moves out with #56.)"),
     "Run a ticket": ("Setting a ticket up and keeping its records: the ticket file and its tracker "
                      "mirror, preflight, the state and signal command lines, the retro summary, the "
                      "generated settings.",
                      "It starts, records or inspects one ticket's run, outside the gates and the "
-                     "review."),
+                     "review. Checked: it imports only Run a ticket and Review and close."),
     "Gates": ("The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the "
               "mutant check, and the one commit path that runs them.",
-              "It runs or records a gate."),
+              "It runs or records a gate. Checked: it imports only other gates."),
     "Review and close": ("The cross-family review and its canary, reviewer verdicts, the audit of "
                          "a run's claims, status changes, and asking the human.",
-                         "It judges a finished change or moves a ticket's status."),
+                         "It judges a finished change or moves a ticket's status. Checked: it "
+                         "imports only Review and close and Gates."),
     "Many tickets": ("Runs that drive several tickets or sessions; the only modules that know "
                      "workers, slots and the lead session.",
-                     "It coordinates more than one ticket or session."),
+                     "It coordinates more than one ticket or session. Checked: it imports any "
+                     "group but Dispatch and Hooks."),
     "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks.",
-              "A hook calls it, and it must stay cheap to import."),
+              "A hook calls it, and it must stay cheap to import. Checked: it imports only other "
+              "hooks."),
     "Core": ("What the commands work with, in four groups: each imports only the groups below "
              "it, and nothing in Core imports a port.",
              "Commands use it, and it knows no verb."),
@@ -394,9 +410,11 @@ def render(mods: dict[str, Module]) -> str:
         "The harness's modules (`template/.harness/bin/`) in the three layers of ADR-0005, as the",
         "code is today. A module imports from the layer directly below its own, or from its own layer",
         "without closing a cycle; a module of the Rules group imports only other rules, `clock` and",
-        "`globs`. In Core, each group imports only the groups below it: Records imports Records,",
-        "Rules and Tools; Ports and Tools import only Tools. The ADR holds the designed view; this",
-        "file shows the code, and its known exceptions are where the two still differ.",
+        "`globs`. Inside a layer, each group imports only the groups below it: in Commands, Dispatch,",
+        "Many tickets, Run a ticket, Review and close, Gates, top to bottom, with Hooks on its own; in",
+        "Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. The",
+        "ADR holds the designed view; this file shows the code, and its known exceptions are where",
+        "the two still differ.",
         "",
         "Four views, from coarse to fine: the layers and their groups, each layer on its own, the full",
         "import matrix, and a table of every module. Then the known exceptions and the cycles.",
