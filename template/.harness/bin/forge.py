@@ -19,7 +19,6 @@ import shutil
 import subprocess
 
 import proc
-import receipt as receipt_mod
 
 MARKER_RE = re.compile(r"<!-- harness-review:([0-9a-f]{40}):([A-Za-z0-9-]+) -->")
 _PR_URL_RE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/pull/\d+")
@@ -84,8 +83,9 @@ class GitHubForge:
         except BlockedError:
             return None
 
-    def merged(self, receipt: dict) -> tuple[bool, str | None]:
-        view = self.view(receipt["pr"])
+    def merged(self, pr: int, head: str) -> tuple[bool, str | None]:
+        """Merged when GitHub says the PR is; ``head`` is not needed here."""
+        view = self.view(pr)
         return view.get("state") == "MERGED", (view.get("mergeCommit") or {}).get("oid")
 
     def _viewer(self) -> str:
@@ -148,10 +148,9 @@ class LocalForge:
         return {"number": pr, "url": "", "repo": "local", "state": "OPEN",
                 "baseRefOid": base, "headRefOid": head, "headRefName": branch}
 
-    def merged(self, receipt: dict) -> tuple[bool, str | None]:
-        """Merged when the final head is contained in the default branch."""
+    def merged(self, pr: int, head: str) -> tuple[bool, str | None]:
+        """Merged when ``head`` is contained in the default branch."""
         target = proc.default_base(self.cfg)
-        head = receipt_mod.merge_head(receipt)
         if proc.git(self.cfg.root, "merge-base", "--is-ancestor", head, target)[0] != 0:
             return False, None
         return True, self._git("rev-parse", target)

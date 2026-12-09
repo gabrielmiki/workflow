@@ -1097,7 +1097,7 @@ def finalize(cfg, forge, ticket: str) -> int:
             "without a review is the human's to record, not an agent's")
     if not receipt_mod.reached(receipt, receipt_mod.FINAL):
         raise state_mod.StateError(f"{ticket}: record the head the human merges first: h review final {ticket}")
-    merged, merge = forge.merged(receipt)
+    merged, merge = forge.merged(receipt["pr"], receipt_mod.merge_head(receipt))
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
     state_mod.record_review(cfg, ticket, receipt_mod.merged(receipt, merge, clock.stamp()))

@@ -216,6 +216,27 @@ class Finalize(ReviewCase):
         self.assertEqual(state.read(self.cfg, "T-1")["status"], "done")
         self.assertIsNone(state.active_ticket(self.cfg))
 
+    def test_finalize_needs_the_final_head_merged_not_the_reviewed_one(self):
+        self.control(findings=[finding("F-01")])
+        quiet(review.main, self.cfg, ["review", "T-1"])
+        path = self.write("disp.json", json.dumps({"dispositions": [
+            {"id": "F-01", "disposition": "fixed", "commit": "abc1234", "proof": PROOF}]}))
+        self.assertEqual(quiet(review.main, self.cfg, ["dispose", "T-1", "--file", str(path)])[0], 0)
+        reviewed = self.git("rev-parse", "HEAD").strip()
+        self.write("src/app/a.py", "fixed after the review\n")
+        self.git("commit", "-qm", "fix after the human answered", "--", "src/app/a.py")
+        self.assertEqual(quiet(review.main, self.cfg, ["final", "T-1"])[0], 0)
+        self.assertNotEqual(self.receipt()["final_head"], reviewed)
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", reviewed)
+        code, out = quiet(review.main, self.cfg, ["finalize", "T-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("not merged", out)
+        self.git("merge", "-q", "--ff-only", "feature")
+        code, out = quiet(review.main, self.cfg, ["finalize", "T-1"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(state.read(self.cfg, "T-1")["status"], "done")
+
 
 class FakeGitHub:
     """The GitHub forge's interface, in memory: a moving head and a picky inline API on demand."""
@@ -246,7 +267,7 @@ class FakeGitHub:
 
         return proc.git(self.cfg.root, "diff", f"{view['baseRefOid']}...{view['headRefOid']}")[1]
 
-    def merged(self, receipt):
+    def merged(self, pr, head):
         return False, None
 
     def find_review(self, receipt):

@@ -32,7 +32,6 @@ flowchart BT
   L3["3 Commands"]
   L4["4 Many tickets"]
   L5["5 Entry"]
-  L0 -->|"1"| L1
   L1 -->|"2"| L0
   L2 -->|"5"| L0
   L2 -->|"4 + 1 in fn"| L1
@@ -47,7 +46,6 @@ flowchart BT
   L5 -->|"4 + 5 in fn"| L2
   L5 -.->|"6 in fn"| L3
   L5 -.->|"1 in fn"| L4
-  linkStyle 0 stroke:#d33,stroke-width:2px
 ```
 
 ## Each layer
@@ -67,12 +65,9 @@ flowchart BT
     scan
     tracker
   end
-  L1(["1 Rules"])
   acrun --> proc
   forge --> proc
   proc --> clock
-  L0 -->|"1"| L1
-  linkStyle 3 stroke:#d33,stroke-width:2px
 ```
 
 ### 1 Rules
@@ -202,7 +197,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 1 | `clock` | 0 | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 2 | `proc` | 0 | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 3 | `acrun` | 0 |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 4 | `forge` | 0 |   | ● |   | ╲ |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 4 | `forge` | 0 |   | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 5 | `scan` | 0 |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 6 | `tracker` | 0 |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 7 | `pause` | 1 | ● |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -244,12 +239,12 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `clock` | 0 Tools and ports | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | ask, audit, fleet, gates, pause, proc, production, proofs, retro, review, signals, state, verdict |
 | `proc` | 0 Tools and ports | Small shared helpers: run a configured shell command, fill placeholders, quote paths. | clock | acrun, actrace, audit, commit, fleet, forge, gate, mutant, preflight, production, quiet, review, scopecheck |
 | `acrun` | 0 Tools and ports | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
-| `forge` | 0 Tools and ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc, receipt | ask, fleet, review |
+| `forge` | 0 Tools and ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, review |
 | `scan` | 0 Tools and ports | What must never be published: credential shapes, and the project's personal-data patterns. | – | ask, cycle, fleet, review |
 | `tracker` | 0 Tools and ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | – | cycle, fleet, ticket |
 | `pause` | 1 Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock | ask, fleet, proofs, retro, review |
 | `proofs` | 1 Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | clock, pause | audit, gates, state, verdict |
-| `receipt` | 1 Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, forge, review, status |
+| `receipt` | 1 Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, review, status |
 | `scope` | 1 Rules | The armed scope: path globs, the paths a ticket may write, and where a path falls. | – | actrace, audit, commit, config, fleet, gate, guard, mutant, preflight, production, scopecheck, state |
 | `config` | 2 Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | scope | context, fleet, guard, h, preflight, review, ticket, verdict |
 | `handoff` | 2 Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
@@ -283,12 +278,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 
 ## Known exceptions
 
-The imports that break the rule today, listed in `EXCEPTIONS` in the tool. Each
-ADR-0004 move deletes its rows; the check fails if a row is no longer needed.
-
-| Import | Breaks the rule by | Where | Removed by |
-|---|---|---|---|
-| `forge` → `receipt` | going up from 0 Tools and ports to 1 Rules | module level | move 10 |
+None: every import keeps to the layers.
 
 ## Cycles
 
