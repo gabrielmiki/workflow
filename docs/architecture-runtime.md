@@ -1,0 +1,247 @@
+# Architecture: runtime view
+
+<!-- Written by hand from the code in template/.harness/bin/ and template/.claude/. Runtime structure can't be generated from imports: check this file against the code when a process, store or outside call changes. -->
+
+What *runs* when the harness works: the processes, the stores they read and write, the
+outside services they call, and the connector on every edge. The module view
+([architecture.md](architecture.md)) shows which module may import which; this view shows
+which process runs those modules. The [element table](#elements) maps the two views.
+
+One diagram per scenario, not one diagram of everything: run a ticket, review a PR, the
+fleet. The layers of ADR-0005 are not drawn as components; they belong to the module view.
+
+The diagrams show today's calls, including the outside calls that do not go through a port
+yet (`lenses`, `cycle`, `fleet`, `canary`, `quiet`). #50 decides whether they move.
+
+## Legend
+
+```mermaid
+flowchart LR
+  P["process"]
+  S[("store")]
+  O{{"outside service or tool"}}
+```
+
+| Connector | What crosses it |
+|---|---|
+| CLI call | arguments in; exit code and stdout out |
+| hook call | JSON on stdin; exit code and stderr/stdout back |
+| reviewer call | prompt on stdin; JSON in an output file; exit code back |
+| tmux | open a window, type into it (`send-keys`), read its screen (`capture-pane`), close it |
+| file | read, write or append a file |
+| git | a `git` subprocess |
+| gh | a `gh` subprocess to GitHub |
+| treehouse | lease and return a worktree slot |
+
+## Run a ticket
+
+An agent session runs `/ticket-run <ID>`. Every harness action goes through `h`; Claude
+Code starts the hooks on its own. `h cycle` is the same scenario, started headless: `h`
+runs one `claude -p` as its child (no tmux), and that process is the agent session below.
+
+```mermaid
+flowchart LR
+  agent["Claude Code agent session"]
+  h["h (one per call)"]
+  guard["guard hook"]
+  verdicth["verdict hook"]
+  ctx["context hook"]
+  gatecmd["gate and check commands"]
+
+  state[("run/state")]
+  signals[("signals.jsonl")]
+  handoffs[("work/handoffs")]
+  tickets[("work/tickets")]
+  config[(".harness/config.toml")]
+  settings[(".claude/settings.json")]
+  logs[("run/logs, run/running, run/active")]
+
+  git{{"git repo"}}
+  gh{{"GitHub (gh)"}}
+
+  settings -- file --> agent
+  agent -- hook call: PreToolUse --> guard
+  agent -- hook call: SubagentStop --> verdicth
+  agent -- hook call: PreCompact, SessionStart, PostToolUse --> ctx
+  agent -- CLI call --> h
+  agent -- file: Write/Edit, guarded --> tickets
+  agent -- file --> handoffs
+
+  guard -- file --> state
+  guard -- file --> config
+  guard -- file: append --> signals
+  verdicth -- file --> handoffs
+  verdicth -- file --> state
+  ctx -- file --> state
+  ctx -- file --> handoffs
+  ctx -- file: append --> signals
+
+  h -- file --> config
+  h -- file --> tickets
+  h -- file --> state
+  h -- file: append --> signals
+  h -- file --> handoffs
+  h -- file --> logs
+  h -- CLI call --> gatecmd
+  h -- git --> git
+  h -- gh: h ticket sync --> gh
+```
+
+- `guard` exits 2 to block a write; `verdict` and `context` always exit 0. Each hook is a
+  shim in `.claude/hooks/` that imports its module directly, not through `h` (#57).
+- `h commit` is the one commit path: it runs G0, G0-scope, G0b and G2 as gate commands and
+  commits with `git` only if all pass.
+- `h ticket sync` mirrors the approved ticket through the `tracker` port: `gh` for `github`, a
+  printed block for `linear-mcp`, nothing for `local`/`none`.
+
+## Review a PR
+
+`/ticket-pr-review` runs `h review review`: it reviews the head once and publishes one
+comment-only review. Later verbs (`dispose`, `final`, `finalize`) record what happened to
+the findings in the receipt. The reviewer sessions never get credentials and never see
+GitHub: only `h` talks to the forge.
+
+```mermaid
+flowchart LR
+  agent["Claude Code agent session"]
+  h["h review"]
+  node["evidence builder (node)"]
+  lens["lens sessions (up to 6)"]
+  single["single reviewer"]
+  org["organiser"]
+  arb["arbiter"]
+
+  wt{{"throwaway worktree at the head SHA"}}
+  git{{"git repo"}}
+  gh{{"GitHub (gh)"}}
+  state[("run/state: the receipt")]
+  signals[("signals.jsonl")]
+  handoffs[("work/handoffs")]
+  rev[(".harness/review, checklists")]
+
+  agent -- CLI call --> h
+  h -- gh: PR view, diff --> gh
+  h -- git: fetch, worktree add --> git
+  git --> wt
+  h -- file: diff, AC, inputs --> wt
+  h -- CLI call --> node
+  node -- file: packets --> wt
+  h -- reviewer call --> lens
+  h -- reviewer call: mode single --> single
+  h -- reviewer call --> org
+  lens -- file --> wt
+  single -- file --> wt
+  rev -- file: prompts, schemas --> h
+  h -- file: receipt --> state
+  h -- file: append --> signals
+  h -- file --> handoffs
+  h -- gh: post review --> gh
+  agent -- CLI call: h review arbitrate --> h
+  h -- reviewer call --> arb
+```
+
+- With `[review] mode = "single"`, one reviewer replaces the lenses and the organiser.
+- With `[review] forge = "none"`, the `LocalForge` reads the local branch against the
+  default branch and posts nothing: the `gh` edges disappear.
+- The arbiter runs only for `h review arbitrate`, to advise on a human pause; `ask` records
+  the pause.
+- The organiser runs in an empty directory and sees only the lenses' findings.
+- `h canary` runs the same lens sessions on a planted defect.
+- The worktree is removed when the review ends.
+
+## Fleet
+
+A lead session (the human's Claude Code, running `/fleet`) drives several workers through
+`h fleet`. Each worker runs "Run a ticket" in its own slot, with its own `h`, hooks and
+`.harness/run/` under the slot.
+
+```mermaid
+flowchart LR
+  lead["lead Claude Code session"]
+  h["h fleet"]
+  worker["worker: interactive Claude Code in a tmux window"]
+  wh["worker's h and hooks"]
+
+  slot{{"slot worktree"}}
+  git{{"git repo"}}
+  th{{"treehouse"}}
+  gh{{"GitHub (gh)"}}
+  fleetrec[("run/fleet")]
+  slotrec[("slot's run/state, run/running, signals, handoff")]
+  slotdrafts[("slot's work/drafts")]
+  drafts[("work/drafts in the main checkout")]
+  signals[("signals.jsonl")]
+
+  lead -- CLI call --> h
+  h -- git: worktree --> git
+  h -- treehouse: lease, return --> th
+  git --> slot
+  th --> slot
+  h -- tmux: open, send-keys, capture-pane, close --> worker
+  worker -- runs in --> slot
+  worker -- CLI call, hook call --> wh
+  wh -- file --> slotrec
+  worker -- file --> slotdrafts
+  h -- file --> fleetrec
+  h -- file: read --> slotrec
+  h -- file: read --> slotdrafts
+  h -- file: copy, never overwrite --> drafts
+  h -- git: status, log in the slot --> slot
+  h -- file: append --> signals
+  h -- gh: PRs, through forge --> gh
+```
+
+- `[worktree] tool` picks the slot source: `git worktree`, or `treehouse` leases.
+- `h fleet tell` and `h fleet answer` type into a worker's window; `h fleet inspect` reads
+  its screen and its slot's state.
+- A worker never merges. It leaves what the human must apply in its slot's `work/drafts/`;
+  `h fleet` copies those files to the same paths in the main checkout, never overwriting one.
+  The worker waits for the lead's message after the merge pause.
+- `h fleet` reads each slot's own records (state, run markers, signals, handoff) to report on
+  its worker.
+
+## Elements
+
+Each runtime component, what starts it, and the modules it runs. The layer column links
+this view to the module view.
+
+### Processes
+
+| Component | Started by | Modules it runs | Layer (ADR-0005) |
+|---|---|---|---|
+| Claude Code agent session | the human; `h cycle` (`claude -p`); `h fleet` (tmux) | – (skills and slash commands) | outside the harness |
+| `h` | the agent (CLI call), the human | `h` → `verbs` → one command module | Entry → Commands → Core |
+| guard hook | Claude Code, PreToolUse | shim → `guard` | Commands · Hooks |
+| verdict hook | Claude Code, SubagentStop | shim → `verdict` | Commands · Review and close |
+| context hook | Claude Code, PreCompact, SessionStart (compact) and PostToolUse (Bash) | shim → `context` | Commands · Hooks |
+| headless cycle agent | `cycle` (`subprocess`; command line from `sessions.headless`) | runs "Run a ticket" | outside the harness |
+| fleet worker | `fleet` → `sessions.Workers` (tmux) | runs "Run a ticket" in a slot | outside the harness |
+| reviewer, lens, organiser and arbiter sessions | `lenses.run_reviewer`, for `review` and `canary` | – (the `[review]` commands) | outside the harness |
+| evidence builder | `lenses` (`node`) | – (`build-evidence-packets.mjs`) | outside the harness |
+| gate and check commands | `proc.sh` (from `gate`, `commit`, `actrace`, `mutant`, `preflight`, `acrun`); `quiet` | – (the project's commands) | outside the harness |
+
+### Outside services and tools
+
+| Component | Reached by | Connector |
+|---|---|---|
+| git repo and worktrees | `proc.git`; also `canary`, `fleet` directly | git |
+| GitHub | `forge` (PRs, diffs, reviews), `tracker` (issues) | gh |
+| treehouse | `fleet` | treehouse |
+| tmux | `sessions` | tmux |
+
+### Stores
+
+| Store | Path | Written by | Read by |
+|---|---|---|---|
+| tickets | `work/tickets/` (`[tracker] dir`) | the agent | `ticket`, `tracker`, `fleet` (`reserve-id`) |
+| handoffs | `work/handoffs/` | `handoff`, `verdict`, the agent | `context`, `review`, `fleet`, `mutant`, `preflight`, the human |
+| signals | `work/signals/signals.jsonl` | `signals` (append-only) | `retro`, `signalcmd`, `/harness-retro` |
+| retros | `work/retros/` | the agent (`/harness-retro`) | the human |
+| drafts | `work/drafts/` (`[fleet] drafts`) | fleet workers, in their slot; `fleet` copies them to the main checkout | `fleet`, the human, the lead |
+| ticket state and receipt | `.harness/run/state/<ID>.json` | `state` (single writer) | most commands; the guard and context hooks |
+| active ticket | `.harness/run/active` | `state` | `config`, `state`, `guard` |
+| run records and logs | `.harness/run/running/`, `.harness/run/logs/` | `proc` (until #51) | `proc.runs` (for `fleet`, in each slot), the human |
+| fleet records | `.harness/run/fleet/` | `fleet` | `fleet` |
+| config | `.harness/config.toml` | the human | `config`, read by every `h` call and the hooks |
+| Claude Code settings | `.claude/settings.json` | `render` (`h render`) | Claude Code: hooks and permissions |
+| review prompts and schemas | `.harness/review/`, `.harness/checklists/` | the human | `review`, `lenses` |

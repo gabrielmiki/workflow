@@ -14,6 +14,9 @@ the two still differ.
 Four views, from coarse to fine: the layers and their groups, each layer on its own, the full
 import matrix, and a table of every module. Then the known exceptions and the cycles.
 
+What runs (the processes, stores and outside services) is in the runtime view,
+[architecture-runtime.md](architecture-runtime.md), written by hand.
+
 ## Layers
 
 ```mermaid
