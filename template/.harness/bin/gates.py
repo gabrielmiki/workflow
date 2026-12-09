@@ -18,12 +18,13 @@ import datetime
 import re
 
 import clock
+import proofs
 import state as state_mod
 
 G0 = "G0"
 G0_SCOPE = "G0-scope"
 G0B = "G0b"
-G1 = "G1"
+G1 = proofs.G1
 G1_PREPARE = "G1-prepare"
 G2 = "G2"
 RED = "RED"

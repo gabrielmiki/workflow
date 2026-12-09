@@ -102,7 +102,10 @@ def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     recorded = {}
     for gate in gates.required(cfg, st):
         if gate == gates.G1:
-            found, excepted = proofs.judge(cfg, st, records, last_prod, last_prod is not None)
+            mutants = {ac: gates.last(st, gates.key(gates.MUTANT, ac)) for ac in st.get("proof_routes") or {}}
+            found, excepted = proofs.judge(st, records, runtime=cfg.raw.get("runtime") or {},
+                                           prepare=gates.last(st, gates.G1_PREPARE), mutants=mutants,
+                                           last_prod=last_prod, has_prod=last_prod is not None)
             findings += found
             exceptions += excepted
             continue

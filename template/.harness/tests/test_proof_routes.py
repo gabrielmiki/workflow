@@ -12,6 +12,7 @@ from support import GitRepoCase, RepoCase
 
 import clock
 import gate
+import gates
 import mutant
 import proofs
 import signals
@@ -230,7 +231,8 @@ class Judgement(RepoCase):
         reported = {"route": "pin+mutant", "sources": ["mutant", "test"]}
 
         def why(since=None):
-            return proofs.unproven(state.read(self.cfg, "T-1"), "AC-01", "pin+mutant", "pass", reported, since)
+            mutant_run = gates.last(state.read(self.cfg, "T-1"), "mutant:AC-01")
+            return proofs.unproven("AC-01", "pin+mutant", "pass", reported, mutant_run, since)
 
         self.assertIn("no killed result", why())
         state.record_gate(self.cfg, "T-1", "mutant:AC-01", {"ok": True, "result": "killed"})
@@ -238,6 +240,6 @@ class Judgement(RepoCase):
         later = clock.now() + datetime.timedelta(minutes=5)
         self.assertIn("older than the last production commit", why(later))
         only_mutant = {"route": "pin+mutant", "sources": ["mutant"]}
-        self.assertIn("has no test evidence", proofs.unproven({}, "AC-01", "pin+mutant", "pass", only_mutant, None))
-        self.assertIn("judged by probe", proofs.unproven({}, "AC-01", "pin+mutant", "pass", {"route": "probe"}, None))
-        self.assertIn("must be accepted_gap", proofs.unproven({}, "AC-01", "none", "pass", None, None))
+        self.assertIn("has no test evidence", proofs.unproven("AC-01", "pin+mutant", "pass", only_mutant, None, None))
+        self.assertIn("judged by probe", proofs.unproven("AC-01", "pin+mutant", "pass", {"route": "probe"}, None, None))
+        self.assertIn("must be accepted_gap", proofs.unproven("AC-01", "none", "pass", None, None, None))

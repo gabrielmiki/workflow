@@ -33,10 +33,10 @@ flowchart BT
   L4["4 Many tickets"]
   L5["5 Entry"]
   L0 -->|"1"| L1
-  L1 -->|"3"| L0
-  L1 -->|"3"| L2
+  L1 -->|"4"| L0
+  L1 -->|"2"| L2
   L2 -->|"5 + 2 in fn"| L0
-  L2 -->|"4 + 1 in fn"| L1
+  L2 -->|"5 + 1 in fn"| L1
   L2 -.->|"4 in fn"| L3
   L2 -.->|"1 in fn"| L4
   L3 -->|"17"| L0
@@ -90,8 +90,8 @@ flowchart BT
   L0(["0 Tools and ports"])
   L2(["2 Records"])
   proofs --> pause
-  L1 -->|"3"| L0
-  L1 -->|"3"| L2
+  L1 -->|"4"| L0
+  L1 -->|"2"| L2
   linkStyle 2 stroke:#d33,stroke-width:2px
 ```
 
@@ -115,7 +115,7 @@ flowchart BT
   state --> handoff
   state --> signals
   L2 -->|"5 + 2 in fn"| L0
-  L2 -->|"4 + 1 in fn"| L1
+  L2 -->|"5 + 1 in fn"| L1
   L2 -.->|"4 in fn"| L3
   L2 -.->|"1 in fn"| L4
   linkStyle 5,6 stroke:#d33,stroke-width:2px
@@ -211,7 +211,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 4 | `forge` | 0 |   | ● |   | ╲ |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 5 | `scan` | 0 |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 6 | `pause` | 1 | ● |   |   | ● | ● | ╲ |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 7 | `proofs` | 1 |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 7 | `proofs` | 1 | ● |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 8 | `receipt` | 1 |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 9 | `scope` | 1 |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 10 | `config` | 2 |   |   | ○ |   | ○ |   |   |   | ● | ╲ |   |   |   |   |   | ○ |   |   |   |   | ○ |   |   |   |   |   |   | ○ |   |   | ○ |   |   |   |
@@ -219,7 +219,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 12 | `production` | 2 | ● | ● |   |   |   |   |   |   | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 13 | `signals` | 2 | ● |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 14 | `state` | 2 | ● |   |   |   |   |   | ○ | ● | ● |   | ● |   | ● | ╲ |   |   | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 15 | `gates` | 2 | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 15 | `gates` | 2 | ● |   |   |   |   |   | ● |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 16 | `actrace` | 3 |   | ● | ● |   |   |   |   |   | ● |   |   |   |   | ● | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 17 | `audit` | 3 | ● | ● |   |   |   |   | ● |   | ● |   |   | ● | ● | ● | ● | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 18 | `mutant` | 3 |   | ● | ● |   |   |   |   |   | ● |   | ● |   |   | ● | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -244,13 +244,13 @@ an upward import or closes a cycle. The *L* column is the layer.
 
 | Module | Layer | Owns | Imports | Imported by |
 |---|---|---|---|---|
-| `clock` | 0 Tools and ports | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | audit, fleet, gates, pause, proc, production, retro, review, signals, state, verdict |
+| `clock` | 0 Tools and ports | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | audit, fleet, gates, pause, proc, production, proofs, retro, review, signals, state, verdict |
 | `proc` | 0 Tools and ports | Small shared helpers: run a configured shell command, fill placeholders, quote paths. | clock | acrun, actrace, audit, commit, fleet, forge, gate, mutant, preflight, production, quiet, review, scopecheck |
 | `acrun` | 0 Tools and ports | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, config, mutant |
 | `forge` | 0 Tools and ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc, receipt | fleet, pause, review |
 | `scan` | 0 Tools and ports | What must never be published: credential shapes, and the project's personal-data patterns. | – | config, fleet, pause, review |
 | `pause` | 1 Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock, forge, scan, signals, state | fleet, proofs, retro, review |
-| `proofs` | 1 Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | gates, pause | audit, state, verdict |
+| `proofs` | 1 Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | clock, pause | audit, gates, state, verdict |
 | `receipt` | 1 Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, forge, review, state |
 | `scope` | 1 Rules | The armed scope: path globs, the paths a ticket may write, and where a path falls. | – | actrace, audit, commit, config, fleet, gate, guard, mutant, preflight, production, scopecheck, state |
 | `config` | 2 Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | scope, acrun\*, actrace\*, fleet\*, review\*, scan\*, ticket\* | context, fleet, guard, h, preflight, review, ticket, verdict |
@@ -258,7 +258,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `production` | 2 Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, proc, scope | audit, gate |
 | `signals` | 2 Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | audit, commit, context, cycle, fleet, gate, guard, h, pause, retro, review, scopecheck, state, verdict |
 | `state` | 2 Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, handoff, receipt, scope, signals, audit\*, proofs\* | actrace, audit, commit, context, cycle, fleet, gate, gates, h, mutant, pause, preflight, review, scopecheck, verdict |
-| `gates` | 2 Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, state | actrace, audit, gate, mutant, proofs, scopecheck |
+| `gates` | 2 Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, proofs, state | actrace, audit, gate, mutant, scopecheck |
 | `actrace` | 3 Commands | Gate G0: mechanical AC→test traceability, the loop's cheapest stop condition. | acrun, gates, proc, scope, state | audit, commit, config |
 | `audit` | 3 Commands | ``h audit``: check a ticket run's claims against what the harness itself recorded. | actrace, clock, gates, proc, production, proofs, scope, signals, state | state |
 | `mutant` | 3 Commands | ``h mutant``: show that a pin can fail. Apply a saved break in a throwaway worktree, run the test. | acrun, gates, handoff, proc, scope, state | – |
@@ -288,7 +288,6 @@ ADR-0004 move deletes its rows; the check fails if a row is no longer needed.
 
 | Import | Breaks the rule by | Where | Removed by |
 |---|---|---|---|
-| `proofs` → `gates` | going up from 1 Rules to 2 Records | module level | move 3 |
 | `pause` → `signals` | going up from 1 Rules to 2 Records | module level | move 4 |
 | `pause` → `state` | going up from 1 Rules to 2 Records | module level | move 4 |
 | `state` → `audit` | going up from 2 Records to 3 Commands | inside a function | move 5 |
