@@ -1,4 +1,5 @@
 import json
+import os
 import shlex
 import shutil
 import tempfile
@@ -44,12 +45,22 @@ class ClaudeCodeCommands(unittest.TestCase):
     def test_the_trust_dialog_and_the_trust_record(self):
         self.assertTrue(self.agent.on_trust_dialog("…\n❯ 1. Yes, I trust this folder\n"))
         self.assertFalse(self.agent.on_trust_dialog("> /ticket-run T-1"))
-        record = self.root / "claude.json"
-        with mock.patch.object(sessions, "CLAUDE_CONFIG", record):
+        config_dir = self.root / "claude-config"
+        record = config_dir / ".claude.json"
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config_dir)}), \
+             mock.patch.object(sessions.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
             self.assertIsNone(self.agent.trusted(self.root))  # no record: cannot tell
+            self.assertIsNotNone(self.agent.headless_trust_warning(self.root))
+            config_dir.mkdir()
             record.write_text(json.dumps({"projects": {str(self.root.resolve()): {"hasTrustDialogAccepted": True}}}))
-            self.assertTrue(self.agent.trusted(self.root / "a" / "b"))  # a folder above counts
+            # The record under $CLAUDE_CONFIG_DIR is the one read, by fleet and preflight alike.
+            self.assertTrue(self.agent.trusted(self.root))
+            self.assertIsNone(self.agent.headless_trust_warning(self.root))
+            # A trusted folder covers the folders inside it, for both.
+            self.assertTrue(self.agent.trusted(self.root / "a" / "b"))
+            self.assertIsNone(self.agent.headless_trust_warning(self.root / "a" / "b"))
             self.assertFalse(self.agent.trusted(self.root.parent))
+            self.assertIsNotNone(self.agent.headless_trust_warning(self.root.parent))
 
 
 if __name__ == "__main__":

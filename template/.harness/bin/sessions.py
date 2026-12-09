@@ -24,15 +24,14 @@ import time
 from pathlib import Path
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
-CLAUDE_CONFIG = Path.home() / ".claude.json"
 #: Claude Code's workspace-trust dialog, as a worker's pane shows it before anything else.
 TRUST_DIALOG = re.compile(r"Yes, I trust this folder|Is this a project you created or one you trust")
 
 
-def _claude_state_file() -> Path:
+def _trust_record() -> Path:
     """Where Claude Code keeps per-project trust: ``$CLAUDE_CONFIG_DIR/.claude.json`` or ``~/.claude.json``."""
     base = os.environ.get("CLAUDE_CONFIG_DIR")
-    return Path(base) / ".claude.json" if base else Path.home() / ".claude.json"
+    return (Path(base) if base else Path.home()) / ".claude.json"
 
 
 class ClaudeCode:
@@ -86,29 +85,26 @@ class ClaudeCode:
     def trusted(self, path: Path) -> bool | None:
         """Has Claude Code's trust dialog been accepted for ``path`` or a folder above it?
 
-        Read from Claude Code's own record, never written. ``None`` when the record cannot be read.
+        Claude Code's rule: a trusted folder covers the folders inside it, so a worker's slot under
+        a trusted checkout opens without the dialog. Read from Claude Code's own record
+        (:func:`_trust_record`), never written. ``None`` when the record cannot be read.
         """
         try:
-            projects = json.loads(CLAUDE_CONFIG.read_text(encoding="utf-8")).get("projects") or {}
-        except (OSError, json.JSONDecodeError, AttributeError):
+            projects = json.loads(_trust_record().read_text(encoding="utf-8")).get("projects") or {}
+        except (OSError, ValueError, AttributeError):
             return None
-        here = Path(path).resolve()
-        for folder in (here, *here.parents):
-            if (projects.get(str(folder)) or {}).get("hasTrustDialogAccepted"):
+        given, here = Path(path).absolute(), Path(path).resolve()
+        for folder in (here, *here.parents, given, *given.parents):
+            entry = projects.get(str(folder))
+            if isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True:
                 return True
         return False
 
     def headless_trust_warning(self, root: Path) -> str | None:
-        """A warning when ``root`` is not a trusted workspace: an untrusted one drops the project's
-        allow rules in headless runs. ``None`` when trusted, or when ``claude`` is not installed."""
-        if shutil.which("claude") is None:
-            return None
-        try:
-            projects = json.loads(_claude_state_file().read_text(encoding="utf-8")).get("projects") or {}
-        except (OSError, ValueError, AttributeError):
-            projects = {}
-        entry = projects.get(str(root.resolve())) or projects.get(str(root)) or {}
-        if isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True:
+        """A warning when ``root`` is not a trusted workspace (:meth:`trusted`): an untrusted one
+        drops the project's allow rules in headless runs. ``None`` when trusted, or when ``claude``
+        is not installed."""
+        if shutil.which("claude") is None or self.trusted(root):
             return None
         return ("  warn this checkout is not a trusted Claude Code workspace: headless `claude -p` "
                 "ignores .claude/settings.json allow rules (h cycle passes --settings; "

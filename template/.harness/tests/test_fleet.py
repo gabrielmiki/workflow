@@ -112,17 +112,16 @@ class FleetCase(GitRepoCase):
             (self.bin / name).chmod(0o755)
         env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                "FAKE_TMUX_STATE": str(self.bin / "tmux.json"), "FAKE_GH": str(self.bin / "gh.json"),
-               "FAKE_TREEHOUSE_DIR": str(self.bin)}
+               "FAKE_TREEHOUSE_DIR": str(self.bin), "CLAUDE_CONFIG_DIR": str(self.bin)}
         saved = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in saved.items()])
         (self.bin / "gh.json").write_text("{}")
         # Claude Code's trust record: this checkout is trusted, as it is for a lead running in it.
-        self.claude_config = self.bin / "claude.json"
+        self.claude_config = self.bin / ".claude.json"
         self.trust(self.root)
         patches = [mock.patch.object(sessions, "PROJECTS_DIR", self.bin / "projects"),
-                   mock.patch.object(sessions, "CLAUDE_CONFIG", self.claude_config),
                    mock.patch.object(fleet, "_sleep", lambda s: None),
                    mock.patch.object(sessions, "_sleep", lambda s: None)]
         for patcher in patches:
