@@ -1,7 +1,7 @@
 # ADR-0005: Harness modules sit in three layers, and no import skips one
 
-Status: accepted, 2026-12-09. Supersedes ADR-0004. Amended 2026-12-09: the Core groups carry an
-import rule (see *Groups*).
+Status: accepted, 2026-12-09. Supersedes ADR-0004. Amended 2026-12-09: the groups carry an import
+rule (see *Groups*).
 
 ## Context
 ADR-0004 put the modules of `template/.harness/bin/` in six layers, grouped by kind of code:
@@ -34,17 +34,20 @@ No import skips a layer, and no module is exempt.
 | Layer | Holds | A module belongs here when | Imports from |
 |---|---|---|---|
 | Entry | `h`: sets up the module path and makes one call into `verbs`. | It is the one command line the hooks and the permission rule call. | Commands |
-| Commands | One module per `h` verb or hook, in groups: run a ticket, gates, review and close, many tickets, hooks. | A person, a skill or a hook asks for it by name. | Core |
+| Commands | One module per `h` verb or hook, in groups: dispatch, many tickets, run a ticket, review and close, gates, hooks. | A person, a skill or a hook asks for it by name. | Core |
 | Core | What the commands work with, in groups: records, rules, ports, tools. | Commands use it, and it knows no verb. | Core only |
 
 - **Groups.** They are declared beside the layers in `tools/module_view.py` and drawn as boxes
-  inside their layer. The Commands groups are for reading: imports between them are free, as
-  long as no cycle forms. *Amended:* the Core groups carry a rule, checked like the layers.
-  Records imports Records, Rules and Tools; Rules imports only rules, `clock` and `globs` (below);
-  Ports and Tools import only Tools; so nothing in Core imports a port. A rule nothing checks
-  lets the diagram drift from the code. The order was already true of every import when it was
-  added. `gates` and `production` stay in Records, where their code is, until they become pure
-  rules (#53, #52); `proc` also keeps the run records until #51.
+  inside their layer. *Amended:* each group imports only the groups below it in its layer,
+  checked like the layers (`GROUP_IMPORTS`). A rule nothing checks lets the diagram drift from
+  the code. Each order was already true of every import when it was added.
+  - **Core:** Records imports Records, Rules and Tools; Rules imports only rules, `clock` and
+    `globs` (below); Ports and Tools import only Tools; so nothing in Core imports a port.
+    `gates` and `production` stay in Records, where their code is, until they become pure rules
+    (#53, #52); `proc` also keeps the run records until #51.
+  - **Commands:** Dispatch (`verbs`) may import any group; then Many tickets, Run a ticket,
+    Review and close, Gates, each importing only itself and the groups after it; Hooks imports
+    only hooks. `verbs` reaches `cycle` for config validation until #56 moves it out.
 - **The rules stay pure, by a check instead of a layer.** A module in the Rules group imports
   only other rules, `clock` and `globs`. This keeps what layer 1 of ADR-0004 promised: a rule
   is tested without a disk.
@@ -64,9 +67,17 @@ flowchart TB
   end
   subgraph C["Commands"]
     direction TB
+    subgraph dispatch["Dispatch"]
+      direction LR
+      verbs
+    end
+    subgraph many["Many tickets"]
+      direction LR
+      fleet; cycle
+    end
     subgraph run["Run a ticket"]
       direction LR
-      verbs; ticket; preflight; statecmd; signalcmd; retro; render
+      ticket; preflight; statecmd; signalcmd; retro; render
     end
     subgraph gates["Gates"]
       direction LR
@@ -75,10 +86,6 @@ flowchart TB
     subgraph rev["Review and close"]
       direction LR
       review; lenses; canary; verdict; audit; status; ask
-    end
-    subgraph many["Many tickets"]
-      direction LR
-      fleet; cycle
     end
     subgraph hooks["Hooks"]
       direction LR
