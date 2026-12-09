@@ -87,6 +87,10 @@ def main(argv: list[str]) -> int:
         import signals
 
         return signals.main(_cfg(), rest)
+    if verb == "review" and rest[:1] == ["canary"]:
+        import canary
+
+        return canary.main(_cfg(), rest[1:])
     if verb == "preflight":
         import cycle
         import preflight

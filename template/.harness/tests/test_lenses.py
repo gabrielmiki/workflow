@@ -11,11 +11,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from support import BIN
 from test_review import PROOF, ReviewCase, quiet
 
 import config
@@ -491,7 +493,7 @@ class Arbiter(LensCase):
 
 class Canary(LensCase):
     def canary(self, case):
-        return quiet(review.main, self.cfg, ["canary", str(case)])
+        return quiet(canary.main, self.cfg, [str(case)])
 
     def test_the_shipped_seeded_case_is_blind_and_scored(self):
         self.lens_control(findings={
@@ -601,6 +603,12 @@ class Canary(LensCase):
         code, out = self.canary(case)
         self.assertEqual(code, 2)
         self.assertIn("would not be blind", out)
+
+    def test_h_dispatches_review_canary_to_canary(self):
+        res = subprocess.run([sys.executable, str(BIN / "h"), "review", "canary"], cwd=self.root,
+                             capture_output=True, text=True)
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("h review canary", res.stderr)
 
     def test_malformed_cases(self):
         case = self.root.parent / f"{self.root.name}-bad"
