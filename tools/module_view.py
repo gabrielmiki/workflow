@@ -67,6 +67,10 @@ GROUP_IMPORTS: dict[str, set[str]] = {
     "Tools": {"Tools"},
 }
 
+# Modules so widely used inside their layer that each layer diagram shows them as a note naming
+# their importers, instead of one arrow per import. Only imports that keep the rules are folded.
+HUBS = {"clock", "globs"}
+
 # What each layer and group holds, and when a module belongs there (ADR-0005).
 DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Entry": ("`h`: sets up the module path and hands the verb to Commands.",
@@ -406,20 +410,40 @@ def render(mods: dict[str, Module]) -> str:
               "not see them.", ""]
     lines += described(mods)
     lines += ["", "## Each layer", "",
-              "Arrows inside the box are imports between the layer's own modules. Arrows leaving it",
-              "are all its imports of one other layer, collapsed into one, labelled with how many",
-              "imports it stands for; \"in fn\" counts imports made inside a function only (usually on",
-              "purpose, to keep a hook fast). Dotted: all of them are inside a function. Red: the arrow",
-              "skips a layer or points up, or, inside a layer, it is a known exception.", ""]
+              "Each layer's modules sit in their groups. Arrows inside the box are imports between the",
+              "layer's own modules, except those into a hub (`clock`, `globs`): a hub is a note naming",
+              "the modules of the layer that import it. Arrows leaving the box are all its imports of",
+              "one other layer, collapsed into one, labelled with how many imports it stands for;",
+              "\"in fn\" counts imports made inside a function only (usually on purpose, to keep a hook",
+              "fast). Dotted: all of them are inside a function. Red: the arrow skips a layer or points",
+              "up, or, inside a layer, it is a known exception.", ""]
 
     for i, (k, title, ms) in enumerate(LAYERS):
         if len(ms) < 2:
             continue
         inner = [(m, t, top) for m, t, top in all_edges if lay[m] == i and lay[t] == i]
+        folded = {(m, t) for m, t, _ in inner if t in HUBS and (m, t) not in listed}
+        inner = [e for e in inner if (e[0], e[1]) not in folded]
+        users = {h: sorted(m for m, t in folded if t == h) for h in HUBS}
+
+        def node(m: str) -> str:
+            if not users.get(m):
+                return m
+            return f'{m}[["{m} · used by {len(users[m])}: {", ".join(users[m])}"]]'
+
         out = [(i, lay[t], top) for m, t, top in all_edges if lay[m] == i and lay[t] != i]
-        lines += [f"### {short[i]}", "", "```mermaid", "flowchart BT",
+        lines += [f"### {short[i]}", "", "```mermaid", "flowchart TB",
                   f'  subgraph {k}["{short[i]}"]']
-        lines += [f"    {m}" for m in ordered(mods) if m in ms]
+        mine = [(g, gms) for gk, g, gms in GROUPS if gk == k]
+        if mine:
+            lines.append("    direction TB")
+            for n, (g, gms) in enumerate(mine):
+                label = f"{g} · pure" if g == PURE_GROUP else g
+                lines += [f'    subgraph {k}_{n}["{label}"]']
+                lines += [f"      {node(m)}" for m in gms]
+                lines.append("    end")
+        else:
+            lines += [f"    {node(m)}" for m in ordered(mods) if m in ms]
         lines.append("  end")
         targets = sorted({b for _, b, _ in out})
         lines += [f'  {key[b]}(["{short[b]}"])' for b in targets]

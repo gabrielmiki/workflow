@@ -42,6 +42,13 @@ class RealHarnessCase(unittest.TestCase):
             rc = module_view.main(["--check"])
         self.assertEqual(rc, 0, err.getvalue() + "Run: python3 tools/module_view.py")
 
+    def test_each_layer_diagram_shows_hubs_as_notes(self):
+        text = module_view.render(module_view.modules())
+        core = text.split("### Core", 1)[1].split("### Commands", 1)[0]
+        for hub in module_view.HUBS:
+            self.assertIn(f'{hub}[["{hub} · used by', core)
+            self.assertNotIn(f"--> {hub}\n", core)
+
     def test_every_exception_names_a_move_or_none(self):
         for a, b, move in module_view.EXCEPTIONS:
             self.assertIn(move, (None, *range(1, 6)), f"{a} → {b}")
