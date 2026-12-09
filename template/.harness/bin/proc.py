@@ -224,23 +224,3 @@ def rel(cfg, raw: str) -> str | None:
         return candidate.resolve().relative_to(cfg.root.resolve()).as_posix()
     except (ValueError, OSError):
         return None
-
-
-def entries(raw, where: str) -> list[dict]:
-    """Normalise a gate list: each entry is a string or ``{run, when, cold, cause}``."""
-    if raw is None:
-        return []
-    if isinstance(raw, str):
-        raw = [raw]
-    if not isinstance(raw, list):
-        raise ValueError(f"{where} must be a command string or a list")
-    out = []
-    for item in raw:
-        if isinstance(item, str):
-            out.append({"run": item, "when": [], "cold": "", "cause": ""})
-        elif isinstance(item, dict) and isinstance(item.get("run"), str):
-            out.append({"run": item["run"], "when": list(item.get("when", [])), "cold": item.get("cold", ""),
-                        "cause": item.get("cause", "")})
-        else:
-            raise ValueError(f"{where}: each entry is a string or a table with 'run'")
-    return out
