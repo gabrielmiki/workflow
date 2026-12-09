@@ -320,7 +320,7 @@ flowchart LR
   h -- file --> fleetrec
   h -- file: read --> slotrec
   h -- file: read --> slotdrafts
-  h -- file: copy, never overwrite --> drafts
+  h -- file: move at retire, never overwrite --> drafts
   h -- git: status, log in the slot --> slot
   h -- file: append --> signals
   h -- gh: PRs, through forge --> gh
@@ -330,10 +330,90 @@ flowchart LR
 - `h fleet tell` and `h fleet answer` type into a worker's window; `h fleet inspect` reads
   its screen and its slot's state.
 - A worker never merges. It leaves what the human must apply in its slot's `work/drafts/`;
-  `h fleet` copies those files to the same paths in the main checkout, never overwriting one.
+  `h fleet retire` moves those files to the same paths in the main checkout, never overwriting
+  one.
   The worker waits for the lead's message after the merge pause.
 - `h fleet` reads each slot's own records (state, run markers, signals, handoff) to report on
   its worker.
+
+### In order: one fleet worker
+
+One worker from spawn to retire, as the lead drives it. Each `h fleet …` is its own `h`
+process; the lead runs `h fleet watch` in the background, and its exit wakes the lead. The
+worker meanwhile runs "Run a ticket" in its slot and never hears from the lead except by
+tmux.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Human
+  participant L as Lead session
+  participant H as h fleet
+  participant F as run/fleet
+  participant SRC as git or treehouse
+  participant SL as slot: checkout, state, signals
+  participant W as worker (tmux window)
+  participant GH as GitHub (gh)
+  participant D as work/drafts (main checkout)
+
+  L->>H: CLI call: h fleet spawn ID
+  H->>F: file: read the registry (not already in, under max_workers)
+  H->>SRC: git worktree add --detach, or treehouse lease
+  SRC-->>SL: a clean slot
+  H->>SL: file: [worktree] include files, then isolate and prepare commands
+  H->>W: tmux: new window, interactive Claude Code running /ticket-run ID
+  H->>F: file: the worker in the registry
+  H-->>L: JSON: slot, window
+
+  Note over W,SL: the worker runs "Run a ticket" in the slot, with its own h and hooks
+
+  loop until no worker is left
+    L->>H: CLI call, in the background: h fleet watch
+    loop every interval, no tokens and no network
+      H->>SL: file: read the slot's signals and state
+      H->>F: file: heartbeat in watch.json
+    end
+    H-->>L: exit with one event
+    alt question (an open human pause)
+      L->>U: the worker's question
+      U-->>L: the answer
+      L->>H: CLI call: h fleet answer ID --ref PAUSE --text ANSWER
+      H->>F: file: the answer in the inbox, before it is typed
+      H->>W: tmux: type the answer
+      W->>SL: file: the resolution, in its own store
+    else checkpoint (C1 or C3)
+      L->>H: CLI call: h fleet compact ID
+      H->>W: tmux: /compact
+      H->>SL: file: wait for compaction_resumed
+      H->>W: tmux: FLEET CONTINUE
+    else silent, or dead
+      L->>H: CLI call: h fleet inspect ID, or relaunch ID
+      H->>W: tmux: read the screen, or open the window again in the same slot
+    else review_done, or done
+      L->>H: CLI call: h fleet prs
+      H->>GH: gh: PR view, for each PR not yet seen merged or closed
+      H-->>L: what each PR needs
+      L->>U: ready to merge
+      U->>GH: the human merges
+    end
+  end
+
+  L->>H: CLI call: h fleet retire ID
+  H->>SL: git: status (clean, and the signals branch pushed)
+  H->>D: file: move the slot's drafts, never overwriting one
+  H->>W: tmux: close the window
+  H->>SRC: git worktree remove, or treehouse return
+  H->>F: file: the worker retired
+  H-->>L: JSON: returned, drafts saved
+```
+
+- Other events (`aborted`, `review_blocked`, `normalized`, `trust`, `chore_pr`) follow the
+  same shape: the lead reads `h fleet status`, then runs one `h fleet` command. `normalized`
+  is followed by `h fleet overlap`, which reads every slot's scope.
+- `h fleet tell ID --text …` types one instruction into a worker at any time.
+- `h fleet prs` is the only `h fleet` command that calls the forge. With `[review] forge =
+  "none"` it reads the branches on `origin` instead.
+- The lead never writes into a slot, and the worker never merges.
 
 ## Elements
 
@@ -372,7 +452,7 @@ this view to the module view.
 | handoffs | `work/handoffs/` | `handoff`, `verdict`, the agent | `context`, `review`, `fleet`, `mutant`, `preflight`, the human |
 | signals | `work/signals/signals.jsonl` | `signals` (append-only) | `retro`, `signalcmd`, `/harness-retro` |
 | retros | `work/retros/` | the agent (`/harness-retro`) | the human |
-| drafts | `work/drafts/` (`[fleet] drafts`) | fleet workers, in their slot; `fleet` copies them to the main checkout | `fleet`, the human, the lead |
+| drafts | `work/drafts/` (`[fleet] drafts`) | fleet workers, in their slot; `fleet retire` moves them to the main checkout | `fleet`, the human, the lead |
 | ticket state and receipt | `.harness/run/state/<ID>.json` | `state` (single writer) | most commands; the guard and context hooks |
 | active ticket | `.harness/run/active` | `state` | `config`, `state`, `guard` |
 | run records and logs | `.harness/run/running/`, `.harness/run/logs/` | `proc` (until #51) | `proc.runs` (for `fleet`, in each slot), the human |
