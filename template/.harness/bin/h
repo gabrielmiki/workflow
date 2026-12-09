@@ -70,6 +70,10 @@ def main(argv: list[str]) -> int:
         print(f"config ok: {cfg.name}")
         return 0
     if verb == "state":
+        if rest[:1] == ["set-status"]:
+            import status
+
+            return status.main(_cfg(), rest[1:])
         import state
 
         return state.main(_cfg(), rest)

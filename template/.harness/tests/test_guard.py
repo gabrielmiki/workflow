@@ -11,6 +11,7 @@ from support import RepoCase
 import guard
 import scope
 import state
+import status as status_mod
 
 
 class Globs(unittest.TestCase):
@@ -49,9 +50,9 @@ class GuardCase(RepoCase):
         st = state.init(self.cfg, "T-1", "core", kw.get("paths", ["src/app/**"]), ["AC-01"])
         if status == "in_review":
             self.pass_audit()
-            state.set_status(self.cfg, "T-1", "in_review")
+            status_mod.set_status(self.cfg, "T-1", "in_review")
         if status == "paused":
-            state.set_status(self.cfg, "T-1", "paused")
+            status_mod.set_status(self.cfg, "T-1", "paused")
         return state.read(self.cfg, "T-1") if status != "in_progress" else st
 
     def write_call(self, path, tool="Write", **extra):

@@ -9,6 +9,7 @@ from support import RepoCase
 import scope
 import signals
 import state
+import status as status_mod
 import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
@@ -56,10 +57,10 @@ class Draft(RepoCase):
 
     def test_a_draft_only_aborts_and_an_aborted_draft_does_not_resume(self):
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "in_progress")
-        state.set_status(self.cfg, "T-1", "aborted", reason="normalize: the human stopped it")
+            status_mod.set_status(self.cfg, "T-1", "in_progress")
+        status_mod.set_status(self.cfg, "T-1", "aborted", reason="normalize: the human stopped it")
         with self.assertRaises(state.StateError) as caught:
-            state.set_status(self.cfg, "T-1", "in_progress")
+            status_mod.set_status(self.cfg, "T-1", "in_progress")
         self.assertIn("re-run /ticket-normalize", str(caught.exception))
 
     def test_cli(self):

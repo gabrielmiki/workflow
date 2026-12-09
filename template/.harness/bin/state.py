@@ -29,7 +29,6 @@ from pathlib import Path
 
 import clock
 import handoff
-import receipt as receipt_mod
 import scope
 import signals
 
@@ -357,22 +356,15 @@ def amend(cfg, ticket: str, glob: str, reason: str, agent_id: str | None = None,
     return {"amendment": entry, "mirrored": mirrored, "duplicate": False}
 
 
-def set_status(cfg, ticket: str, status: str, reason: str | None = None,
-               human_override: str | None = None) -> dict:
-    """Move the ticket along :data:`TRANSITIONS`, once the target status's preconditions hold
-    (ADR-0003 in the workbench):
-
-    * ``in_progress -> in_review``: a passing ``h audit`` at the checked-out commit;
-    * ``-> done``: a merged review receipt (``h review finalize``), or ``human_override``, the
-      human's reason for recording a merge without one, which is kept and signalled. With a merged
-      receipt the override is refused: it would record a bypass that did not happen.
-    """
-    state = _require(cfg, ticket)
+def check_transition(state: dict, ticket: str, status: str) -> bool:
+    """Whether ``status`` is a move along :data:`TRANSITIONS` from the state's status: ``False``
+    when it is already there, :class:`StateError` when the move is not allowed. Pure: the
+    preconditions of ADR-0003 are ``status.py``'s."""
     if status not in VALID_STATUSES:
         raise StateError(f"unknown status {status!r}; expected one of {sorted(VALID_STATUSES)}")
     current = state.get("status", "in_progress")
     if status == current:
-        return state
+        return False
     if status not in TRANSITIONS.get(current, frozenset()):
         hint = " (done is reachable only from in_review: run /ticket-pr-review)" if status == "done" else ""
         raise StateError(f"{ticket}: {current} -> {status} is not an allowed transition{hint}")
@@ -384,23 +376,22 @@ def set_status(cfg, ticket: str, status: str, reason: str | None = None,
             f"{ticket}: aborted -> in_review only resumes a blocked review; this abort "
             "happened during implementation, so resume with in_progress"
         )
-    if current == "in_progress" and status == "in_review":
-        import audit  # it imports this module
+    return True
 
-        problem = audit.not_passing(cfg, ticket)
-        if problem:
-            raise StateError(f"{ticket}: in_review needs a passing h audit at HEAD, and {problem}. "
-                             f"Run h audit {ticket} --pr-body <file> (/ticket-close)")
-    override = (human_override or "").strip()
-    if human_override is not None and (status != "done" or not override):
-        raise StateError("--human-override is for done only, with the human's reason")
-    merged = receipt_mod.reached(receipt_mod.of(state), receipt_mod.MERGED)
-    if status == "done" and merged and override:
-        raise StateError(f"{ticket}: the review is merged, so done needs no --human-override; drop it")
-    if status == "done" and not merged:
-        if not override:
-            raise StateError(f"{ticket}: done needs a merged review: h review finalize {ticket}. Only the "
-                             "human records a merge without one")
+
+def write_status(cfg, ticket: str, status: str, reason: str | None = None,
+                 override: str | None = None) -> dict:
+    """Write the move to ``status`` (:func:`check_transition`), with its reason and signals.
+
+    Checks no precondition: call ``status.set_status``, which checks ADR-0003's and then writes
+    through here. ``override`` is the human's reason for a ``done`` without a merged review, already
+    checked there; it is kept as ``status_override`` and signalled.
+    """
+    state = _require(cfg, ticket)
+    current = state.get("status", "in_progress")
+    if not check_transition(state, ticket, status):
+        return state
+    if override:
         state["status_override"] = override
     if status == "aborted":
         state["aborted_from"] = current
@@ -486,7 +477,8 @@ def expect(cfg, ticket: str, status: str) -> bool:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="h state", description="single writer of ticket state")
+    parser = argparse.ArgumentParser(prog="h state", description="single writer of ticket state",
+                                     epilog="h state set-status: the status change, from status.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("init", help="arm the guard for a ticket")
     p.add_argument("ticket")
@@ -510,12 +502,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--agent-id", dest="agent_id", default=None)
     p.add_argument("--break", dest="break_id", default=None,
                    help="group globs fixing one break: only the first uses budget")
-    p = sub.add_parser("set-status", help="in_progress | paused | aborted | in_review | done")
-    p.add_argument("ticket")
-    p.add_argument("--status", required=True)
-    p.add_argument("--reason", default=None)
-    p.add_argument("--human-override", dest="human_override", default=None, metavar="WHY",
-                   help="done without a merged review: the human's own record of a merge, with why")
     p = sub.add_parser("set-phase")
     p.add_argument("ticket")
     p.add_argument("--phase", required=True)
@@ -560,9 +546,6 @@ def main(cfg, argv: list[str]) -> int:
             note = "already granted" if res["duplicate"] else "granted"
             mirror = "mirrored to handoff" if res["mirrored"] else "NOT mirrored (no handoff)"
             print(f"{note}: {res['amendment']['glob']} — {mirror}")
-        elif args.cmd == "set-status":
-            set_status(cfg, args.ticket, args.status, reason=args.reason, human_override=args.human_override)
-            print(f"{args.ticket} -> {args.status}")
         elif args.cmd == "set-phase":
             set_phase(cfg, args.ticket, args.phase)
             print(f"{args.ticket} phase -> {args.phase}")

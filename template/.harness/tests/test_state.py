@@ -1,11 +1,14 @@
 import contextlib
 import io
 import json
+import subprocess
+import sys
 
-from support import RepoCase
+from support import BIN, RepoCase
 
 import signals
 import state
+import status as status_mod
 
 REASON = "AC-01 needs the shared helper that the spec could not have foreseen"
 
@@ -168,41 +171,41 @@ class Amend(StateCase):
 class Status(StateCase):
     def test_transitions(self):
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "done")
+            status_mod.set_status(self.cfg, "T-1", "done")
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
-        state.set_status(self.cfg, "T-1", "done", human_override="the human merged it by hand")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "done", human_override="the human merged it by hand")
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "in_progress")
+            status_mod.set_status(self.cfg, "T-1", "in_progress")
 
     def test_unknown_status(self):
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "finished")
+            status_mod.set_status(self.cfg, "T-1", "finished")
 
     def test_same_status_is_a_no_op(self):
         before = state.read(self.cfg, "T-1")["status_changed_at"]
-        state.set_status(self.cfg, "T-1", "in_progress")
+        status_mod.set_status(self.cfg, "T-1", "in_progress")
         self.assertEqual(state.read(self.cfg, "T-1")["status_changed_at"], before)
 
     def test_abort_records_reason_and_signal(self):
-        state.set_status(self.cfg, "T-1", "aborted", reason="cap hit on AC-02")
+        status_mod.set_status(self.cfg, "T-1", "aborted", reason="cap hit on AC-02")
         st = state.read(self.cfg, "T-1")
         self.assertEqual(st["abort_reason"], "cap hit on AC-02")
         self.assertEqual(st["aborted_from"], "in_progress")
         self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "abort"][-1]["ticket"], "T-1")
 
     def test_implementation_abort_cannot_jump_to_in_review(self):
-        state.set_status(self.cfg, "T-1", "aborted")
+        status_mod.set_status(self.cfg, "T-1", "aborted")
         self.pass_audit()
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "in_review")
-        state.set_status(self.cfg, "T-1", "in_progress")
+            status_mod.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_progress")
 
     def test_blocked_review_resumes_into_in_review(self):
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
-        state.set_status(self.cfg, "T-1", "aborted")
-        state.set_status(self.cfg, "T-1", "in_review")  # a resume: its audit already passed
+        status_mod.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "aborted")
+        status_mod.set_status(self.cfg, "T-1", "in_review")  # a resume: its audit already passed
 
     def test_in_review_needs_a_passing_audit(self):
         def audit(**detail):
@@ -216,32 +219,35 @@ class Status(StateCase):
                 if setup is not None:
                     audit(**setup)
                 with self.assertRaises(state.StateError) as caught:
-                    state.set_status(self.cfg, "T-1", "in_review")
+                    status_mod.set_status(self.cfg, "T-1", "in_review")
                 self.assertIn(words, str(caught.exception))
         audit(report_only=True)  # the warm-up: report-only, not asked for
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
 
     def test_done_needs_a_merged_review_or_the_humans_override(self):
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
         for override in (None, "  "):
             with self.subTest(override), self.assertRaises(state.StateError):
-                state.set_status(self.cfg, "T-1", "done", human_override=override)
+                status_mod.set_status(self.cfg, "T-1", "done", human_override=override)
         with self.assertRaises(state.StateError):
-            state.set_status(self.cfg, "T-1", "aborted", human_override="no review needed")
+            status_mod.set_status(self.cfg, "T-1", "aborted", human_override="no review needed")
         state.record_review(self.cfg, "T-1", {"outcome": "published", "pr": 7, "merged_verified_at": "x"})
         with self.assertRaises(state.StateError) as caught:  # merged: an override would record no bypass
-            state.set_status(self.cfg, "T-1", "done", human_override="merged on the forge")
+            status_mod.set_status(self.cfg, "T-1", "done", human_override="merged on the forge")
         self.assertIn("needs no --human-override", str(caught.exception))
-        state.set_status(self.cfg, "T-1", "done")
+        status_mod.set_status(self.cfg, "T-1", "done")
         self.assertNotIn("status_override", state.read(self.cfg, "T-1"))
         self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "status_override"], [])
 
     def test_the_override_is_kept_and_signalled(self):
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
-        code, out, err = self.cli("set-status", "T-1", "--status", "done", "--human-override", "merged on the forge")
-        self.assertEqual(code, 0, err)
+        status_mod.set_status(self.cfg, "T-1", "in_review")
+        # Through `h`, which routes `state set-status` to status.py: the CLI is unchanged.
+        res = subprocess.run([sys.executable, str(BIN / "h"), "state", "set-status", "T-1", "--status", "done",
+                              "--human-override", "merged on the forge"],
+                             cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual((res.returncode, res.stdout), (0, "T-1 -> done\n"), res.stderr)
         self.assertEqual(state.read(self.cfg, "T-1")["status_override"], "merged on the forge")
         (record,) = [r for r in signals.load(self.cfg) if r["type"] == "status_override"]
         self.assertEqual(record["detail"], {"status": "done", "reason": "merged on the forge"})

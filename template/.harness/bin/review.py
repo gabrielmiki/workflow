@@ -72,6 +72,7 @@ import receipt as receipt_mod
 import scan
 import signals
 import state as state_mod
+import status as status_mod
 
 EXIT_OK, EXIT_MISSED, EXIT_USAGE, EXIT_BLOCKED, EXIT_NEEDS_USER = 0, 1, 2, 3, 4
 SEVERITIES = ("blocking", "major", "minor")
@@ -1099,7 +1100,7 @@ def finalize(cfg, forge, ticket: str) -> int:
     if not merged:
         raise state_mod.StateError(f"PR #{receipt['pr']} is not merged; the human merges first")
     state_mod.record_review(cfg, ticket, receipt_mod.merged(receipt, merge, clock.stamp()))
-    state_mod.set_status(cfg, ticket, "done", reason=f"PR #{receipt['pr']} merged as {merge}")
+    status_mod.set_status(cfg, ticket, "done", reason=f"PR #{receipt['pr']} merged as {merge}")
     released = state_mod.release(cfg, ticket)
     print(f"{ticket} -> done (PR #{receipt['pr']} merged as {(merge or '?')[:12]})"
           f"{'; guard released' if released else ''}")
