@@ -11,6 +11,7 @@ from support import BIN, RepoCase
 
 import render
 import retro
+import signalcmd
 import signals
 
 
@@ -18,7 +19,7 @@ class Signals(RepoCase):
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = signals.main(self.cfg, list(argv))
+            code = signalcmd.main(self.cfg, list(argv))
         return code, out.getvalue(), err.getvalue()
 
     def test_emit_appends_one_line_and_creates_the_store(self):

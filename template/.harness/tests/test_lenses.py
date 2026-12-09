@@ -26,6 +26,7 @@ import cycle
 import pause
 import review
 import retro
+import signalcmd
 import signals
 import state
 
@@ -334,7 +335,7 @@ class ProofAndFinal(LensCase):
         detail = [r for r in signals.load(self.cfg) if r["type"] == "review_final"][-1]["detail"]
         self.assertTrue(detail["moved_after_dispose"])
         self.assertEqual(detail["dispositions"]["fixed"], 2)
-        code, out = quiet(signals.main, self.cfg, ["emit", "--type", "review_final", "--ticket", "T-1"])
+        code, out = quiet(signalcmd.main, self.cfg, ["emit", "--type", "review_final", "--ticket", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("h review final", out)
 
