@@ -10,6 +10,7 @@ from pathlib import Path
 from support import GitRepoCase
 
 import audit
+import retro
 import signals
 import state
 import verdict
@@ -186,7 +187,7 @@ class Cli(AuditCase):
         self.assertEqual((code, result["report_only"]), (1, False))
         rec = [r for r in signals.load(self.cfg) if r["type"] == "run_audit" and r["ticket"] == "T-1"][-1]
         self.assertIn("evidence_missing:G0", rec["detail"]["findings"])
-        self.assertEqual(signals.summarize(signals.load(self.cfg))["run_audits"]["count"], 5)
+        self.assertEqual(retro.summarize(signals.load(self.cfg))["run_audits"]["count"], 5)
 
     def test_in_review_needs_this_audit_at_this_head(self):
         body = self.write("body.md", "no table")
