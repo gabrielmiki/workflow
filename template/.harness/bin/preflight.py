@@ -11,48 +11,33 @@ Optional tools degrade loudly, never silently: a configured worktree tool or rev
 not installed is reported as a warning naming the fallback. So is a tracked file that
 ``.gitignore`` covers: every test run dirties it.
 
-The workspace trust check is a warning too, and read-only: until a human has accepted Claude
-Code's trust dialog for this checkout, a headless ``claude -p`` ignores the project's
-``permissions.allow``. ``h cycle`` works around it with ``--settings``; any other headless
-invocation needs the same flag or a one-time interactive ``claude`` in the checkout.
+The workspace trust check is a warning too, and read-only (``sessions.py``'s
+``headless_trust_warning``): until a human has accepted Claude Code's trust dialog for this
+checkout, a headless ``claude -p`` ignores the project's ``permissions.allow``. ``h cycle`` works
+around it with ``--settings``; any other headless invocation needs the same flag or a one-time
+interactive ``claude`` in the checkout.
 """
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
-from pathlib import Path
 
 import config
 import handoff
 import proc
 import review
 import scope
+import sessions
 import state as state_mod
 
 REQUIRED_TOOLS = ("git", "python3")
 
 
-def claude_state_file() -> Path:
-    """Where Claude Code keeps per-project trust: ``$CLAUDE_CONFIG_DIR/.claude.json`` or ``~/.claude.json``."""
-    base = os.environ.get("CLAUDE_CONFIG_DIR")
-    return Path(base) / ".claude.json" if base else Path.home() / ".claude.json"
-
-
 def _trust(cfg, lines: list[str]) -> None:
     """Warn, never fail: an untrusted workspace drops the project's allow rules in headless runs."""
-    if shutil.which("claude") is None:
-        return
-    try:
-        projects = json.loads(claude_state_file().read_text(encoding="utf-8")).get("projects") or {}
-    except (OSError, ValueError, AttributeError):
-        projects = {}
-    entry = projects.get(str(cfg.root.resolve())) or projects.get(str(cfg.root)) or {}
-    if not (isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True):
-        lines.append("  warn this checkout is not a trusted Claude Code workspace: headless `claude -p` "
-                     "ignores .claude/settings.json allow rules (h cycle passes --settings; "
-                     "otherwise run `claude` here once and accept the trust dialog)")
+    warning = sessions.agent().headless_trust_warning(cfg.root)
+    if warning:
+        lines.append(warning)
 
 
 def _worktree(cfg, lines: list[str]) -> bool:

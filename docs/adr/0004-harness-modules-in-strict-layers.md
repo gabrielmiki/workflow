@@ -33,7 +33,7 @@ below its own. Within a layer, imports are allowed but must not form a cycle.
 | 3 Commands | One module per verb | `ticket`, `actrace`, `scopecheck`, `gate`, `commit`, `mutant`, `verdict`, `audit`, `status`, `review`, `canary`, `pause.ask`, `retro`, `preflight`, `render`, `quiet` |
 | 2 Records | What is on disk | `state`, `signals`, `handoff`, `gates` (ledger), `production`, `config` (load only) |
 | 1 Rules | Pure decisions, no I/O | `scope`, `receipt`, `gates` (required, problems), `proofs`, `pause` (answers, spans), the silence rule |
-| 0 Tools and ports | Helpers and the outside world | `clock`, `proc`, `scan`, `acrun`, `forge`, `tracker`, later `sessions` |
+| 0 Tools and ports | Helpers and the outside world | `clock`, `proc`, `scan`, `acrun`, `forge`, `tracker`, `sessions` |
 
 - **Ports only where projects differ.** The forge, the tracker and the agent sessions
   (`claude -p`, tmux, the worktree tool) each sit behind one module with a small interface,
@@ -71,7 +71,7 @@ flowchart TB
   end
   subgraph L0["0 · Tools and ports"]
     direction LR
-    clock; proc; scan; acrun; forge; tracker; sessions["sessions · later"]
+    clock; proc; scan; acrun; forge; tracker; sessions
   end
   L5 --> L4 --> L3 --> L2 --> L1 --> L0
   guard -. "scope only" .-> scope

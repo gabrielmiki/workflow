@@ -28,7 +28,7 @@ OUT = REPO / "docs" / "architecture.md"
 # Lowest layer first: (key, title, modules). Each module sits where its code is today. A module
 # that ADR-0004 splits across two layers sits where its name stays after the split.
 LAYERS: list[tuple[str, str, list[str]]] = [
-    ("L0", "0 Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker"]),
+    ("L0", "0 Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions"]),
     ("L1", "1 Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L2", "2 Records", ["state", "signals", "handoff", "gates", "production", "config"]),
     ("L3", "3 Commands", ["ticket", "actrace", "scopecheck", "gate", "commit", "mutant", "verdict",

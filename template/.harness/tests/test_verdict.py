@@ -13,6 +13,7 @@ import cycle
 import handoff as handoff_mod
 import preflight
 import render
+import sessions
 import signals
 import state
 import verdict
@@ -231,7 +232,7 @@ class SettingsAndPreflight(GitRepoCase):
         state_file.parent.mkdir()
         self.addCleanup(shutil.rmtree, state_file.parent, True)
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(state_file.parent)}), \
-             mock.patch.object(preflight.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
+             mock.patch.object(sessions.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
             ok, lines = run_preflight(self.cfg)
             self.assertTrue(ok)  # a warning, never a failure
             self.assertIn("not a trusted Claude Code workspace", "\n".join(lines))

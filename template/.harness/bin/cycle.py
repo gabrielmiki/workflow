@@ -18,10 +18,8 @@ Exit 0 only when the ticket reached ``in_review``: an in-run abort also ends the
 the agent's exit code is not success. 124 = the timeout fired, 3 = ended without ``in_review``,
 1 = preflight failed, 2 = usage, anything else = the agent's own exit code.
 
-The project's ``.claude/settings.json`` is passed explicitly with ``--settings``. A headless
-``claude -p`` ignores a project's ``permissions.allow`` until the workspace has been trusted in an
-interactive session, and then every allowed command, ``h`` itself included, waits for an approval
-nobody can give. The hooks run either way; only the allow rules depend on it.
+The agent's command line is ``sessions.py``'s (``headless``): for Claude Code, ``claude -p`` with
+the project's ``.claude/settings.json`` passed explicitly with ``--settings``.
 """
 
 from __future__ import annotations
@@ -38,18 +36,13 @@ import fleet
 import preflight
 import review
 import scan
+import sessions
 import signals
 import state as state_mod
 import status as status_mod
 import tracker
 
-AGENT = "claude"
 REFUSED_MODES = frozenset({"bypassPermissions"})
-
-
-def invocation(ticket: str, max_turns: int, mode: str, settings: str) -> list[str]:
-    return [AGENT, "-p", f"/ticket-run {ticket}", "--permission-mode", mode, "--max-turns", str(max_turns),
-            "--settings", settings]
 
 
 def _show(cfg, ticket: str) -> None:
@@ -115,8 +108,9 @@ def main(cfg, argv: list[str]) -> int:
     if args.preflight_only:
         return 0
 
-    command = invocation(args.ticket, args.max_turns, args.permission_mode,
-                         str(cfg.root / ".claude" / "settings.json"))
+    agent = sessions.agent()
+    command = agent.headless(f"/ticket-run {args.ticket}", permission_mode=args.permission_mode,
+                             max_turns=args.max_turns, settings_path=str(cfg.root / ".claude" / "settings.json"))
     if args.dry_run:
         print(shlex.join(command))
         return 0
@@ -136,7 +130,7 @@ def main(cfg, argv: list[str]) -> int:
               file=sys.stderr)
         return 124
     except FileNotFoundError:
-        print(f"h cycle: {AGENT!r} is not installed", file=sys.stderr)
+        print(f"h cycle: {agent.executable!r} is not installed", file=sys.stderr)
         return 2
 
     if rc != 0:
