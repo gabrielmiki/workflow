@@ -94,53 +94,53 @@ not see them.
 
 ## Each layer
 
-Arrows inside the box are imports between the layer's own modules. Arrows leaving it
-are all its imports of one other layer, collapsed into one, labelled with how many
-imports it stands for; "in fn" counts imports made inside a function only (usually on
-purpose, to keep a hook fast). Dotted: all of them are inside a function. Red: the arrow
-skips a layer or points up, or, inside a layer, it is a known exception.
+Each layer's modules sit in their groups. Arrows inside the box are imports between the
+layer's own modules, except those into a hub (`clock`, `globs`): a hub is a note naming
+the modules of the layer that import it. Arrows leaving the box are all its imports of
+one other layer, collapsed into one, labelled with how many imports it stands for;
+"in fn" counts imports made inside a function only (usually on purpose, to keep a hook
+fast). Dotted: all of them are inside a function. Red: the arrow skips a layer or points
+up, or, inside a layer, it is a known exception.
 
 ### Core
 
 ```mermaid
-flowchart BT
+flowchart TB
   subgraph L0["Core"]
-    clock
-    globs
-    config
-    handoff
-    pause
-    proc
-    acrun
-    forge
-    production
-    proofs
-    receipt
-    scan
-    scope
-    sessions
-    signals
-    state
-    gates
-    tracker
+    direction TB
+    subgraph L0_0["Records"]
+      state
+      signals
+      handoff
+      gates
+      production
+      config
+    end
+    subgraph L0_1["Rules · pure"]
+      scope
+      receipt
+      proofs
+      pause
+    end
+    subgraph L0_2["Ports"]
+      forge
+      tracker
+      sessions
+    end
+    subgraph L0_3["Tools"]
+      clock[["clock · used by 7: gates, pause, proc, production, proofs, signals, state"]]
+      globs[["globs · used by 4: config, production, scope, state"]]
+      proc
+      scan
+      acrun
+    end
   end
   acrun --> proc
-  config --> globs
   forge --> proc
-  gates --> clock
   gates --> proofs
   gates --> state
-  pause --> clock
-  proc --> clock
-  production --> clock
-  production --> globs
   production --> proc
-  proofs --> clock
   proofs --> pause
-  scope --> globs
-  signals --> clock
-  state --> clock
-  state --> globs
   state --> handoff
   state -.-> proofs
   state --> scope
@@ -150,32 +150,43 @@ flowchart BT
 ### Commands
 
 ```mermaid
-flowchart BT
+flowchart TB
   subgraph L1["Commands"]
-    ask
-    context
-    fleet
-    guard
-    lenses
-    mutant
-    render
-    retro
-    scopecheck
-    gate
-    actrace
-    audit
-    commit
-    quiet
-    signalcmd
-    statecmd
-    status
-    review
-    canary
-    preflight
-    cycle
-    ticket
-    verbs
-    verdict
+    direction TB
+    subgraph L1_0["Run a ticket"]
+      ticket
+      preflight
+      retro
+      render
+      statecmd
+      signalcmd
+      verbs
+    end
+    subgraph L1_1["Gates"]
+      actrace
+      scopecheck
+      gate
+      commit
+      mutant
+      quiet
+    end
+    subgraph L1_2["Review and close"]
+      review
+      lenses
+      canary
+      verdict
+      audit
+      status
+      ask
+    end
+    subgraph L1_3["Many tickets"]
+      fleet
+      cycle
+    end
+    subgraph L1_4["Hooks"]
+      guard
+      context
+    end
   end
   L0(["Core"])
   actrace --> gate
