@@ -40,7 +40,6 @@ LAYERS: list[tuple[str, str, list[str]]] = [
 # The imports that break the rule today: (importer, imported, the ADR-0004 move that removes it,
 # or None when no move does yet). Each move deletes its entries; the target is an empty list.
 EXCEPTIONS: list[tuple[str, str, int | None]] = [
-    ("proofs", "gates", 3),
     ("pause", "signals", 4), ("pause", "state", 4),
     ("state", "audit", 5),
     ("config", "actrace", 6), ("config", "fleet", 6), ("config", "review", 6),
