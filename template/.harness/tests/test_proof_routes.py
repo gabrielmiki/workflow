@@ -17,6 +17,7 @@ import mutant
 import proofs
 import signals
 import state
+import statecmd
 import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
@@ -54,7 +55,7 @@ class Routes(RepoCase):
             self.parse(["AC-01=pin+mutant", "AC-02"])  # all or none
 
     def test_cli_records_the_routes(self):
-        code, out, _ = quiet(state.main, self.cfg, ["init", "T-1", "--area", "core", "--allowed-path", "src/**",
+        code, out, _ = quiet(statecmd.main, self.cfg, ["init", "T-1", "--area", "core", "--allowed-path", "src/**",
                                                     "--ac", "AC-01=probe", "--ac", "AC-02=none",
                                                     "--route-reason", f"AC-02={REASON}"])
         self.assertEqual(code, 0)
@@ -62,7 +63,7 @@ class Routes(RepoCase):
         st = state.read(self.cfg, "T-1")
         self.assertEqual((st["proof_routes"], st["route_reasons"]),
                          ({"AC-01": "probe", "AC-02": "none"}, {"AC-02": REASON}))
-        self.assertEqual(quiet(state.main, self.cfg, ["init", "T-2", "--area", "core", "--allowed-path",
+        self.assertEqual(quiet(statecmd.main, self.cfg, ["init", "T-2", "--area", "core", "--allowed-path",
                                                       "src/**", "--ac", "AC-01"])[0], 2)
 
 

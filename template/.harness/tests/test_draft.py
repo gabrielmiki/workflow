@@ -9,6 +9,7 @@ from support import RepoCase
 import scope
 import signals
 import state
+import statecmd
 import status as status_mod
 import verdict
 
@@ -65,8 +66,8 @@ class Draft(RepoCase):
 
     def test_cli(self):
         state.release(self.cfg, "T-1")
-        self.assertEqual(state.main(self.cfg, ["draft", "T-1", "--area", "core", "--handoff", HANDOFF]), 0)
-        self.assertEqual(state.main(self.cfg, ["draft", "T-1", "--area", "core"]), 2)
+        self.assertEqual(statecmd.main(self.cfg, ["draft", "T-1", "--area", "core", "--handoff", HANDOFF]), 0)
+        self.assertEqual(statecmd.main(self.cfg, ["draft", "T-1", "--area", "core"]), 2)
 
 
 class PromptRules(unittest.TestCase):
