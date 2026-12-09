@@ -330,16 +330,9 @@ def _is_main_checkout(path: Path) -> bool:
     return (path / ".git").is_dir()
 
 
-def worktree_tool(cfg) -> tuple[str, str]:
-    """``(configured, used)``: ``[worktree] tool``, and what a slot is made with. A tool that is not
-    installed falls back to ``git worktree``."""
-    tool = (cfg.raw.get("worktree") or {}).get("tool") or "git"
-    return tool, tool if tool == "git" or shutil.which(tool) else "git"
-
-
 def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
     """A fresh slot for ``ticket``: ``(path, lease id)``. Refuses the main checkout."""
-    if worktree_tool(cfg)[1] == "treehouse":
+    if config_mod.worktree_tool(cfg)[1] == "treehouse":
         rc, out = _run(["treehouse", "get", "--lease", "--lease-holder", f"fleet-{ticket}", "--json"], cwd=cfg.root)
         lease = next((json.loads(line) for line in reversed(out.splitlines()) if line.startswith("{")), None)
         if rc != 0 or not lease:

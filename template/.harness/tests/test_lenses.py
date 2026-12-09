@@ -20,6 +20,7 @@ from test_review import PROOF, ReviewCase, quiet
 
 import config
 import canary
+import cycle
 import pause
 import review
 import retro
@@ -259,7 +260,7 @@ class Settings(LensCase):
             with self.subTest(name):
                 # h config and preflight refuse it, with the review's own message; loading the
                 # config does not (the guard loads it on every write and stays light)
-                errors = config.section_errors(self.reload(self.config_text + extra))
+                errors = cycle.section_errors(self.reload(self.config_text + extra))
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn("review.lenses", errors[0])
 

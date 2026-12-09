@@ -107,8 +107,8 @@ is and lists where it still differs.
   4. `pause` splits: its rules stay in layer 1, `ask` (scan, arbiter, record) moves to layer 3.
   5. A `status` command takes `state.set_status`'s preconditions (ADR-0003, unchanged);
      `state` only writes.
-  6. Each module checks its own config section; `h config` and `preflight` collect the checks,
-     and `config` only loads.
+  6. Each module checks its own config section; `cycle` (layer 4) collects the checks for
+     `h config` and preflight, and `config` only loads.
   7. `h review canary` dispatches from `h` to `canary`, which ends the last cycle.
   8. A `tracker` port takes the tracker part of `ticket.sync`.
   9. A `sessions` port, only when a second agent tool must be supported.

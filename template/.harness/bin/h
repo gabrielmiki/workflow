@@ -60,7 +60,9 @@ def main(argv: list[str]) -> int:
 
             print(json.dumps(cfg.raw, indent=2, default=str))
             return 0
-        errors = config.section_errors(cfg)
+        import cycle
+
+        errors = cycle.section_errors(cfg)
         for error in errors:
             print(f"error: {error}", file=sys.stderr)
         if errors:
@@ -85,12 +87,18 @@ def main(argv: list[str]) -> int:
         import signals
 
         return signals.main(_cfg(), rest)
+    if verb == "preflight":
+        import cycle
+        import preflight
+
+        cfg = _cfg()
+        return preflight.main(cfg, rest, cycle.section_errors(cfg))
     if verb == "render":
         import render
 
         return render.main(_cfg(), rest)
     modules = {"trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
-               "verdict": "verdict", "preflight": "preflight",
+               "verdict": "verdict",
                "ticket": "ticket", "gate": "gate", "cycle": "cycle",
                "review": "review", "quiet": "quiet", "mutant": "mutant", "audit": "audit",
                "fleet": "fleet"}

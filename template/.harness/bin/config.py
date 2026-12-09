@@ -11,6 +11,7 @@ warnings for things that are legal but probably a mistake (an unknown section, n
 from __future__ import annotations
 
 import re
+import shutil
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,6 +53,13 @@ DEFAULT_DRAFTS = "work/drafts/"
 def drafts_folder(cfg) -> str:
     """``[fleet] drafts``, repo-relative and ending in ``/`` (``load`` refuses anything else)."""
     return (cfg.raw.get("fleet") or {}).get("drafts", DEFAULT_DRAFTS).rstrip("/") + "/"
+
+
+def worktree_tool(cfg) -> tuple[str, str]:
+    """``(configured, used)``: ``[worktree] tool``, and what a slot is made with. A tool that is not
+    installed falls back to ``git worktree``."""
+    tool = (cfg.raw.get("worktree") or {}).get("tool") or "git"
+    return tool, tool if tool == "git" or shutil.which(tool) else "git"
 
 
 class ConfigError(ValueError):
@@ -270,36 +278,8 @@ def load(root: Path | None = None) -> Config:
     return cfg
 
 
-def section_errors(cfg: Config) -> list[str]:
-    """Errors from each section's own parser, so ``h config`` and preflight catch a bad ``[review]``,
-    ``[review.arbiter]``, ``[fleet]``, scan pattern, ``[tracker]``, AC runner, ``ac.tag`` or ``[mutant]``
-    before the step that reads it.
-
-    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``ticket``, ``acrun``,
-    ``actrace``). ``load`` does not run them: the guard loads the config on every write and must stay light,
-    and a mistake in one of these sections must not block every write.
-    """
-    import acrun
-    import actrace
-    import fleet
-    import review
-    import scan
-    import ticket
-
-    errors = []
-    for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,
-                  ticket.tracker, acrun.settings, actrace.check_tag):
-        try:
-            parse(cfg)
-        except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's
-            errors.append(str(exc))
-        except (OSError, KeyError) as exc:  # the review schema the categories come from
-            errors.append(f"{parse.__module__}.{parse.__name__}: cannot read what it checks against: {exc}")
-    return list(dict.fromkeys(errors))  # the arbiter's parser runs the review's first: one report each
-
-
 def check(cfg: Config) -> list[str]:
-    """Warnings: legal config that is probably a mistake. Errors come from ``load`` and ``section_errors``."""
+    """Warnings: legal config that is probably a mistake. Errors come from ``load`` and ``cycle.section_errors``."""
     warnings = []
     for section in cfg.raw:
         if section not in KNOWN_SECTIONS:
