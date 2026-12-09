@@ -3,7 +3,7 @@
     h state init|draft|show|amend|set-phase|bump|expect|release|active …
 
 ``state.py`` reads and writes the state; this module parses the arguments, calls it and prints
-the result. ``h state set-status`` is not here: ``h`` routes it to ``status.py``, which checks
+the result. ``h state set-status`` is not here: ``verbs`` routes it to ``status.py``, which checks
 the target status's preconditions first.
 """
 

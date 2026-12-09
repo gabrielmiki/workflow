@@ -32,7 +32,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
     ("L0", "Core", ["scope", "receipt", "proofs", "pause",
                     "state", "signals", "handoff", "gates", "production", "config",
                     "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions"]),
-    ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd",
+    ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
                         "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
                         "review", "canary", "verdict", "audit", "status", "ask",
                         "fleet", "cycle", "guard", "context"]),
@@ -45,7 +45,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L0", "Records", ["state", "signals", "handoff", "gates", "production", "config"]),
     ("L0", "Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions"]),
-    ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd"]),
+    ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs"]),
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
     ("L1", "Review and close", ["review", "canary", "verdict", "audit", "status", "ask"]),
     ("L1", "Many tickets", ["fleet", "cycle"]),
@@ -93,10 +93,9 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
 }
 
 # The imports that break the rule today: (importer, imported, the ADR-0005 move that removes it,
-# or None when no move does yet). Each move deletes its entries; the target is an empty list.
-EXCEPTIONS: list[tuple[str, str, int | None]] = [
-    ("h", "config", 4),
-]
+# or None when no move does yet). Empty since move 4: the code keeps the rule. A new entry needs a
+# reason and a move that removes it.
+EXCEPTIONS: list[tuple[str, str, int | None]] = []
 
 
 @dataclass
