@@ -264,7 +264,7 @@ def _activity(cfg, worker: dict) -> datetime.datetime:
     """When the worker last wrote a signal or a transcript line."""
     slot = Path(worker["slot"])
     paths = [_slot_store(cfg, worker)]
-    paths += _agent(cfg).transcripts(slot)
+    paths += _workers(cfg).agent.transcripts(slot)
     times = [p.stat().st_mtime for p in paths if p.is_file()]
     spawned = clock.parse(worker["spawned_at"])
     if not times:
@@ -352,22 +352,22 @@ def _furnish(cfg, slot: Path) -> list[str]:
     return warnings
 
 
-def _agent(cfg, conf: dict | None = None) -> sessions.ClaudeCode:
-    return sessions.agent((conf or settings(cfg))["claude"])
+def _workers(cfg, conf: dict | None = None) -> sessions.Workers:
+    conf = conf or settings(cfg)
+    return sessions.Workers(sessions.agent(conf["claude"]), conf["session"])
 
 
-def _worker_command(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str,
-                    prompt: str, resume: bool = False) -> str:
-    """The worker's command line: the same model, effort, mode and rules at spawn and relaunch."""
+def _start(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str,
+           prompt: str, resume: bool = False) -> str:
+    """Start the worker's window, with the same model, effort, mode and rules at spawn and relaunch;
+    its window id. Raises ``FleetError`` when the terminal cannot open it."""
     rules = WORKER_RULES.format(ticket=ticket, slot=slot, branch=cfg.default_branch, drafts=conf["drafts"])
-    return _agent(cfg, conf).interactive(root=cfg.root, cwd=slot, model=model, effort=effort,
-                                         permission_mode=permission_mode, system_prompt=rules, prompt=prompt,
-                                         resume=resume)
-
-
-def _open_window(cfg, conf: dict, ticket: str, slot, command: str) -> tuple[int, str]:
-    return sessions.open_window(conf["session"], ticket, slot,
-                                {"HARNESS_FLEET_TICKET": ticket, **_agent(cfg, conf).env}, command)
+    try:
+        return _workers(cfg, conf).start(ticket, root=cfg.root, cwd=slot, env={"HARNESS_FLEET_TICKET": ticket},
+                                         model=model, effort=effort, permission_mode=permission_mode,
+                                         system_prompt=rules, prompt=prompt, resume=resume)
+    except sessions.StartError as exc:
+        raise FleetError(str(exc)) from None
 
 
 def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
@@ -399,20 +399,21 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     except FleetError:
         _give_back(cfg, slot, lease_id)
         raise
-    agent = _agent(cfg, conf)
+    workers = _workers(cfg, conf)
+    agent = workers.agent
     if agent.trusted(slot) is False:
         warnings.append(f"{slot} is not under a folder {agent.label} trusts: the window will open on the trust "
                         "dialog (a `trust` event); the human accepts it with "
-                        f"`tmux attach -t {conf['session']}`")
+                        f"`{workers.attach}`")
     model = conf["model"] if model is None else model
     effort = conf["effort"] if effort is None else effort
-    command = _worker_command(cfg, conf, ticket, slot, model, effort, permission_mode, f"/ticket-run {ticket}")
-    rc, out = _open_window(cfg, conf, ticket, slot, command)
-    if rc != 0:
+    try:
+        window = _start(cfg, conf, ticket, slot, model, effort, permission_mode, f"/ticket-run {ticket}")
+    except FleetError:
         _give_back(cfg, slot, lease_id)
-        raise FleetError(f"tmux could not open a window: {out.strip()[-300:]}")
+        raise
     worker = {
-        "ticket": ticket, "slot": str(slot), "lease_id": lease_id, "window": out.strip().splitlines()[-1],
+        "ticket": ticket, "slot": str(slot), "lease_id": lease_id, "window": window,
         "model": model, "effort": effort, "permission_mode": permission_mode,
         "spawned_at": clock.now().isoformat(timespec="seconds"),
         # Spawn order within one second (spawned_at has no finer grain); a registry from before has none.
@@ -423,7 +424,7 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     }
     registry["workers"][ticket] = worker
     _save(cfg, registry)
-    return {**worker, "warnings": warnings, "attach": f"tmux attach -t {conf['session']}"}
+    return {**worker, "warnings": warnings, "attach": workers.attach}
 
 
 # ── watch ────────────────────────────────────────────────────────────────────────────
@@ -480,8 +481,7 @@ def _trust_prompt(cfg, worker: dict, records: list[dict]) -> dict | None:
     """The window waits on the trust dialog. Looked for only before the worker's first signal."""
     if worker.get("trust_reported") or any(r.get("ticket") == worker["ticket"] for r in records):
         return None
-    pane = sessions.capture(worker["window"])
-    if pane is None or not _agent(cfg).on_trust_dialog(pane):
+    if not _workers(cfg).on_trust_dialog(worker["window"]):
         return None
     worker["trust_reported"] = True
     return {"event": "trust", "detail": {"window": worker["window"], "slot": worker["slot"]}}
@@ -581,7 +581,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         if found is None:
             found = _trust_prompt(cfg, worker, records)
         if found is None:
-            windows = sessions.windows() if windows is None else windows
+            windows = _workers(cfg).alive() if windows is None else windows
             if worker["window"] not in windows:
                 worker["state"] = "dead"
                 found = {"event": "dead", "detail": {"window": worker["window"]}}
@@ -652,7 +652,7 @@ def watch(cfg, interval: int, silent_minutes: int, once: bool) -> dict:
 
 
 def status(cfg) -> dict:
-    windows = sessions.windows()
+    windows = _workers(cfg).alive()
     rows = []
     for ticket, worker in sorted(load(cfg)["workers"].items()):
         if worker["state"] == "retired":
@@ -715,7 +715,7 @@ def answer(cfg, ticket: str, ref: str, text: str | None, resend: bool) -> dict:
         inbox.parent.mkdir(parents=True, exist_ok=True)
         inbox.write_text(f"# Answer to {ref} ({ticket}), {clock.now().isoformat(timespec='seconds')}\n\n{text.strip()}\n",
                          encoding="utf-8")
-    delivered = sessions.type_line(worker["window"], f"FLEET ANSWER {ref}: {_one_line(text)} (full text: {inbox})")
+    delivered = _workers(cfg).send(worker["window"], f"FLEET ANSWER {ref}: {_one_line(text)} (full text: {inbox})")
     out = {"ticket": ticket, "ref": ref, "inbox": str(inbox), "delivered": delivered}
     if not delivered:
         out["next"] = f"the answer is recorded; check `h fleet status`, then `h fleet answer {ticket} --ref {ref} --resend`"
@@ -726,7 +726,7 @@ def tell(cfg, ticket: str, text: str) -> dict:
     if not text.strip():
         raise FleetError("give the instruction with --text")
     worker = _worker(load(cfg), ticket)
-    return {"ticket": ticket, "delivered": sessions.type_line(worker["window"], f"FLEET {text}")}
+    return {"ticket": ticket, "delivered": _workers(cfg).send(worker["window"], f"FLEET {text}")}
 
 
 # ── a stuck worker: inspect, interrupt, relaunch ─────────────────────────────────────
@@ -741,13 +741,14 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     mine = [r for r in records if r.get("ticket") == ticket]
     question = _open_question(cfg, records, ticket)
     history = state.get("phase_history") or []
-    alive = worker["window"] in sessions.windows()
+    workers = _workers(cfg)
+    alive = worker["window"] in workers.alive()
     rc, out = _run(["git", "status", "--porcelain", "--branch"], cwd=slot)
     porcelain = out.splitlines() if rc == 0 else []
     rc_ahead, ahead = _run(["git", "log", "--oneline", "@{upstream}..HEAD"], cwd=slot)
     pane = None
     if alive:
-        text = sessions.capture(worker["window"], lines)
+        text = workers.screen(worker["window"], lines)
         pane = "\n".join(text.rstrip().splitlines()[-lines:]) if text is not None else None
     since = history[-1].get("at") if history else None
     return {
@@ -770,7 +771,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
 
 def interrupt(cfg, ticket: str) -> dict:
     worker = _worker(load(cfg), ticket)
-    return {"ticket": ticket, "delivered": sessions.press(worker["window"], _agent(cfg).interrupt_key)}
+    return {"ticket": ticket, "delivered": _workers(cfg).interrupt(worker["window"])}
 
 
 def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
@@ -778,7 +779,7 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
     conf = settings(cfg)
     registry = load(cfg)
     worker = _worker(registry, ticket)
-    if worker["window"] in sessions.windows():
+    if worker["window"] in _workers(cfg, conf).alive():
         raise FleetError(f"{ticket}'s window is alive: a live agent still owns the slot. Use `tell`, or "
                          "`interrupt` first; relaunch is for a dead window only")
     current = (_state(cfg, worker) or {}).get("status")
@@ -791,12 +792,9 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
         raise FleetError(f"{ticket} died after a relaunch already: report it to the human as blocked, with both "
                          "phases. Another start only on the human's word: h fleet relaunch --force")
     message = RELAUNCH.format(ticket=ticket)
-    command = _worker_command(cfg, conf, ticket, slot, worker.get("model", ""), worker.get("effort", ""),
-                              worker.get("permission_mode", conf["permission_mode"]), message, resume=not fresh)
-    rc, out = _open_window(cfg, conf, ticket, slot, command)
-    if rc != 0:
-        raise FleetError(f"tmux could not open a window: {out.strip()[-300:]}")
-    worker.update(window=out.strip().splitlines()[-1], state="active", relaunches=worker.get("relaunches", 0) + 1,
+    window = _start(cfg, conf, ticket, slot, worker.get("model", ""), worker.get("effort", ""),
+                    worker.get("permission_mode", conf["permission_mode"]), message, resume=not fresh)
+    worker.update(window=window, state="active", relaunches=worker.get("relaunches", 0) + 1,
                   silent_at=None, silent_count=0)
     _save(cfg, registry)
     return {"ticket": ticket, "slot": str(slot), "window": worker["window"], "relaunches": worker["relaunches"],
@@ -824,7 +822,8 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
         raise FleetError(f"{ticket} is not waiting at a checkpoint: compact only after its `checkpoint` event")
     name = (checkpoint.get("detail") or {}).get("name")
     if not continue_only:
-        if not sessions.type_line(worker["window"], _agent(cfg).compact):
+        workers = _workers(cfg)
+        if not workers.compact(worker["window"]):
             return 1, {"ticket": ticket, "checkpoint": name, "compacted": False, "continued": False}
         waited = 0
         while not resumed and waited < timeout:
@@ -835,7 +834,7 @@ def compact(cfg, ticket: str, timeout: int, interval: int, continue_only: bool) 
         return 1, {"ticket": ticket, "checkpoint": name, "compacted": False, "continued": False,
                    "next": f"no compaction_resumed signal in {store}: look at the window, then "
                            f"`h fleet compact {ticket} --continue-only` once it is recorded"}
-    continued = sessions.type_line(worker["window"], CONTINUE)
+    continued = _workers(cfg).send(worker["window"], CONTINUE)
     return (0 if continued else 1), {"ticket": ticket, "checkpoint": name, "compacted": True, "continued": continued}
 
 
@@ -901,7 +900,7 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
     refused = _save_drafts(cfg, slot, drafts)
     if refused:
         return 1, {"error": refused}
-    sessions.close(worker["window"])
+    _workers(cfg).stop(worker["window"])
     worker["state"] = "dead"
     for rel in drafts:  # moved, not copied: the returned slot keeps no second copy
         (slot / rel).unlink(missing_ok=True)

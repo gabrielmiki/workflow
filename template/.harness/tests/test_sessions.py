@@ -54,3 +54,29 @@ class ClaudeCodeCommands(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkersStart(unittest.TestCase):
+    """``Workers.start``: the one call fleet makes to open a worker; tmux stays behind it."""
+
+    def setUp(self):
+        self.workers = sessions.Workers(sessions.agent(), "toy-fleet")
+        self.kw = dict(root=Path("/repo"), cwd="/repo/slot", env={"HARNESS_FLEET_TICKET": "T-1"}, model="m",
+                       effort="e", permission_mode="acceptEdits", system_prompt="rules", prompt="/ticket-run T-1")
+
+    def test_it_returns_the_window_id_and_adds_the_agent_env(self):
+        with mock.patch.object(sessions, "_open_window", return_value=(0, "noise\n@7\n")) as opened:
+            self.assertEqual(self.workers.start("T-1", **self.kw), "@7")
+        session, name, cwd, env, command = opened.call_args.args
+        self.assertEqual((session, name, cwd), ("toy-fleet", "T-1", "/repo/slot"))
+        self.assertEqual(env, {"HARNESS_FLEET_TICKET": "T-1", **sessions.agent().env})
+        self.assertIn("/ticket-run T-1", command)
+
+    def test_a_failed_open_raises_start_error_with_the_output(self):
+        with mock.patch.object(sessions, "_open_window", return_value=(1, "no server running")):
+            with self.assertRaises(sessions.StartError) as caught:
+                self.workers.start("T-1", **self.kw)
+        self.assertEqual(str(caught.exception), "tmux could not open a window: no server running")
+
+    def test_attach_names_the_session(self):
+        self.assertEqual(self.workers.attach, "tmux attach -t toy-fleet")
