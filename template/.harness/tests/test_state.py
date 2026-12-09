@@ -8,6 +8,7 @@ from support import BIN, RepoCase
 
 import signals
 import state
+import statecmd
 import status as status_mod
 
 REASON = "AC-01 needs the shared helper that the spec could not have foreseen"
@@ -23,7 +24,7 @@ class StateCase(RepoCase):
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = state.main(self.cfg, list(argv))
+            code = statecmd.main(self.cfg, list(argv))
         return code, out.getvalue(), err.getvalue()
 
 

@@ -76,9 +76,9 @@ def main(argv: list[str]) -> int:
             import status
 
             return status.main(_cfg(), rest[1:])
-        import state
+        import statecmd
 
-        return state.main(_cfg(), rest)
+        return statecmd.main(_cfg(), rest)
     if verb == "signal":
         if rest[:1] == ["summary"]:
             import retro
