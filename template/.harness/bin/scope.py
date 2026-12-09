@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from globs import glob_to_re, matches_any
+import globs as globs_mod
 
 #: ``in_review`` is the PR-review correction batch: still the ticket's code and scope.
 ARMED_STATUSES = frozenset({"in_progress", "in_review"})
@@ -46,7 +46,7 @@ def may_overlap(first: str, second: str) -> bool:
     """Whether one file can be in both globs. Over-reports two wildcards under one folder on
     purpose."""
     a, b = (g + "**" if g.endswith("/") else g for g in (first.strip(), second.strip()))
-    if a == b or glob_to_re(a).match(b) or glob_to_re(b).match(a):
+    if a == b or globs_mod.glob_to_re(a).match(b) or globs_mod.glob_to_re(b).match(a):
         return True
     if _WILD.search(a) and _WILD.search(b):
         pa, pb = _WILD.split(a, maxsplit=1)[0], _WILD.split(b, maxsplit=1)[0]
@@ -68,19 +68,19 @@ def samples_for(pattern: str) -> tuple[str, ...]:
     out = []
     for filler in ("x", "x.md", "x.py"):
         sample = base.replace("**/", "").replace("**", filler).replace("*", filler).replace("?", "x")
-        if glob_to_re(pattern).match(sample):
+        if globs_mod.glob_to_re(pattern).match(sample):
             out.append(sample)
     return tuple(dict.fromkeys(out))
 
 
 def reaches_deny(pattern: str, deny) -> str | None:
     """A denied path (or pattern) that glob ``pattern`` would grant, or ``None``."""
-    compiled = glob_to_re(pattern)
+    compiled = globs_mod.glob_to_re(pattern)
     for denied in deny:
         for sample in samples_for(denied):
             if compiled.match(sample):
                 return sample
-    return matches_any(pattern, deny)
+    return globs_mod.matches_any(pattern, deny)
 
 
 # ── the scope ────────────────────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ def classify(cfg, state: dict | None, path: str) -> Placement:
     """
     for kind, patterns in ((FOUNDATION, cfg.foundation), (HARNESS, cfg.harness),
                            (EVIDENCE, cfg.always_allow), (IN_SCOPE, globs(state))):
-        matched = matches_any(path, patterns)
+        matched = globs_mod.matches_any(path, patterns)
         if matched is not None:
             return Placement(kind, matched)
     return Placement(OUT_OF_SCOPE, None)
