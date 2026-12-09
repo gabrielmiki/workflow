@@ -8,7 +8,8 @@ The edges come from the code (``ast``), never from memory. The rest is kept by h
 the layer of each module; ``GROUPS``, its group inside the layer; ``DESCRIPTIONS``; and
 ``EXCEPTIONS``, the imports that break the rule today. The rule: a module imports from the layer
 directly below its own, or from its own layer without closing a cycle; a module of the Rules group
-imports only other rules and ``PURE_ALLOWED``.
+imports only other rules and ``PURE_ALLOWED``; inside its layer, a module of a group named in
+``GROUP_IMPORTS`` imports only the groups listed there.
 
 The check fails on an import that breaks the rule and is not an exception, on an exception that
 no longer breaks it (so the list only shrinks), on a module with no layer or, in a layer that has
@@ -39,12 +40,14 @@ LAYERS: list[tuple[str, str, list[str]]] = [
     ("L2", "Entry", ["h"]),
 ]
 
-# The groups inside a layer, for reading only: (layer key, title, modules). In a layer that has
-# groups, every module is in exactly one. Imports between groups of one layer are free.
+# The groups inside a layer: (layer key, title, modules), drawn in this order. In a layer that has
+# groups, every module is in exactly one. Each sits where its code is today: `gates` and
+# `production` move to Rules with #53 and #52.
 GROUPS: list[tuple[str, str, list[str]]] = [
-    ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L0", "Records", ["state", "signals", "handoff", "gates", "production", "config"]),
-    ("L0", "Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
+    ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
+    ("L0", "Ports", ["forge", "tracker", "sessions"]),
+    ("L0", "Tools", ["clock", "globs", "proc", "scan", "acrun"]),
     ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs"]),
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
     ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
@@ -55,6 +58,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
 # The group whose modules must stay pure, and what they may import besides each other.
 PURE_GROUP = "Rules"
 PURE_ALLOWED = {"clock", "globs"}
+
+# The groups whose imports inside their layer are ruled (ADR-0005): group -> the groups it may
+# import. A group not named here (the Commands groups) imports any group of its layer.
+GROUP_IMPORTS: dict[str, set[str]] = {
+    "Records": {"Records", "Rules", "Tools"},
+    "Ports": {"Tools"},
+    "Tools": {"Tools"},
+}
 
 # What each layer and group holds, and when a module belongs there (ADR-0005).
 DESCRIPTIONS: dict[str, tuple[str, str]] = {
@@ -78,18 +89,23 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                      "It coordinates more than one ticket or session."),
     "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks.",
               "A hook calls it, and it must stay cheap to import."),
-    "Core": ("What the commands work with.",
+    "Core": ("What the commands work with, in four groups: each imports only the groups below "
+             "it, and nothing in Core imports a port.",
              "Commands use it, and it knows no verb."),
     "Rules": ("Pure decisions: what a scope allows, which head must be merged, whether a proof "
               "held, what a pause answer means.",
               "It can be tested without a disk. Checked: it imports only other rules, `clock` and "
               "`globs`."),
-    "Records": ("The harness's files: ticket state, the signal log, the handoff, the gate ledger, "
-                "production commits, the config. Each has one writer.",
-                "It reads or writes one harness file and decides nothing beyond that file's format."),
-    "Tools and ports": ("Time, shell and git, path globs, the secret scan, the AC runner, and the "
-                        "three ports a project can swap: `forge`, `tracker`, `sessions`.",
-                        "It knows no harness concept."),
+    "Records": ("The harness's files: ticket state, the signal log, the handoff, the config. Each "
+                "has one writer. `gates` and `production` own no file and move to Rules (#53, #52).",
+                "It reads or writes one harness file and decides nothing beyond that file's format. "
+                "Checked: it imports only Records, Rules and Tools."),
+    "Ports": ("The three places a project can swap: where PRs live (`forge`), where tickets are "
+              "mirrored (`tracker`), the agent sessions (`sessions`).",
+              "Projects differ in the outside program behind it. Checked: it imports only Tools."),
+    "Tools": ("Time, path globs, shell and git, the secret scan, the AC runner.",
+              "Every group may use it. Checked: it imports only other tools. (`proc` also keeps "
+              "the run records until #51.)"),
 }
 
 # The imports that break the rule today: (importer, imported, the ADR-0005 move that removes it,
@@ -190,11 +206,13 @@ def reaches(graph: dict[str, set[str]], src: str, dst: str) -> bool:
 
 def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | None = None,
           exceptions: list[tuple[str, str, int | None]] | None = None,
-          groups: list[tuple[str, str, list[str]]] | None = None) -> list[str]:
+          groups: list[tuple[str, str, list[str]]] | None = None,
+          group_imports: dict[str, set[str]] | None = None) -> list[str]:
     """Every way the code breaks the layer rule, beyond the listed exceptions; empty when it keeps it."""
     layers = LAYERS if layers is None else layers
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     groups = GROUPS if groups is None else groups
+    group_imports = GROUP_IMPORTS if group_imports is None else group_imports
     lay = layer_of(layers)
     errs = [f"module {m} has no layer in LAYERS" for m in sorted(set(mods) - set(lay))]
     errs += [f"LAYERS lists {m}, which does not exist" for m in sorted(set(lay) - set(mods))]
@@ -230,6 +248,11 @@ def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | No
         if m in pure and t not in pure | PURE_ALLOWED:
             errs.append(f"{m} ({PURE_GROUP}) imports {t}: a rule imports only other rules, "
                         f"{', '.join(sorted(PURE_ALLOWED))}")
+    for m, t, _ in edges(mods):
+        g = group.get(m)
+        if lay[m] == lay[t] and g in group_imports and group.get(t) not in group_imports[g]:
+            errs.append(f"{m} ({g}) imports {t} ({group.get(t)}): {g} imports only "
+                        f"{', '.join(sorted(group_imports[g]))}")
     kept = {m: {t for t in ts if (m, t) not in listed and lay[t] <= lay[m]}
             for m, ts in graph.items()}
     for comp in components(kept):
@@ -367,8 +390,9 @@ def render(mods: dict[str, Module]) -> str:
         "The harness's modules (`template/.harness/bin/`) in the three layers of ADR-0005, as the",
         "code is today. A module imports from the layer directly below its own, or from its own layer",
         "without closing a cycle; a module of the Rules group imports only other rules, `clock` and",
-        "`globs`. The ADR holds the designed view; this file shows the code, and its known exceptions",
-        "are where the two still differ.",
+        "`globs`. In Core, each group imports only the groups below it: Records imports Records,",
+        "Rules and Tools; Ports and Tools import only Tools. The ADR holds the designed view; this",
+        "file shows the code, and its known exceptions are where the two still differ.",
         "",
         "Four views, from coarse to fine: the layers and their groups, each layer on its own, the full",
         "import matrix, and a table of every module. Then the known exceptions and the cycles.",
