@@ -101,6 +101,9 @@ class LocalReview(ReviewCase):
         code, out = quiet(review.main, self.cfg, ["review", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("runs only on a ticket in_review", out)
+        with self.assertRaises(review.ReviewError) as caught:  # review's own refusal, not the state's
+            review.review(self.cfg, None, "T-1", 1)
+        self.assertNotIsInstance(caught.exception, state.StateError)
 
     def test_failures_block_and_never_mean_no_findings(self):
         for ctrl, fragment in [({"exit": 3}, "reviewer exited 3"),
