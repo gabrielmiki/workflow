@@ -24,6 +24,7 @@ import fleet
 import gate
 import quiet as quiet_cmd
 import sessions
+import signalcmd
 import signals
 import state
 import status as status_mod
@@ -724,7 +725,7 @@ class FourthRunFixes(FleetCase):
                           record["detail"]["minutes"]), ("T-9", "tests", 0, 0))
         err = io.StringIO()
         with redirect_stderr(err):  # owned: the CLI refuses a hand emit
-            code = quiet(signals.main, self.cfg, ["emit", "--type", "gate_run", "--ticket", "T-9"])[0]
+            code = quiet(signalcmd.main, self.cfg, ["emit", "--type", "gate_run", "--ticket", "T-9"])[0]
         self.assertEqual(code, 2)
 
     def test_a_long_gate_check_leaves_a_gate_run(self):

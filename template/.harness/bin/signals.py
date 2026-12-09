@@ -10,7 +10,8 @@ only way in is this module, and it only appends.
   is not rewritten; a ``resolution`` record referencing it is appended and :func:`load`
   folds the pair. A block that was amended means the scope was too narrow; a block that was
   never amended means the agent drifted. Same event, opposite lessons.
-* **Never raises into a CLI caller.** :func:`main` turns every failure into exit 2.
+* **Never raises into a CLI caller.** ``h signal`` (``signalcmd.main``) turns every failure into
+  exit 2.
 * **The retro counts elsewhere.** ``h signal summary`` is ``retro.py``: it reads this store.
 
 (The file is ``signals.py``, not ``signal.py``, so it never shadows the stdlib module.)
@@ -18,7 +19,6 @@ only way in is this module, and it only appends.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -229,65 +229,3 @@ def load(cfg, stores=None) -> list[dict]:
         rec["resolved_at"] = answer.get("at") if answer else rec.get("resolved_at")
         folded.append(rec)
     return folded
-
-
-def _parse_kv(pairs: list[str]) -> dict:
-    detail = {}
-    for pair in pairs:
-        key, sep, value = pair.partition("=")
-        if not sep or not key:
-            raise SignalError(f"--kv expects key=value, got {pair!r}")
-        detail[key] = value
-    return detail
-
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="h signal", description="append-only harness signal store",
-                                     epilog="h signal summary: the retro counts, from retro.py")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    emit_p = sub.add_parser("emit", help="append one signal record")
-    emit_p.add_argument("--type", dest="event_type", required=True)
-    emit_p.add_argument("--ticket", required=True)
-    emit_p.add_argument("--phase", default=None)
-    emit_p.add_argument("--detail-json", default=None)
-    emit_p.add_argument("--kv", action="append", default=[], metavar="KEY=VALUE")
-    res_p = sub.add_parser("resolve", help="record how an earlier signal turned out")
-    res_p.add_argument("--ref", required=True)
-    res_p.add_argument("--as", dest="resolution", required=True)
-    tail_p = sub.add_parser("tail", help="print the most recent records")
-    tail_p.add_argument("-n", type=int, default=20)
-    return parser
-
-
-def main(cfg, argv: list[str]) -> int:
-    """CLI entry point. Never raises: hooks and wrappers depend on that."""
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit:
-        return 2
-    try:
-        if args.cmd == "emit":
-            if args.event_type in OWNED_TYPES:
-                raise SignalError(
-                    f"{args.event_type} is emitted only by {OWNED_TYPES[args.event_type]}; "
-                    "a hand emit would double-count it"
-                )
-            detail = _parse_kv(args.kv)
-            if args.detail_json:
-                extra = json.loads(args.detail_json)
-                if not isinstance(extra, dict):
-                    raise SignalError("--detail-json must be a JSON object")
-                detail.update(extra)
-            print(emit(cfg, args.event_type, args.ticket, phase=args.phase, detail=detail)["id"])
-        elif args.cmd == "resolve":
-            print(resolve(cfg, args.ref, args.resolution)["id"])
-        else:
-            for rec in load(cfg)[-args.n :]:
-                print(json.dumps(rec, ensure_ascii=False, sort_keys=True))
-    except SignalError as exc:
-        print(f"h signal: {exc}", file=sys.stderr)
-        return 2
-    except Exception as exc:  # a broken store must not take down the caller
-        print(f"h signal: could not write signal ({exc})", file=sys.stderr)
-        return 2
-    return 0

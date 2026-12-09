@@ -13,6 +13,7 @@ import proc
 import quiet
 import render
 import retro
+import signalcmd
 import signals
 import state
 import verdict
@@ -105,7 +106,7 @@ class Phases(RepoCase):
         self.assertEqual(moves, [(None, "normalize"), ("normalize", "red"), ("red", "normalize")])
 
     def test_phase_is_owned_and_records_carry_checkout_and_session(self):
-        self.assertEqual(run(signals.main, self.cfg, ["emit", "--type", "phase", "--ticket", "T-1"])[0], 2)
+        self.assertEqual(run(signalcmd.main, self.cfg, ["emit", "--type", "phase", "--ticket", "T-1"])[0], 2)
         rec = signals.emit(self.cfg, "gate_failure", "T-1", session_id="s-1")
         self.assertEqual((rec["checkout"], rec["session_id"]), (self.root.name, "s-1"))
 

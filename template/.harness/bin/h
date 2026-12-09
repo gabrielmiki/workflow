@@ -84,9 +84,9 @@ def main(argv: list[str]) -> int:
             import retro
 
             return retro.main(_cfg(), rest[1:])
-        import signals
+        import signalcmd
 
-        return signals.main(_cfg(), rest)
+        return signalcmd.main(_cfg(), rest)
     if verb == "review" and rest[:1] == ["canary"]:
         import canary
 
