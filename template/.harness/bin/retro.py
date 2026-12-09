@@ -25,6 +25,10 @@ import signals
 THIN_RECORDS, THIN_TICKETS = 30, 3
 
 
+class RetroError(Exception):
+    """The summary refused its own arguments: a ``--store`` that is not a file."""
+
+
 def _ts(value: str | None) -> datetime.datetime | None:
     try:
         return clock.parse(value) if value else None
@@ -255,11 +259,11 @@ def main(cfg, argv: list[str]) -> int:
         stores = [Path(p) for p in args.store] or None
         for store in stores or []:
             if not store.is_file():
-                raise signals.SignalError(f"--store {store}: no such file")
+                raise RetroError(f"--store {store}: no such file")
         selector = {"last": args.last, "since": args.since,
                     "tickets": args.tickets.split(",") if args.tickets else None}
         print(json.dumps(summarize(signals.load(cfg, stores), **selector), indent=2, ensure_ascii=False))
-    except signals.SignalError as exc:
+    except (RetroError, signals.SignalError) as exc:
         print(f"h signal: {exc}", file=sys.stderr)
         return 2
     except Exception as exc:  # a broken store must not take down the caller
