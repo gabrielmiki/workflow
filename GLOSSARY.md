@@ -163,6 +163,17 @@ A point in a run where compaction is safe (C1 before RED, C3 before close).
 A per-ticket account of wall-clock time: the whole run, the human's waits on pauses, and the
 unexplained gaps listed for a human to label. Time by phase is the retro's summary, not the scorecard.
 
+## Harness code
+
+**Layer**:
+One of the six levels the modules of `.harness/bin/` sit in, from 0 (tools and ports) to 5
+(entry). A module imports only from a lower layer, or from its own without closing a cycle
+(ADR-0004).
+
+**Port**:
+The one module that stands for an outside tool that differs between projects: the forge, the
+tracker or the agent sessions. A project swaps the tool behind it without changing the rest.
+
 ## Reference project
 
 **refproj**:
