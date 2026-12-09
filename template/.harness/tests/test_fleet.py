@@ -11,6 +11,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -20,6 +21,8 @@ from support import GitRepoCase
 import clock
 import config
 import fleet
+import gate
+import quiet as quiet_cmd
 import signals
 import state
 
@@ -699,19 +702,39 @@ class FourthRunFixes(FleetCase):
             self.assertEqual(fleet.proc.runs(self.cfg, root=self.root), [run])
         self.assertEqual(fleet.proc.runs(self.cfg), [])
 
-    def test_a_long_run_leaves_a_marker_then_a_gate_run(self):
+    def test_a_run_hands_back_its_minutes_and_records_nothing(self):
         state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
-        with mock.patch.object(fleet.proc, "GATE_RUN_MINUTES", 0):
-            with fleet.proc.running(self.cfg, "full:full") as run:
-                self.assertEqual(len(list(fleet.proc.running_dir(self.cfg).glob("*.json"))), 1)
-                run.rc = 0
+        with fleet.proc.running(self.cfg, "full:full") as run:
+            self.assertEqual(len(list(fleet.proc.running_dir(self.cfg).glob("*.json"))), 1)
+            run.rc = 0
         self.assertEqual(list(fleet.proc.running_dir(self.cfg).glob("*.json")), [])
+        self.assertEqual(run.minutes, 0)
+        self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "gate_run"], [])
+
+    def test_a_long_quiet_run_leaves_a_gate_run(self):
+        state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
+        with mock.patch.object(gate, "GATE_RUN_MINUTES", 0):
+            code = quiet(quiet_cmd.run, self.cfg, "tests", [sys.executable, "-c", "pass"])[0]
+        self.assertEqual(code, 0)
         (record,) = [r for r in signals.load(self.cfg) if r["type"] == "gate_run"]
-        self.assertEqual((record["ticket"], record["detail"]["name"], record["detail"]["rc"]), ("T-9", "full:full", 0))
+        self.assertEqual((record["ticket"], record["detail"]["name"], record["detail"]["rc"],
+                          record["detail"]["minutes"]), ("T-9", "tests", 0, 0))
         err = io.StringIO()
         with redirect_stderr(err):  # owned: the CLI refuses a hand emit
             code = quiet(signals.main, self.cfg, ["emit", "--type", "gate_run", "--ticket", "T-9"])[0]
         self.assertEqual(code, 2)
+
+    def test_a_long_gate_check_leaves_a_gate_run(self):
+        state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
+        checks = [("x", f"{shlex.quote(sys.executable)} -c 'raise SystemExit(3)'", "")]
+        with mock.patch.object(gate, "GATE_RUN_MINUTES", 0):
+            red = quiet(lambda: gate.run_checks(self.cfg, "T-9", None, checks, marker="commit",
+                                                source="h commit"))[0]
+        self.assertEqual(red, ["x"])
+        (record,) = [r for r in signals.load(self.cfg) if r["type"] == "gate_run"]
+        self.assertEqual({k: record["detail"][k] for k in ("name", "rc", "minutes")},
+                         {"name": "commit:x", "rc": 3, "minutes": 0})
+        self.assertIn("started", record["detail"])
 
     def test_the_scorecard_counts_late_answers_and_gate_runs(self):
         start = datetime.datetime(2026, 11, 25, 9, 0, tzinfo=datetime.UTC)
