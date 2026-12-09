@@ -14,8 +14,8 @@ from __future__ import annotations
 import datetime
 
 import clock
+import globs
 import proc
-import scope
 
 DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
 
@@ -30,8 +30,8 @@ def non_production(cfg) -> list[str]:
 
 def is_production(cfg, path: str) -> bool:
     test_globs = (cfg.raw.get("paths") or {}).get("test_globs", [])
-    return not (scope.matches_any(path, test_globs) or scope.matches_any(path, cfg.always_allow)
-                or scope.matches_any(path, cfg.deny_all) or scope.matches_any(path, non_production(cfg)))
+    return not (globs.matches_any(path, test_globs) or globs.matches_any(path, cfg.always_allow)
+                or globs.matches_any(path, cfg.deny_all) or globs.matches_any(path, non_production(cfg)))
 
 
 def _commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:

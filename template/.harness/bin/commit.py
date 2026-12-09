@@ -38,6 +38,7 @@ import sys
 import actrace
 import gate
 import proc
+import globs
 import scope
 import signals
 import state as state_mod
@@ -68,7 +69,7 @@ DEFAULT_CAUSE = {"light": "lint", "typecheck": "type"}
 
 def _selected(kind: str, gates: dict, files: list[str]):
     for index, entry in enumerate(proc.entries(gates.get(kind), f"gates.{kind}")):
-        if entry["when"] and not any(scope.matches_any(f, entry["when"]) for f in files):
+        if entry["when"] and not any(globs.matches_any(f, entry["when"]) for f in files):
             continue
         yield index, entry
 
