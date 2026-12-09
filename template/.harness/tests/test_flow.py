@@ -15,6 +15,7 @@ import commit
 import gate
 import scopecheck
 import state
+import status as status_mod
 import ticket
 import actrace as trace
 import verdict
@@ -80,7 +81,7 @@ class DryRun(GitRepoCase):
         # /ticket-close
         ok("scope at close", quiet(scopecheck.main, self.cfg, ["T-1", "--base", "main"]))
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
 
         final = state.read(self.cfg, "T-1")
         self.assertEqual(final["status"], "in_review")

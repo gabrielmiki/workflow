@@ -12,6 +12,7 @@ import forge as forge_mod
 import review
 import signals
 import state
+import status as status_mod
 
 FAKE_REVIEWER = r'''import json, os, re, sys
 prompt = sys.stdin.read()
@@ -72,7 +73,7 @@ class ReviewCase(GitRepoCase):
         self.commit_all("feat: a")
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
 
     def control(self, **ctrl):
         self.ctrl.write_text(json.dumps(ctrl))
@@ -96,7 +97,7 @@ class LocalReview(ReviewCase):
         self.assertEqual(len((self.root / "ctrl.json.calls").read_text()), 1)
 
     def test_requires_in_review(self):
-        state.set_status(self.cfg, "T-1", "aborted", reason="x")
+        status_mod.set_status(self.cfg, "T-1", "aborted", reason="x")
         code, out = quiet(review.main, self.cfg, ["review", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("runs only on a ticket in_review", out)

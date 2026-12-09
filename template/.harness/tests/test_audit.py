@@ -13,6 +13,7 @@ import audit
 import retro
 import signals
 import state
+import status as status_mod
 import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
@@ -195,13 +196,13 @@ class Cli(AuditCase):
         self.write("src/app/late.py", "x = 1\n")
         self.commit_all("a commit after the audit")
         with self.assertRaises(state.StateError) as caught:
-            state.set_status(self.cfg, "T-1", "in_review")
+            status_mod.set_status(self.cfg, "T-1", "in_review")
         self.assertIn("not on HEAD", str(caught.exception))
         self.cli("T-1", "--pr-body", str(body), "--base", "main", "--report-only")
         with self.assertRaises(state.StateError):  # asked for: it does not pass
-            state.set_status(self.cfg, "T-1", "in_review")
+            status_mod.set_status(self.cfg, "T-1", "in_review")
         self.cli("T-1", "--pr-body", str(body), "--base", "main")
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
 
     def test_cannot_audit_is_exit_2_even_report_only(self):
         code, result = self.cli("T-9", "--pr-body", "-", "--report-only")  # refused before stdin is read

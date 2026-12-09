@@ -25,6 +25,7 @@ import gate
 import quiet as quiet_cmd
 import signals
 import state
+import status as status_mod
 
 FAKE_TMUX = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -241,7 +242,7 @@ class Spawn(FleetCase):
         out, slot = self.spawn()
         self.assertEqual(out["lease_id"], "lease-fleet-T-1")
         scfg = self.worker(slot)
-        state.set_status(scfg, "T-1", "aborted", reason="x")
+        status_mod.set_status(scfg, "T-1", "aborted", reason="x")
         self.commit_slot(slot)
         self.assertEqual(quiet(fleet.main, self.cfg, ["retire", "T-1"])[0], 0)
         self.assertIn("lease-fleet-T-1", (self.bin / "returned.log").read_text())
@@ -310,8 +311,8 @@ class Events(FleetCase):
         subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
         self.git("remote", "add", "origin", str(remote))
         self.pass_audit(cfg=self.scfg)
-        state.set_status(self.scfg, "T-1", "in_review")
-        state.set_status(self.scfg, "T-1", "done", human_override="merged by the human")
+        status_mod.set_status(self.scfg, "T-1", "in_review")
+        status_mod.set_status(self.scfg, "T-1", "done", human_override="merged by the human")
         self.assertEqual(self.event()["event"], "done")
         run = lambda *a: subprocess.run(["git", *a], cwd=self.slot, check=True, capture_output=True)  # noqa: E731
         run("checkout", "-qb", "chore/T-1-signals")
@@ -438,7 +439,7 @@ class Relay(FleetCase):
         code, out = quiet(fleet.main, self.cfg, ["relaunch", "T-1"])
         self.assertIn("--force", out["error"])
         self.assertEqual(quiet(fleet.main, self.cfg, ["relaunch", "T-1", "--fresh", "--force"])[0], 0)
-        state.set_status(self.scfg, "T-1", "aborted", reason="x")
+        status_mod.set_status(self.scfg, "T-1", "aborted", reason="x")
         tmux = self.tmux()
         tmux["windows"].clear()
         (self.bin / "tmux.json").write_text(json.dumps(tmux))
@@ -447,7 +448,7 @@ class Relay(FleetCase):
     def test_retire_refusals(self):
         code, out = quiet(fleet.main, self.cfg, ["retire", "T-1"])
         self.assertIn("retire only a done or aborted", out["error"])
-        state.set_status(self.scfg, "T-1", "aborted", reason="x")
+        status_mod.set_status(self.scfg, "T-1", "aborted", reason="x")
         (self.slot / "src/app/new.py").write_text("x\n")
         code, out = quiet(fleet.main, self.cfg, ["retire", "T-1"])
         self.assertEqual(code, 1)
@@ -642,8 +643,8 @@ class FourthRunFixes(FleetCase):
         out, slot = self.spawn()
         scfg = self.worker(slot)
         self.pass_audit(cfg=scfg)
-        state.set_status(scfg, "T-1", "in_review")
-        state.set_status(scfg, "T-1", "done", human_override="merged by the human")
+        status_mod.set_status(scfg, "T-1", "in_review")
+        status_mod.set_status(scfg, "T-1", "done", human_override="merged by the human")
         self.assertEqual(self.event()["event"], "done")
         run = lambda *a: subprocess.run(["git", *a], cwd=slot, check=True, capture_output=True)  # noqa: E731
         run("fetch", "-q", "origin")

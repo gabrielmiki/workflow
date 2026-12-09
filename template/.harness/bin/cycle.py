@@ -35,6 +35,7 @@ import sys
 import preflight
 import signals
 import state as state_mod
+import status as status_mod
 
 AGENT = "claude"
 REFUSED_MODES = frozenset({"bypassPermissions"})
@@ -96,8 +97,8 @@ def main(cfg, argv: list[str]) -> int:
                             stdin=subprocess.DEVNULL).returncode  # noqa: S603
     except subprocess.TimeoutExpired:
         try:
-            state_mod.set_status(cfg, args.ticket, "aborted",
-                                 reason=f"cycle: wall-clock timeout after {args.timeout}s")
+            status_mod.set_status(cfg, args.ticket, "aborted",
+                                  reason=f"cycle: wall-clock timeout after {args.timeout}s")
         except (state_mod.StateError, ValueError, signals.SignalError):
             pass
         print(f"ABORTED: {args.ticket} hit the {args.timeout}s timeout. State recorded; nothing merged.",

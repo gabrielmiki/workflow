@@ -12,6 +12,7 @@ import gate
 import preflight
 import signals
 import state
+import status as status_mod
 import ticket
 
 GOOD = """+++
@@ -380,7 +381,7 @@ class Cycle(GitRepoCase):
         self.fake_agent("exit 0\n")
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"])
         self.pass_audit()
-        state.set_status(self.cfg, "T-1", "in_review")
+        status_mod.set_status(self.cfg, "T-1", "in_review")
         self.assertEqual(run_quiet(cycle.main, self.cfg, ["T-1"])[0], 0)
 
     def test_agent_exit_code_is_passed_through(self):

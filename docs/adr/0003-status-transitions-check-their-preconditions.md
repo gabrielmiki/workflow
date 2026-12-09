@@ -47,3 +47,6 @@ preconditions, but these lived elsewhere:
   override.
 - A `run_audit` signal written before this change has no `head`, so it does not let a ticket
   into `in_review` in a git checkout. Run the audit again.
+- Since ADR-0004's move 5, these preconditions live in `status.py` (`status.set_status`, layer 3),
+  which reads the audit and the receipt; `state.write_status` only checks the transition and
+  writes. Code that moves a status calls `status.set_status`.
