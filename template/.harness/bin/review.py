@@ -61,6 +61,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import ask as ask_mod
 import clock
 import config
 import forge as forge_mod
@@ -1048,7 +1049,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
 
 
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
-    """``h review arbitrate``: record a question for the human (``pause.ask``), with the arbiter's
+    """``h review arbitrate``: record a question for the human (``ask.ask``), with the arbiter's
     second opinion when ``[review.arbiter]`` is on. An arbiter that fails or times out never
     blocks: the question is recorded without its advice.
 
@@ -1062,7 +1063,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
             return _consult_arbiter(cfg, conf, ticket, pause_class, st, text)
     asked = question.strip()
     cut = pause_mod.cut_question(asked)[1]
-    record, answer = pause_mod.ask(cfg, ticket, pause_class, question, consult)
+    record, answer = ask_mod.ask(cfg, ticket, pause_class, question, consult)
     if cut:
         print(f"warning: the question is {len(asked)} characters; {cut} were cut from its middle in the "
               f"record (the first and last parts are kept). Shorten it if the middle matters.", file=sys.stderr)

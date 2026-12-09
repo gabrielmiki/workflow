@@ -1,5 +1,6 @@
 from support import RepoCase
 
+import ask
 import forge
 import pause
 import signals
@@ -16,7 +17,7 @@ class Ask(RepoCase):
 
     def test_the_arbiter_answer_is_recorded_as_advice(self):
         seen = []
-        record, answer = pause.ask(self.cfg, "T-1", "technical", " A or B? ",
+        record, answer = ask.ask(self.cfg, "T-1", "technical", " A or B? ",
                                    consult=lambda st, q: seen.append((st["ticket"], q)) or ANSWER)
         self.assertEqual(seen, [("T-1", "A or B?")])
         self.assertEqual(answer, ANSWER)
@@ -31,7 +32,7 @@ class Ask(RepoCase):
         cases = {"human_only": ("merge", blocked), "off": ("technical", None), "unavailable": ("technical", blocked)}
         for status, (pause_class, consult) in cases.items():
             with self.subTest(status):
-                record, answer = pause.ask(self.cfg, "T-1", pause_class, "q?", consult)
+                record, answer = ask.ask(self.cfg, "T-1", pause_class, "q?", consult)
                 self.assertIsNone(answer)
                 self.assertEqual(pause.arbiter_view(record["detail"])["status"], status)
         self.assertEqual(pause.arbiter_view(record["detail"])["reason"], "timed out")
@@ -39,8 +40,8 @@ class Ask(RepoCase):
 
     def test_bad_questions_record_nothing(self):
         for pause_class, question in (("whim", "q?"), ("technical", "  "), ("technical", "AKIA" + "B" * 16)):
-            with self.subTest(question), self.assertRaises(pause.PauseError):
-                pause.ask(self.cfg, "T-1", pause_class, question)
+            with self.subTest(question), self.assertRaises(ask.PauseError):
+                ask.ask(self.cfg, "T-1", pause_class, question)
         self.assertEqual(pause.of(signals.load(self.cfg), "T-1"), [])
 
 
