@@ -53,6 +53,11 @@ def run_quiet(fn, *args):
     return code, out.getvalue(), err.getvalue()
 
 
+def run_preflight(cfg):
+    """Preflight with the section errors its callers collect (``cycle.section_errors``)."""
+    return preflight.run(cfg, cycle.section_errors(cfg))
+
+
 class Validate(RepoCase):
     def errors(self, text, name="T-1", known=("T-1",)):
         return ticket.validate_text(self.cfg, text, name, set(known))
@@ -319,28 +324,28 @@ class PreflightWorktree(GitRepoCase):
     def test_dirty_worktree_fails_but_evidence_and_signals_are_exempt(self):
         self.write("work/handoffs/core/T-1-x.md", "x")
         signals.emit(self.cfg, "abort", "T-1", detail={"reason": "x"})
-        self.assertTrue(preflight.run(self.cfg)[0])
+        self.assertTrue(run_preflight(self.cfg)[0])
         self.write("src/app/stray.py", "x")
-        ok, lines = preflight.run(self.cfg)
+        ok, lines = run_preflight(self.cfg)
         self.assertFalse(ok)
         self.assertTrue(any("worktree is dirty" in line and "src/app/stray.py" in line for line in lines))
 
     def test_active_ticket_must_resolve(self):
         state.init(self.cfg, "T-1", "core", ["src/app/**"], ["AC-01"], handoff="work/handoffs/core/T-1-x.md")
-        ok, lines = preflight.run(self.cfg)
+        ok, lines = run_preflight(self.cfg)
         self.assertFalse(ok)
         self.assertTrue(any("does not exist" in line for line in lines))
         self.write("work/handoffs/core/T-1-x.md", "x")
-        self.assertTrue(preflight.run(self.cfg)[0])
+        self.assertTrue(run_preflight(self.cfg)[0])
 
     def test_tracked_files_that_gitignore_covers_are_a_warning_not_a_failure(self):
-        ok, lines = preflight.run(self.cfg)
+        ok, lines = run_preflight(self.cfg)
         self.assertFalse([line for line in lines if "ignored by .gitignore" in line])
         self.write("src/app/__pycache__/m.cpython-312.pyc", "x")
         self.commit_all("tracked bytecode")
         self.write(".gitignore", "__pycache__/\n")
         self.commit_all("ignore bytecode")
-        ok, lines = preflight.run(self.cfg)
+        ok, lines = run_preflight(self.cfg)
         self.assertTrue(ok, lines)
         warned = [line for line in lines if "ignored by .gitignore" in line]
         self.assertEqual(len(warned), 1, lines)

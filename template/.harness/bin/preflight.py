@@ -25,7 +25,6 @@ import shutil
 from pathlib import Path
 
 import config
-import fleet
 import handoff
 import proc
 import review
@@ -111,9 +110,11 @@ def _active(cfg, lines: list[str]) -> bool:
     return True
 
 
-def run(cfg) -> tuple[bool, list[str]]:
+def run(cfg, section_errors: list[str]) -> tuple[bool, list[str]]:
+    """``section_errors``: each config section's own check, from ``cycle.section_errors`` (the caller
+    collects them: one is the fleet's, which this layer may not import)."""
     lines, ok = [], True
-    for error in config.section_errors(cfg):
+    for error in section_errors:
         ok = False
         lines.append(f"  FAIL config: {error}")
     for warning in config.check(cfg):
@@ -122,7 +123,7 @@ def run(cfg) -> tuple[bool, list[str]]:
         if shutil.which(tool) is None:
             ok = False
             lines.append(f"  FAIL {tool} is not installed")
-    configured, used = fleet.worktree_tool(cfg)
+    configured, used = config.worktree_tool(cfg)
     if configured != used:
         lines.append(f"  warn worktree.tool {configured!r} is not installed: parallel work falls back to `git worktree`")
     try:
@@ -150,8 +151,8 @@ def run(cfg) -> tuple[bool, list[str]]:
     return ok, lines
 
 
-def main(cfg, argv: list[str]) -> int:
-    ok, lines = run(cfg)
+def main(cfg, argv: list[str], section_errors: list[str]) -> int:
+    ok, lines = run(cfg, section_errors)
     print("==> Preflight")
     print("\n".join(lines) if lines else "  (no checks configured)")
     print("PREFLIGHT OK" if ok else "PREFLIGHT FAILED: fix the items above before starting a run")

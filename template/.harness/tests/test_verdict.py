@@ -9,6 +9,7 @@ import sys
 from support import GitRepoCase, RepoCase
 
 import clock
+import cycle
 import handoff as handoff_mod
 import preflight
 import render
@@ -19,6 +20,11 @@ import verdict
 HANDOFF = "# T-1\n\n## Consumer Summary\n- x\n\n## Post-mortem\n- lessons\n"
 V1 = {"verdict": "PASS", "findings": []}
 V2 = {"verdict": "FAIL", "findings": [{"file": "a.py:3", "issue": "x"}]}
+
+
+def run_preflight(cfg):
+    """Preflight with the section errors its callers collect (``cycle.section_errors``)."""
+    return preflight.run(cfg, cycle.section_errors(cfg))
 
 
 def assistant(text=None, handback=None):
@@ -172,12 +178,12 @@ class SettingsAndPreflight(GitRepoCase):
         self.assertIn("subagent_stop.py", stop)
 
     def test_preflight_reports_every_check(self):
-        self.assertTrue(preflight.run(self.cfg)[0])
+        self.assertTrue(run_preflight(self.cfg)[0])
         self.write(".harness/config.toml", self.config_text.replace('checks = ["true"]', 'checks = ["true", "false", "exit 3"]'))
         self.commit_all()
         import config
 
-        ok, lines = preflight.run(config.load(self.root))
+        ok, lines = run_preflight(config.load(self.root))
         self.assertFalse(ok)
         self.assertEqual(sum("FAIL" in line for line in lines), 2)
 
@@ -187,7 +193,7 @@ class SettingsAndPreflight(GitRepoCase):
         self.commit_all()
         import config
 
-        ok, lines = preflight.run(config.load(self.root))
+        ok, lines = run_preflight(config.load(self.root))
         self.assertTrue(ok)
         text = "\n".join(lines)
         self.assertIn("falls back to `git worktree`", text)
@@ -205,7 +211,7 @@ class SettingsAndPreflight(GitRepoCase):
         self.assertEqual(review.executables(cfg), [("node-xyz", "the evidence builder"),
                                                    ("rev-xyz", "the reviewer sessions, the arbiter"),
                                                    ("org-xyz", "the organiser")])
-        text = "\n".join(preflight.run(cfg)[1])
+        text = "\n".join(run_preflight(cfg)[1])
         self.assertIn("'node-xyz' is not installed: the evidence builder", text)
         self.assertIn("'org-xyz' is not installed: the organiser", text)
 
@@ -226,9 +232,9 @@ class SettingsAndPreflight(GitRepoCase):
         self.addCleanup(shutil.rmtree, state_file.parent, True)
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(state_file.parent)}), \
              mock.patch.object(preflight.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
-            ok, lines = preflight.run(self.cfg)
+            ok, lines = run_preflight(self.cfg)
             self.assertTrue(ok)  # a warning, never a failure
             self.assertIn("not a trusted Claude Code workspace", "\n".join(lines))
             state_file.write_text(json.dumps(
                 {"projects": {str(self.root.resolve()): {"hasTrustDialogAccepted": True}}}))
-            self.assertNotIn("trusted", "\n".join(preflight.run(self.cfg)[1]))
+            self.assertNotIn("trusted", "\n".join(run_preflight(self.cfg)[1]))
