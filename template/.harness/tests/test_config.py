@@ -4,6 +4,7 @@ from support import CONFIG, RepoCase
 
 import config
 import cycle
+import globs
 import scope
 
 
@@ -34,7 +35,7 @@ class ConfigLoad(RepoCase):
             samples = scope.samples_for(pattern)
             self.assertTrue(samples, pattern)
             for sample in samples:
-                self.assertTrue(scope.glob_to_re(pattern).match(sample), (pattern, sample))
+                self.assertTrue(globs.glob_to_re(pattern).match(sample), (pattern, sample))
 
     def test_the_drafts_folder_ends_in_one_slash(self):
         self.assertTrue(config.drafts_folder(self.cfg).endswith("/"))

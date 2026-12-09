@@ -29,6 +29,7 @@ from pathlib import Path
 
 import clock
 import handoff
+import globs
 import scope
 import signals
 
@@ -289,7 +290,7 @@ def _mirror_to_handoff(cfg, state: dict, entry: dict) -> bool:
 def _resolve_matching_block(cfg, ticket: str, pattern: str) -> None:
     """Link this amendment back to the block that provoked it. Best effort."""
     try:
-        compiled = scope.glob_to_re(pattern)
+        compiled = globs.glob_to_re(pattern)
         for record in reversed(signals.load(cfg)):
             if (
                 record.get("type") == "scope_block"

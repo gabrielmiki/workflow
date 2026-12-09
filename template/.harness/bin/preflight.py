@@ -23,10 +23,10 @@ from __future__ import annotations
 import shutil
 
 import config
+import globs
 import handoff
 import proc
 import review
-import scope
 import sessions
 import state as state_mod
 
@@ -50,7 +50,7 @@ def _worktree(cfg, lines: list[str]) -> bool:
     dirty = []
     for line in out.splitlines():
         path = line[3:].split(" -> ")[-1].strip('"')
-        if path != store and not scope.matches_any(path, cfg.always_allow):
+        if path != store and not globs.matches_any(path, cfg.always_allow):
             dirty.append(path)
     if dirty:
         shown = ", ".join(dirty[:5]) + (f" (+{len(dirty) - 5} more)" if len(dirty) > 5 else "")

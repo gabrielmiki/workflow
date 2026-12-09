@@ -34,6 +34,7 @@ import sys
 import acrun
 import gates
 import proc
+import globs
 import scope
 import state as state_mod
 
@@ -97,7 +98,7 @@ def scan(cfg, ticket: str, allowed: list[str]) -> tuple[dict[str, list[dict]], l
     found: dict[str, list[dict]] = {}
     unnamespaced: list[dict] = []
     for rel in candidate_files(cfg):
-        if not scope.matches_any(rel, test_globs) or not scope.matches_any(rel, allowed):
+        if not globs.matches_any(rel, test_globs) or not globs.matches_any(rel, allowed):
             continue
         try:
             text = (cfg.root / rel).read_text(encoding="utf-8", errors="replace")

@@ -31,7 +31,7 @@ OUT = REPO / "docs" / "architecture.md"
 LAYERS: list[tuple[str, str, list[str]]] = [
     ("L0", "Core", ["scope", "receipt", "proofs", "pause",
                     "state", "signals", "handoff", "gates", "production", "config",
-                    "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions"]),
+                    "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
     ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
                         "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
                         "review", "canary", "verdict", "audit", "status", "ask",
@@ -44,7 +44,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
 GROUPS: list[tuple[str, str, list[str]]] = [
     ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L0", "Records", ["state", "signals", "handoff", "gates", "production", "config"]),
-    ("L0", "Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions"]),
+    ("L0", "Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
     ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs"]),
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
     ("L1", "Review and close", ["review", "canary", "verdict", "audit", "status", "ask"]),
@@ -87,8 +87,8 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Records": ("The harness's files: ticket state, the signal log, the handoff, the gate ledger, "
                 "production commits, the config. Each has one writer.",
                 "It reads or writes one harness file and decides nothing beyond that file's format."),
-    "Tools and ports": ("Time, shell and git, the secret scan, the AC runner, and the three ports a "
-                        "project can swap: `forge`, `tracker`, `sessions`.",
+    "Tools and ports": ("Time, shell and git, path globs, the secret scan, the AC runner, and the "
+                        "three ports a project can swap: `forge`, `tracker`, `sessions`.",
                         "It knows no harness concept."),
 }
 

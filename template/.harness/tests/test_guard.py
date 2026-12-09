@@ -9,6 +9,7 @@ from pathlib import Path
 from support import RepoCase
 
 import guard
+import globs
 import scope
 import state
 import status as status_mod
@@ -34,7 +35,7 @@ class Globs(unittest.TestCase):
     def test_glob_matching_is_path_precise(self):
         for pattern, path, expected in self.CASES:
             with self.subTest(pattern=pattern, path=path):
-                self.assertIs(bool(scope.glob_to_re(pattern).match(path)), expected)
+                self.assertIs(bool(globs.glob_to_re(pattern).match(path)), expected)
 
 
 class GuardCase(RepoCase):
