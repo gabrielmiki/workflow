@@ -1,6 +1,6 @@
 # ADR-0004: Harness modules sit in strict layers, with ports where projects differ
 
-Status: accepted, 2026-12-08
+Status: superseded by ADR-0005 (2026-12-09). Accepted 2026-12-08.
 
 ## Context
 ADR-0001 gave each concept one owner module. It said nothing about which way the modules may
