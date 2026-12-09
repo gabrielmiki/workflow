@@ -3,12 +3,12 @@ interactive sessions live in (tmux).
 
 ``h cycle`` starts one headless session (``headless``), ``h preflight`` asks whether a headless
 session will honour the project's allow rules (``headless_trust_warning``), and ``h fleet``
-starts interactive workers in tmux windows (``interactive``, ``open_window``), types into them
-(``type_line``, ``press``, ``compact``, ``interrupt_key``), reads their screens (``capture``,
-``on_trust_dialog``) and their transcripts (``transcripts``).
+drives interactive workers through :class:`Workers`: ``start``, ``send``, ``interrupt``,
+``compact``, ``screen``, ``on_trust_dialog``, ``alive``, ``stop``. The tmux calls behind them are
+private to this module; ``fleet`` also reads the agent's ``transcripts`` and ``trusted``.
 
-A second agent tool is a second class with the same members, chosen in ``agent``; ``fleet``,
-``cycle`` and ``preflight`` only call these. The review's sessions are not here: they already run
+A second agent tool is a second class with the same members, chosen in ``agent``; a second
+terminal is a second ``Workers``. ``fleet``, ``cycle`` and ``preflight`` only call these. The review's sessions are not here: they already run
 through the ``[review]`` command templates, which name any CLI.
 """
 
@@ -147,13 +147,13 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).split())
 
 
-def windows() -> set[str]:
+def _windows() -> set[str]:
     """The ids of every tmux window alive."""
     rc, out = _run(["tmux", "list-windows", "-a", "-F", "#{window_id}"])
     return set(out.split()) if rc == 0 else set()
 
 
-def open_window(session: str, name: str, cwd, env: dict, command: str) -> tuple[int, str]:
+def _open_window(session: str, name: str, cwd, env: dict, command: str) -> tuple[int, str]:
     """A detached window of ``session`` (the session too, if it is not there) running ``command``
     in ``cwd``; the output's last line is the window id."""
     has_session, _ = _run(["tmux", "has-session", "-t", session])
@@ -163,7 +163,7 @@ def open_window(session: str, name: str, cwd, env: dict, command: str) -> tuple[
     return _run([*opener, "-n", name, "-c", cwd, *env_args, "-P", "-F", "#{window_id}", command])
 
 
-def type_line(window: str, text: str) -> bool:
+def _type_line(window: str, text: str) -> bool:
     """Type one line into the session's prompt, then submit it with a separate Enter.
 
     Text first, Enter second: an idle prompt may show a greyed suggestion, and a bare Enter
@@ -177,18 +177,78 @@ def type_line(window: str, text: str) -> bool:
     return rc == 0
 
 
-def press(window: str, key: str) -> bool:
+def _press(window: str, key: str) -> bool:
     rc, _ = _run(["tmux", "send-keys", "-t", window, key])
     return rc == 0
 
 
-def close(window: str) -> bool:
+def _close(window: str) -> bool:
     rc, _ = _run(["tmux", "kill-window", "-t", window])
     return rc == 0
 
 
-def capture(window: str, lines: int | None = None) -> str | None:
+def _capture(window: str, lines: int | None = None) -> str | None:
     """What the window shows (with ``lines`` of scrollback when given); ``None`` if tmux cannot say."""
     argv = ["tmux", "capture-pane", "-p", "-t", window] + (["-S", f"-{lines}"] if lines else [])
     rc, text = _run(argv)
     return text if rc == 0 else None
+
+
+# ── workers: what ``h fleet`` does with an interactive session ──────────────────────────
+
+
+class StartError(Exception):
+    """The terminal could not open a worker's window; the message says why."""
+
+
+class Workers:
+    """Interactive workers of one agent tool, each in its own window of the tmux session
+    ``session``. A worker's handle is its window id; the tmux calls and the agent's keys and
+    commands (interrupt, compact, the trust dialog) stay in here."""
+
+    def __init__(self, agent: ClaudeCode, session: str):
+        self.agent = agent
+        self.session = session
+
+    @property
+    def attach(self) -> str:
+        """The command a human runs to watch the workers."""
+        return f"tmux attach -t {self.session}"
+
+    def start(self, name: str, *, root: Path, cwd, env: dict, model: str, effort: str,
+              permission_mode: str, system_prompt: str, prompt: str, resume: bool = False) -> str:
+        """Start a worker in a detached window running the agent in ``cwd``; its window id.
+        ``resume`` continues the slot's last conversation. Raises :class:`StartError`."""
+        command = self.agent.interactive(root=root, cwd=cwd, model=model, effort=effort,
+                                         permission_mode=permission_mode, system_prompt=system_prompt,
+                                         prompt=prompt, resume=resume)
+        rc, out = _open_window(self.session, name, cwd, {**env, **self.agent.env}, command)
+        if rc != 0:
+            raise StartError(f"tmux could not open a window: {out.strip()[-300:]}")
+        return out.strip().splitlines()[-1]
+
+    def alive(self) -> set[str]:
+        """The window ids of the workers still running (any tmux window, in fact)."""
+        return _windows()
+
+    def send(self, window: str, text: str) -> bool:
+        """Type one line into the worker's prompt and submit it."""
+        return _type_line(window, text)
+
+    def interrupt(self, window: str) -> bool:
+        return _press(window, self.agent.interrupt_key)
+
+    def compact(self, window: str) -> bool:
+        return _type_line(window, self.agent.compact)
+
+    def screen(self, window: str, lines: int | None = None) -> str | None:
+        """What the worker's window shows (with ``lines`` of scrollback); ``None`` if unknown."""
+        return _capture(window, lines)
+
+    def on_trust_dialog(self, window: str) -> bool:
+        """Whether the worker waits on the agent's trust dialog."""
+        screen = _capture(window)
+        return screen is not None and self.agent.on_trust_dialog(screen)
+
+    def stop(self, window: str) -> bool:
+        return _close(window)
