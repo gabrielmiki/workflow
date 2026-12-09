@@ -9,7 +9,7 @@
   receipt the override is refused: it would record a bypass that did not happen.
 
 ``state.py`` owns the transition graph and the write; this module owns the preconditions, which
-read the run audit and the review receipt. ``h`` routes ``state set-status`` here.
+read the run audit and the review receipt. ``verbs`` routes ``state set-status`` here.
 """
 
 from __future__ import annotations

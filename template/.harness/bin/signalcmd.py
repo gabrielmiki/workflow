@@ -2,7 +2,7 @@
 
 ``signals.py`` stores and reads the records; this module parses the arguments, calls it and
 prints the result. It never raises: :func:`main` turns every failure into exit 2, because hooks
-and wrappers depend on that. ``h signal summary`` is not here: ``h`` routes it to ``retro.py``.
+and wrappers depend on that. ``h signal summary`` is not here: ``verbs`` routes it to ``retro.py``.
 """
 
 from __future__ import annotations
