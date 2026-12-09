@@ -157,12 +157,33 @@ def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None
                          + f". Run {gates.RUN[first].replace('<ID>', ticket)} first (cheapest first)")
 
 
+#: A run this long leaves a ``gate_run`` signal, so a scorecard can tell a gate from an
+#: unexplained silence. Shorter runs (one test file, a linter) explain no silence.
+GATE_RUN_MINUTES = 10
+
+
+def record_slow_run(cfg, run) -> None:
+    """A finished ``proc.running`` of :data:`GATE_RUN_MINUTES` or more under an armed ticket
+    leaves a ``gate_run`` signal. Telemetry: it never changes a run's outcome and never raises."""
+    if run.minutes is None or run.minutes < GATE_RUN_MINUTES:
+        return
+    try:
+        ticket = state_mod.active_ticket(cfg)
+        if ticket:
+            signals.emit(cfg, "gate_run", ticket, detail={
+                "name": run.name, "rc": run.rc, "minutes": run.minutes,
+                "started": run.started.isoformat(timespec="seconds")})
+    except Exception:  # noqa: S110 — telemetry never decides a gate
+        pass
+
+
 def run_checks(cfg, ticket: str, phase: str | None, checks, *, marker: str, source: str,
                check_prefix: str = "", extra: dict | None = None) -> list[str]:
     """Run each ``(name, command, cause)`` from the repo root and return the red names, in order.
 
     Every check runs, even after a red one. Each runs under a ``proc.running`` marker named
-    ``<marker>:<name>`` (the fleet reads it), prints ``proc.report``, and a red one emits a
+    ``<marker>:<name>`` (the fleet reads it; a slow one leaves a ``gate_run``), prints
+    ``proc.report``, and a red one emits a
     ``gate_failure`` ``{check: <check_prefix><name>, rc, cause, detail, **extra}`` as ``source``.
     """
     red = []
@@ -170,6 +191,7 @@ def run_checks(cfg, ticket: str, phase: str | None, checks, *, marker: str, sour
         with proc.running(cfg, f"{marker}:{name}") as run:
             rc, out = proc.sh(command, cfg.root)
             run.rc = rc
+        record_slow_run(cfg, run)
         print(proc.report(cfg, name, rc, out, command))
         if rc != 0:
             red.append(name)
@@ -187,6 +209,7 @@ def _run_scanners(cfg, checks) -> list[str]:
         with proc.running(cfg, f"security:{name}") as run:
             rc, out = proc.sh(command, cfg.root)
             run.rc = rc
+        record_slow_run(cfg, run)
         print(f"==> {name}: rc={rc}  ({command})")
         if out.strip():
             print(out.rstrip()[-TAIL:])

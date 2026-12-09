@@ -22,6 +22,7 @@ import argparse
 import subprocess
 import sys
 
+import gate
 import proc
 
 
@@ -33,6 +34,7 @@ def run(cfg, label: str, command: list[str]) -> int:
         except OSError as exc:
             rc, output = 127, f"h quiet: cannot run {command[0]!r}: {exc}\n"
         run.rc = rc
+    gate.record_slow_run(cfg, run)
     print(proc.report(cfg, label, rc, output))
     return rc
 
