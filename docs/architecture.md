@@ -38,14 +38,14 @@ flowchart BT
   L2 -->|"4 + 1 in fn"| L1
   L3 -->|"20"| L0
   L3 -->|"13 + 1 in fn"| L1
-  L3 -->|"32 + 3 in fn"| L2
+  L3 -->|"34 + 3 in fn"| L2
   L4 -->|"6"| L0
   L4 -->|"2"| L1
   L4 -->|"6"| L2
   L4 -->|"5 + 1 in fn"| L3
   L5 -->|"2"| L1
   L5 -->|"4 + 5 in fn"| L2
-  L5 -.->|"5 in fn"| L3
+  L5 -.->|"6 in fn"| L3
   L5 -.->|"1 in fn"| L4
   linkStyle 0 stroke:#d33,stroke-width:2px
 ```
@@ -143,13 +143,11 @@ flowchart BT
   preflight --> review
   quiet --> gate
   review --> ask
-  review -.-> canary
   review --> status
   status --> audit
   L3 -->|"20"| L0
   L3 -->|"13 + 1 in fn"| L1
-  L3 -->|"32 + 3 in fn"| L2
-  linkStyle 8 stroke:#d33,stroke-width:2px
+  L3 -->|"34 + 3 in fn"| L2
 ```
 
 ### 4 Many tickets
@@ -187,7 +185,7 @@ flowchart BT
   h -.-> guard
   L5 -->|"2"| L1
   L5 -->|"4 + 5 in fn"| L2
-  L5 -.->|"5 in fn"| L3
+  L5 -.->|"6 in fn"| L3
   L5 -.->|"1 in fn"| L4
 ```
 
@@ -226,8 +224,8 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 24 | `commit` | 3 |   | ● |   |   |   |   |   |   | ● |   |   |   | ● | ● |   | ● |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |
 | 25 | `quiet` | 3 |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |
 | 26 | `status` | 3 |   |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   | ● |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |
-| 27 | `review` | 3 | ● | ● |   | ● | ● | ● |   | ● |   | ● | ● |   | ● | ● |   |   | ● |   |   |   |   |   |   |   |   | ● | ╲ | ○ |   |   |   |   |   |   |   |   |
-| 28 | `canary` | 3 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |
+| 27 | `review` | 3 | ● | ● |   | ● | ● | ● |   | ● |   | ● | ● |   | ● | ● |   |   | ● |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |
+| 28 | `canary` | 3 |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |
 | 29 | `preflight` | 3 |   | ● |   |   |   |   |   |   | ● | ● | ● |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |   |   |
 | 30 | `ticket` | 3 |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |
 | 31 | `verdict` | 3 | ● |   |   |   |   |   | ○ |   |   | ○ | ● |   | ○ | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |
@@ -235,7 +233,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 33 | `cycle` | 4 |   |   | ● |   | ● |   |   |   |   |   |   |   | ● | ● |   | ● |   |   |   |   |   |   |   |   |   | ● | ● |   | ● | ● |   | ● | ╲ |   |   |   |
 | 34 | `context` | 5 |   |   |   |   |   |   |   | ● |   | ○ | ● |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |
 | 35 | `guard` | 5 |   |   |   |   |   |   |   |   | ● | ○ |   |   | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |
-| 36 | `h` | 5 |   |   |   |   |   |   |   |   |   | ● |   |   | ○ | ○ |   |   |   |   |   | ○ | ○ |   |   |   |   | ○ |   |   | ○ |   | ○ |   | ○ |   | ○ | ╲ |
+| 36 | `h` | 5 |   |   |   |   |   |   |   |   |   | ● |   |   | ○ | ○ |   |   |   |   |   | ○ | ○ |   |   |   |   | ○ |   | ○ | ○ |   | ○ |   | ○ |   | ○ | ╲ |
 
 ## Modules
 
@@ -253,8 +251,8 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `config` | 2 Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | scope | context, fleet, guard, h, preflight, review, ticket, verdict |
 | `handoff` | 2 Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
 | `production` | 2 Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, proc, scope | audit, gate |
-| `signals` | 2 Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | ask, audit, commit, context, cycle, fleet, gate, guard, h, retro, review, scopecheck, state, status, verdict |
-| `state` | 2 Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, handoff, scope, signals, proofs\* | actrace, ask, audit, commit, context, cycle, fleet, gate, gates, h, mutant, preflight, review, scopecheck, status, verdict |
+| `signals` | 2 Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | ask, audit, canary, commit, context, cycle, fleet, gate, guard, h, retro, review, scopecheck, state, status, verdict |
+| `state` | 2 Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, handoff, scope, signals, proofs\* | actrace, ask, audit, canary, commit, context, cycle, fleet, gate, gates, h, mutant, preflight, review, scopecheck, status, verdict |
 | `gates` | 2 Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, proofs, state | actrace, audit, gate, mutant, scopecheck |
 | `actrace` | 3 Commands | Gate G0: mechanical AC→test traceability, the loop's cheapest stop condition. | acrun, gates, proc, scope, state | audit, commit, cycle |
 | `ask` | 3 Commands | Asking the human: record a human pause (GLOSSARY), with the arbiter's advice or why there is none. | clock, forge, pause, scan, signals, state | review |
@@ -267,8 +265,8 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `commit` | 3 Commands | The only commit path of an armed run: run every check, commit only if all are green. | actrace, gate, proc, scope, signals, state | – |
 | `quiet` | 3 Commands | ``h quiet``: run a noisy command, keep its full log on disk, print only what a decision needs. | gate, proc | – |
 | `status` | 3 Commands | ``h state set-status``: move a ticket's status once the target's preconditions hold (ADR-0003). | audit, receipt, signals, state | cycle, h, review |
-| `review` | 3 Commands | Cross-family PR review for ``/ticket-pr-review``: the mechanical part, so judgement is never trusted for what a script can do. | ask, clock, config, forge, handoff, pause, proc, receipt, scan, signals, state, status, canary\* | canary, cycle, preflight |
-| `canary` | 3 Commands | The canary: do the lenses report a defect that is there? | review | review |
+| `review` | 3 Commands | Cross-family PR review for ``/ticket-pr-review``: the mechanical part, so judgement is never trusted for what a script can do. | ask, clock, config, forge, handoff, pause, proc, receipt, scan, signals, state, status | canary, cycle, preflight |
+| `canary` | 3 Commands | The canary: do the lenses report a defect that is there? | review, signals, state | h |
 | `preflight` | 3 Commands | Refuse to start a run when the environment is wrong, before any tokens are spent. | config, handoff, proc, review, scope, state | cycle, h |
 | `ticket` | 3 Commands | Tickets: read one, validate the format in code, mirror the approved spec to the tracker. | config | cycle, fleet |
 | `verdict` | 3 Commands | Review-agent verdicts: filed by the SubagentStop hook, required by the gates. | clock, handoff, config\*, proofs\*, signals\*, state\* | h |
@@ -276,7 +274,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `cycle` | 4 Many tickets | The unattended wrapper around ``/ticket-run``. Deliberately thin. | acrun, actrace, fleet, preflight, review, scan, signals, state, status, ticket | h |
 | `context` | 5 Entry | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |
 | `guard` | 5 Entry | Path policy for write tools, plus the one Bash check. The PreToolUse hook is a shim over ``main``. | scope, config\*, signals\* | h |
-| `h` | 5 Entry | The harness entry point: ``python3 .harness/bin/h <verb> …``. One entry point, one permission rule. | config, cycle\*, guard\*, preflight\*, render\*, retro\*, signals\*, state\*, status\*, verdict\* | – |
+| `h` | 5 Entry | The harness entry point: ``python3 .harness/bin/h <verb> …``. One entry point, one permission rule. | config, canary\*, cycle\*, guard\*, preflight\*, render\*, retro\*, signals\*, state\*, status\*, verdict\* | – |
 
 \* inside a function only.
 
@@ -287,9 +285,8 @@ ADR-0004 move deletes its rows; the check fails if a row is no longer needed.
 
 | Import | Breaks the rule by | Where | Removed by |
 |---|---|---|---|
-| `review` → `canary` | closing a cycle in 3 Commands | inside a function | move 7 |
 | `forge` → `receipt` | going up from 0 Tools and ports to 1 Rules | module level | move 10 |
 
 ## Cycles
 
-- **Through a function-level import:** `canary` ↔ `review`
+None.

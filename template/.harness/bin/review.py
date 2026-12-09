@@ -23,8 +23,9 @@ A model from another family reviews the PR head once; the implementer judges eac
 * ``final``     after the correction batch is pushed: record the head the human will merge.
 * ``arbitrate`` record a question for the human (a ``human_pause``) and, when ``[review.arbiter]``
   is enabled, attach a second opinion from another model. Advice only: the human answers.
-* ``canary``    (``canary.py``) the seeded-defect check of the lenses: plant known defects, run the six lenses the
-  review runs, count what was caught. Publishes and records nothing.
+* ``canary``    (``canary.py``; ``h`` dispatches it to ``canary.main``) the seeded-defect check of the lenses:
+  plant known defects, run the six lenses the review runs, count what was caught. Publishes and
+  records nothing.
 * ``finalize``  after the human merged: verify the merge, set ``done``, release the ticket.
 * ``show``      print the receipt.
 
@@ -1119,7 +1120,8 @@ def show(cfg, ticket: str) -> int:
 
 def main(cfg, argv: list[str], forge=None) -> int:
     """``forge``: the forge the commands use (tests pass a fake); by default the configured one."""
-    parser = argparse.ArgumentParser(prog="h review", description="cross-family PR review")
+    parser = argparse.ArgumentParser(prog="h review", description="cross-family PR review",
+                                     epilog="h review canary <case> is canary.py's (h dispatches it there)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("review", help="review the PR head once and publish it")
     p.add_argument("ticket")
@@ -1132,8 +1134,6 @@ def main(cfg, argv: list[str], forge=None) -> int:
     p.add_argument("ticket")
     p.add_argument("--class", dest="pause_class", required=True, choices=sorted(signals.PAUSE_CLASSES))
     p.add_argument("--question-file", type=Path, required=True, help="the question as asked; - reads stdin")
-    sub.add_parser("canary", help="seeded-defect check of the six lenses (records nothing)").add_argument(
-        "case", type=Path, help="a case directory, e.g. .harness/review/canary/<case>")
     for name in ("final", "finalize", "show"):
         sub.add_parser(name).add_argument("ticket")
     try:
@@ -1153,16 +1153,10 @@ def main(cfg, argv: list[str], forge=None) -> int:
             return final(cfg, forge, args.ticket)
         if args.cmd == "arbitrate":
             return arbitrate(cfg, args.ticket, args.pause_class, proc.read_input(args.question_file))
-        if args.cmd == "canary":
-            import canary  # its own module; it imports this one
-
-            code, report = canary.canary(cfg, args.case)
-            print(json.dumps(report, indent=2, ensure_ascii=False))
-            return code
         if args.cmd == "finalize":
             return finalize(cfg, forge, args.ticket)
         return show(cfg, args.ticket)
-    except (state_mod.StateError, signals.SignalError, ValueError) as exc:  # ValueError: also a CanaryError
+    except (state_mod.StateError, signals.SignalError, ValueError) as exc:
         print(f"h review: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except ReviewBlockedError as exc:

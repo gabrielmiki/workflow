@@ -8,15 +8,19 @@ state, no signal, no comment.
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
 import review
+import signals
+import state as state_mod
 
 #: A canary checkout holding this directory could show the lenses the answers.
 CANARY_REL = Path(".harness") / "review" / "canary"
@@ -167,3 +171,27 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
               "seconds": round((datetime.datetime.now(datetime.UTC) - started).total_seconds()),
               **score(case.get("expected", []), results, conf["min_confidence"])}
     return (review.EXIT_OK if report["caught"] == report["of"] else review.EXIT_MISSED), report
+
+
+def main(cfg, argv: list[str]) -> int:
+    """``h review canary <case>``: ``h`` dispatches it here, so ``review`` does not know the canary."""
+    parser = argparse.ArgumentParser(prog="h review canary",
+                                     description="seeded-defect check of the six lenses (records nothing)")
+    parser.add_argument("case", type=Path, help="a case directory, e.g. .harness/review/canary/<case>")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        return review.EXIT_USAGE
+    try:
+        code, report = canary(cfg, args.case)
+    except (state_mod.StateError, signals.SignalError, ValueError) as exc:  # ValueError: also a CanaryError
+        print(f"h review: {exc}", file=sys.stderr)
+        return review.EXIT_USAGE
+    except review.ReviewBlockedError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return review.EXIT_BLOCKED
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"h review: {exc}", file=sys.stderr)
+        return review.EXIT_USAGE
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return code
