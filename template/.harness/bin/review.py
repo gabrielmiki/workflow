@@ -13,9 +13,12 @@ A model from another family reviews the PR head once; the implementer judges eac
     performance), each its own read-only ``[review] command``. Findings under ``[review]
     min_confidence`` are dropped and counted. ONE organiser session, in an empty directory,
     sees only the findings and may only group duplicates and name a topic; the posted findings
-    are composed here from the lenses' own text, so it cannot drop, invent, re-word or re-score
+    are composed from the lenses' own text, so it cannot drop, invent, re-word or re-score
     anything. The summary has a section per lens; each inline comment is headed by its lens.
   - ``single``: one reviewer session over the whole diff (``reviewer-prompt.md``).
+
+  The sessions, the packets and the organiser run in ``lenses.py``, which the canary shares;
+  this module reads ``[review]``, scans, publishes and records.
 
 * ``dispose``   validate the per-finding dispositions (``fixed`` · ``rejected_with_evidence`` ·
   ``escalated``), each fix or rejection with the run that proves it, enforce the escalation
@@ -23,7 +26,7 @@ A model from another family reviews the PR head once; the implementer judges eac
 * ``final``     after the correction batch is pushed: record the head the human will merge.
 * ``arbitrate`` record a question for the human (a ``human_pause``) and, when ``[review.arbiter]``
   is enabled, attach a second opinion from another model. Advice only: the human answers.
-* ``canary``    (``canary.py``; ``h`` dispatches it to ``canary.main``) the seeded-defect check of the lenses:
+* ``canary``    (``canary.py``; ``verbs`` dispatches it to ``canary.main``) the seeded-defect check of the lenses:
   plant known defects, run the six lenses the review runs, count what was caught. Publishes and
   records nothing.
 * ``finalize``  after the human merged: verify the merge, set ``done``, release the ticket.
@@ -49,17 +52,11 @@ for the human.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-import os
 import re
-import secrets
 import shlex
-import shutil
-import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import ask as ask_mod
@@ -67,6 +64,7 @@ import clock
 import config
 import forge as forge_mod
 import handoff as handoff_mod
+import lenses as lenses_mod
 import pause as pause_mod
 import proc
 import receipt as receipt_mod
@@ -76,8 +74,6 @@ import state as state_mod
 import status as status_mod
 
 EXIT_OK, EXIT_MISSED, EXIT_USAGE, EXIT_BLOCKED, EXIT_NEEDS_USER = 0, 1, 2, 3, 4
-SEVERITIES = ("blocking", "major", "minor")
-_SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 DISPOSITIONS = frozenset({"fixed", "rejected_with_evidence", "escalated"})
 MIN_REJECTION_CHARS = 40
 #: Proof by run: a finding is ``fixed`` or rejected on a run, not on an argument. Where nothing
@@ -90,21 +86,16 @@ DEFAULTS = {"forge": "github", "mode": "lenses", "model": "", "timeout": 1200, "
             "always_escalate": ["security", "data_loss"], "scan_patterns": {},
             "min_confidence": 60, "lens_workers": 6, "organiser_command": "", "node": "node",
             "builder_timeout": 300}
-LENSES = ("security", "requirements", "architecture", "test-coverage", "regression", "performance")
 ARBITER_DEFAULTS = {"enabled": False, "command": "", "model": "", "timeout": 600, "attempts": 1}
 
 _COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _NONCE_RE = re.compile(r"packet-nonce: ([0-9a-f]{32})")
 
-#: Environment never handed to a reviewer: no paid-API fallback, no forge write credential.
-_ENV_DENY = re.compile(
-    r"(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|_KEY$|^GH_|^GITHUB_|^OPENAI_|^ANTHROPIC_)", re.I
-)
-
 
 #: The review cannot be trusted or completed. Never converted into "no findings". One type with
-#: the forge's own failures: a forge that cannot answer blocks the review.
+#: the forge's own failures: a forge that cannot answer blocks the review. ``lenses.BlockedError``
+#: is the same type, so a blocked lens session is a blocked review.
 ReviewBlockedError = forge_mod.BlockedError
 
 
@@ -114,23 +105,14 @@ class ReviewError(Exception):
     prints it and exits 2 (usage). The state's own refusals stay ``state.StateError``."""
 
 
-
-
-def review_dir(cfg) -> Path:
-    return cfg.root / ".harness" / "review"
-
-
-def _schema_file(cfg, name: str) -> dict:
-    return json.loads((review_dir(cfg) / name).read_text(encoding="utf-8"))
-
-
 def schema(cfg) -> dict:
-    return _schema_file(cfg, "review-schema.json")
+    return lenses_mod.schema_file(cfg, "review-schema.json")
 
 
 def categories(cfg, mode: str = "single") -> list[str]:
     if mode == "lenses":
-        return _schema_file(cfg, "lens-schema.json")["properties"]["findings"]["items"]["properties"]["category"]["enum"]
+        finding = lenses_mod.schema_file(cfg, "lens-schema.json")["properties"]["findings"]["items"]
+        return finding["properties"]["category"]["enum"]
     return schema(cfg)["properties"]["findings"]["items"]["properties"]["category"]["enum"]
 
 
@@ -153,8 +135,8 @@ def settings(cfg) -> dict:
         raise config.ConfigError(f"review.mode must be one of {MODES}")
     if not isinstance(raw["min_confidence"], int) or not 0 <= raw["min_confidence"] <= 100:
         raise config.ConfigError("review.min_confidence must be an integer 0..100")
-    if not isinstance(raw["lens_workers"], int) or not 1 <= raw["lens_workers"] <= len(LENSES):
-        raise config.ConfigError(f"review.lens_workers must be an integer 1..{len(LENSES)}")
+    if not isinstance(raw["lens_workers"], int) or not 1 <= raw["lens_workers"] <= len(lenses_mod.LENSES):
+        raise config.ConfigError(f"review.lens_workers must be an integer 1..{len(lenses_mod.LENSES)}")
     unknown = sorted(set(raw["always_escalate"]) - set(categories(cfg, raw["mode"])))
     if unknown:
         raise config.ConfigError(f"review.always_escalate has categories the schema lacks: {unknown}")
@@ -163,31 +145,7 @@ def settings(cfg) -> dict:
 
 def lens_settings(cfg) -> dict:
     """``[review.lenses]``: the project's lens selectors, handed to the evidence builder."""
-    return parse_lens_rules(_review_raw(cfg).get("lenses") or {}, "review.lenses")
-
-
-def parse_lens_rules(raw, where: str) -> dict:
-    """Check lens selectors (``[review.lenses]``, or a canary case's ``lenses.toml``)."""
-    if not isinstance(raw, dict):
-        raise config.ConfigError(f"[{where}] must be a table")
-    sources, layers = raw.get("sources") or [], raw.get("layers") or {}
-    lenses = {k: v for k, v in raw.items() if k not in ("sources", "layers")}
-    unknown = sorted(set(lenses) - set(LENSES))
-    if unknown:
-        raise config.ConfigError(f"{where}: unknown lens {unknown}; lenses are {list(LENSES)}")
-    rules = [(f"{lens}.{kind}.{rid}", rx) for lens, extra in lenses.items()
-             for kind in ("paths", "hunks") for rid, rx in ((extra or {}).get(kind) or {}).items()]
-    rules += [(f"layers.{name}", rx) for name, rx in layers.items()]
-    for i, src in enumerate(sources):
-        if src.get("lens") not in (*LENSES, "all") or not src.get("source"):
-            raise config.ConfigError(f"{where}.sources[{i}] needs a lens (or 'all'), paths and source")
-        rules.append((f"sources[{i}].paths", src.get("paths")))
-    for rule_at, rx in rules:
-        try:
-            re.compile(rx)
-        except (re.error, TypeError) as exc:
-            raise config.ConfigError(f"{where}.{rule_at}: invalid regex: {exc}") from None
-    return {"lenses": lenses, "sources": sources, "layers": layers}
+    return lenses_mod.parse_lens_rules(_review_raw(cfg).get("lenses") or {}, "review.lenses")
 
 
 def arbiter_settings(cfg) -> dict:
@@ -222,14 +180,6 @@ def executables(cfg) -> list[tuple[str, str]]:
     return [(program, ", ".join(purposes)) for program, purposes in found.items()]
 
 
-def lens_config(conf: dict) -> dict:
-    """The builder's ``--lens-config`` document, from ``[review.lenses]``."""
-    return {"lenses": {lens: {k: extra[k] for k in ("notes", "contract_sources", "paths", "hunks") if k in extra}
-                       for lens, extra in conf["lenses"].items()},
-            "sources": [{"lens": s["lens"], "paths": s["paths"], "source": s["source"]} for s in conf["sources"]],
-            "layers": dict(conf["layers"])}
-
-
 # ── pure helpers ──────────────────────────────────────────────────────────────────────
 
 
@@ -261,53 +211,10 @@ def commentable_lines(diff: str) -> dict[str, set[int]]:
     return lines
 
 
-_TYPES = {"null": lambda v: v is None, "string": lambda v: isinstance(v, str),
-          "boolean": lambda v: isinstance(v, bool), "object": lambda v: isinstance(v, dict),
-          "array": lambda v: isinstance(v, list),
-          "integer": lambda v: isinstance(v, int) and not isinstance(v, bool)}
-
-
-def check(value, spec: dict, where: str, problems: list[str]) -> None:
-    """The subset of JSON Schema that the review schemas use. Stdlib only, by design."""
-    if "type" in spec:
-        kinds = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
-        if not any(_TYPES[k](value) for k in kinds):
-            problems.append(f"{where}: expected {spec['type']}")
-            return
-    if "enum" in spec and value not in spec["enum"]:
-        problems.append(f"{where}: {value!r} not in {spec['enum']}")
-    if isinstance(value, str):
-        if "pattern" in spec and not re.search(spec["pattern"], value):
-            problems.append(f"{where}: does not match {spec['pattern']}")
-        if len(value) < spec.get("minLength", 0):
-            problems.append(f"{where}: too short")
-        if "maxLength" in spec and len(value) > spec["maxLength"]:
-            problems.append(f"{where}: too long")
-    if _TYPES["integer"](value) and value < spec.get("minimum", value):
-        problems.append(f"{where}: below minimum")
-    if _TYPES["integer"](value) and value > spec.get("maximum", value):
-        problems.append(f"{where}: above maximum")
-    if isinstance(value, list):
-        if "maxItems" in spec and len(value) > spec["maxItems"]:
-            problems.append(f"{where}: too many items")
-        if len(value) < spec.get("minItems", 0):
-            problems.append(f"{where}: too few items")
-        for idx, item in enumerate(value):
-            check(item, spec.get("items", {}), f"{where}[{idx}]", problems)
-    if isinstance(value, dict):
-        props = spec.get("properties", {})
-        problems += [f"{where}.{k}: missing" for k in spec.get("required", []) if k not in value]
-        if spec.get("additionalProperties") is False:
-            problems += [f"{where}.{k}: not allowed" for k in value if k not in props]
-        for key, sub in props.items():
-            if key in value:
-                check(value[key], sub, f"{where}.{key}", problems)
-
-
 def validate_output(cfg, data, head_sha: str) -> list[str]:
     """Every reason this reviewer output cannot be trusted; empty when it can."""
     problems: list[str] = []
-    check(data, schema(cfg), "$", problems)
+    lenses_mod.check(data, schema(cfg), "$", problems)
     if problems:
         return problems
     if data["reviewed_sha"] != head_sha:
@@ -359,312 +266,21 @@ def _cell(text: str) -> str:
 # ── forges ──────────────────────────────────────────────────────────────────────────
 
 
-
-
-# ── running a reviewer session ────────────────────────────────────────────────────────
-
-
-@contextlib.contextmanager
-def checkout(cfg, sha: str):
-    """``with checkout(cfg, sha) as worktree:`` a clean, detached worktree at exactly ``sha``,
-    outside the repository, removed afterwards. The review and the canary run in one."""
-    worktree = _checkout(cfg, sha)
-    try:
-        yield worktree
-    finally:
-        _cleanup(cfg, worktree)
-
-
-def _checkout(cfg, sha: str) -> Path:
-    """A clean, detached worktree at exactly ``sha``, outside the repository."""
-    worktree = Path(tempfile.mkdtemp(prefix="harness-review-")) / "head"
-    proc.git(cfg.root, "fetch", "--quiet", "origin", sha)  # best effort: the sha may be local already
-    rc, out = proc.git(cfg.root, "worktree", "add", "--detach", str(worktree), sha)
-    if rc != 0:
-        shutil.rmtree(worktree.parent, ignore_errors=True)
-        raise ReviewBlockedError(f"cannot check out {sha[:12]}: {out.strip()[:300]}")
-    return worktree
-
-
-def _cleanup(cfg, worktree: Path) -> None:
-    proc.git(cfg.root, "worktree", "remove", "--force", str(worktree))
-    shutil.rmtree(worktree.parent, ignore_errors=True)
-
-
-def _reviewer_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not _ENV_DENY.search(k)}
-
-
-def render_prompt(cfg, pr: int, base: str, head: str) -> str:
-    text = (review_dir(cfg) / "reviewer-prompt.md").read_text(encoding="utf-8")
-    return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head)
-
-
-def run_reviewer(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict | None = None,
-                 schema_name: str = "review-schema.json", validate=None, extra: dict | None = None,
-                 command: str | None = None, out_dir: Path | None = None, tag: str = "review") -> dict:
-    """One reviewer session: ``command`` (default ``conf["command"]``) with the prompt on stdin,
-    in ``cwd``, without credentials. Up to ``attempts`` tries; every failure is named."""
-    conf = conf or settings(cfg)
-    validate = validate or (lambda data, sha: validate_output(cfg, data, sha))
-    template = command if command is not None else conf.get("command")
-    if not template:
-        raise ReviewBlockedError(f"{tag}: the reviewer command is not configured: the review cannot run")
-    out_dir = out_dir or cwd.parent
-    errors: list[str] = []
-    for attempt in range(1, int(conf["attempts"]) + 1):
-        out = out_dir / f"{tag}-out-{attempt}.json"
-        filled = proc.fill(template, model=conf["model"], schema=proc.quote([review_dir(cfg) / schema_name]),
-                           output=proc.quote([out]), worktree=proc.quote([cwd]), **(extra or {}))
-        try:
-            res = subprocess.run(filled, shell=True, input=prompt, capture_output=True, text=True,  # noqa: S602
-                                 timeout=conf["timeout"], cwd=cwd, env=_reviewer_env(), check=False)
-        except subprocess.TimeoutExpired:
-            errors.append(f"attempt {attempt}: timed out after {conf['timeout']}s")
-            continue
-        if res.returncode != 0:
-            errors.append(f"attempt {attempt}: reviewer exited {res.returncode}{_stderr_tail(cfg, res.stderr)}")
-            continue
-        raw = out.read_text(encoding="utf-8") if "{output}" in template and out.is_file() else (
-            res.stdout if "{output}" not in template else None)
-        if raw is None:
-            errors.append(f"attempt {attempt}: reviewer wrote no output")
-            continue
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            errors.append(f"attempt {attempt}: output is not JSON")
-            continue
-        problems = validate(data, head_sha)
-        if problems:
-            errors.append(f"attempt {attempt}: invalid output ({'; '.join(problems[:3])})")
-            continue
-        return data
-    raise ReviewBlockedError(f"{tag}: reviewer unavailable or untrustworthy: " + " | ".join(errors))
-
-
-def _stderr_tail(cfg, stderr: str | None) -> str:
-    """The end of a failed session's stderr, so a block names its cause; withheld if it leaks."""
-    tail = " ".join((stderr or "").split())[-400:]
-    if not tail:
-        return ""
-    hits = scan.find(cfg, tail)
-    return f" (stderr withheld: {', '.join(hits)})" if hits else f" (stderr: {tail})"
-
-
-NO_AC_TEXT = "Acceptance criteria were not provided. Review for correctness against the diff.\n"
-NO_FOCUS_TEXT = "No project invariants are declared.\n"
-
-
-def _write_inputs(cfg, worktree: Path, diff: str, ac_text: str) -> None:
-    inputs = worktree / ".review"
-    inputs.mkdir(exist_ok=True)
-    (inputs / "diff.patch").write_text(diff, encoding="utf-8")
-    (inputs / "ac.md").write_text(ac_text, encoding="utf-8")
-    focus = cfg.root / ".harness" / "checklists" / "review-focus.md"
-    (inputs / "focus.md").write_text(focus.read_text(encoding="utf-8") if focus.is_file() else NO_FOCUS_TEXT,
-                                     encoding="utf-8")
-
-
-# ── lenses mode ───────────────────────────────────────────────────────────────────────
-
-
-def skill_dir(cfg) -> Path:
-    return cfg.root / ".claude" / "skills" / "pr-review"
-
-
-def build_packets(cfg, conf: dict, lens_conf: dict, workdir: Path, diff: str, base: str, head: str) -> Path:
-    """Run the builder from this checkout's guarded skill copy, never the PR head's, on the diff."""
-    evidence = workdir / "evidence"
-    raw, lens_file = workdir / "pr.diff", workdir / "lens-config.json"
-    raw.write_text(diff, encoding="utf-8")
-    raw.chmod(0o600)
-    lens_file.write_text(json.dumps(lens_config(lens_conf), sort_keys=True), encoding="utf-8")
-    argv = [conf["node"], str(skill_dir(cfg) / "scripts" / "build-evidence-packets.mjs"),
-            "--diff", str(raw), "--output", str(evidence), "--branch", "pr-head", "--base", base,
-            "--head", head, "--pr-body-sha256", "0" * 64, "--base-label", proc.default_base(cfg),
-            "--lens-config", str(lens_file)]
-    focus = ".harness/checklists/review-focus.md"
-    if proc.git(cfg.root, "cat-file", "-e", f"{base}:{focus}")[0] == 0:
-        argv += ["--contract-source", f"all={focus}"]
-    try:
-        res = subprocess.run(argv, cwd=cfg.root, capture_output=True, text=True, check=False,
-                             timeout=conf["builder_timeout"], env=_reviewer_env())
-    except FileNotFoundError:
-        raise ReviewBlockedError(f"evidence builder needs node ({conf['node']!r} not found)") from None
-    except subprocess.TimeoutExpired:
-        raise ReviewBlockedError("evidence builder timed out") from None
-    finally:
-        raw.unlink(missing_ok=True)
-    if res.returncode != 0:
-        raise ReviewBlockedError(f"evidence builder failed: {(res.stderr or res.stdout or '').strip()[-300:]}")
-    return evidence
-
-
-def stamp_nonces(evidence: Path) -> dict[str, str]:
-    """Append a fresh random nonce as the last line of every lens packet: the read receipt.
-
-    A lens that does not echo it never read its packet to the end, so its output, even an
-    empty ``findings`` list, is not trusted. A missing packet blocks the review.
-    """
-    nonces: dict[str, str] = {}
-    for lens in LENSES:
-        packet = evidence / "packets" / f"{lens}.md"
-        if not packet.is_file():
-            raise ReviewBlockedError(f"evidence builder wrote no packet for lens {lens}")
-        nonce = secrets.token_hex(16)
-        body = packet.read_text(encoding="utf-8").rstrip("\n")
-        packet.write_text(f"{body}\n\npacket-nonce: {nonce}\n", encoding="utf-8")
-        nonces[lens] = nonce
-    return nonces
-
-
-def lens_validator(cfg, lens: str, packet_nonce: str | None):
-    """The checks one lens's output must pass before any of it is used."""
-
-    def validate(data, head_sha: str) -> list[str]:
-        problems: list[str] = []
-        check(data, _schema_file(cfg, "lens-schema.json"), "$", problems)
-        if problems:
-            return problems
-        if packet_nonce is not None and data["packet_nonce"] != packet_nonce:
-            problems.append(f"packet_nonce does not match the end of packets/{lens}.md: lens {lens} "
-                            "did not read its packet")
-        if data["lens"] != lens:
-            problems.append(f"answered as lens {data['lens']!r}, asked for {lens!r}")
-        if data["reviewed_sha"] != head_sha:
-            problems.append(f"reviewed_sha {data['reviewed_sha'][:12]} is not the PR head {head_sha[:12]}")
-        if not data["complete"]:
-            problems.append(f"lens {lens} reports an incomplete review: {data['incomplete_reason'] or 'no reason given'}")
-        return problems
-
-    return validate
-
-
-def _run_lens(cfg, conf: dict, lens: str, worktree: Path, evidence: Path, nonce: str,
-              pr: int, base: str, head: str) -> dict:
-    text = (review_dir(cfg) / "lens-prompt.md").read_text(encoding="utf-8")
-    prompt = proc.fill(text, lens=lens, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head,
-                       evidence_root=str(evidence), skill_dir=str(skill_dir(cfg)),
-                       min_confidence=str(conf["min_confidence"]))
-    return run_reviewer(cfg, worktree, prompt, head, conf=conf, schema_name="lens-schema.json",
-                        validate=lens_validator(cfg, lens, nonce), extra={"evidence": proc.quote([evidence])},
-                        out_dir=evidence.parent, tag=f"lens {lens}")
-
-
-def run_lenses(cfg, worktree: Path, diff: str, base: str, head: str, pr: int, ac_text: str,
-              lens_conf: dict | None = None) -> dict[str, dict]:
-    """The one way the lenses run: inputs in a checkout of ``head``, packets, six sessions.
-
-    The review calls it, and so does the canary, so what the canary measures is what a review
-    does. It publishes nothing and records nothing. Any failed lens blocks.
-    """
-    conf = settings(cfg)
-    lens_conf = lens_settings(cfg) if lens_conf is None else lens_conf
-    _write_inputs(cfg, worktree, diff, ac_text)
-    evidence = build_packets(cfg, conf, lens_conf, worktree.parent, diff, base, head)
-    nonces = stamp_nonces(evidence)
-    results: dict[str, dict] = {}
-    errors: list[str] = []
-    with ThreadPoolExecutor(max_workers=conf["lens_workers"]) as pool:
-        futures = {pool.submit(_run_lens, cfg, conf, lens, worktree, evidence, nonces[lens], pr, base, head): lens
-                   for lens in LENSES}
-        for future in as_completed(futures):
-            try:
-                results[futures[future]] = future.result()
-            except ReviewBlockedError as exc:
-                errors.append(str(exc))
-    if errors:
-        raise ReviewBlockedError(" | ".join(sorted(errors)))
-    return results
-
-
-def raw_findings(results: dict[str, dict], min_confidence: int) -> tuple[list[dict], list[dict]]:
-    """Every lens finding with a ``raw_id``, the ones under the bar dropped; per-lens counts."""
-    raw: list[dict] = []
-    meta: list[dict] = []
-    for lens in LENSES:
-        kept = [f for f in results[lens]["findings"] if f["confidence"] >= min_confidence]
-        meta.append({"lens": lens, "findings": len(kept),
-                     "dropped_low_confidence": len(results[lens]["findings"]) - len(kept)})
-        raw += [{"raw_id": f"{lens}:{n:02d}", "lens": lens, **f} for n, f in enumerate(kept, 1)]
-    return raw, meta
-
-
-def organiser_validator(cfg, raw_ids: list[str]):
-    """The organiser may only partition the raw findings: each id in exactly one group."""
-
-    def validate(data, head_sha: str) -> list[str]:
-        problems: list[str] = []
-        check(data, _schema_file(cfg, "organiser-schema.json"), "$", problems)
-        if problems:
-            return problems
-        if data["reviewed_sha"] != head_sha:
-            problems.append(f"reviewed_sha {data['reviewed_sha'][:12]} is not {head_sha[:12]}")
-        seen = [rid for g in data["groups"] for rid in g["sources"]]
-        unknown = sorted(set(seen) - set(raw_ids))
-        twice = sorted({rid for rid in seen if seen.count(rid) > 1})
-        missing = sorted(set(raw_ids) - set(seen))
-        if unknown:
-            problems.append(f"organiser invented findings: {', '.join(unknown)}")
-        if twice:
-            problems.append(f"organiser placed findings in two groups: {', '.join(twice)}")
-        if missing:
-            problems.append(f"organiser dropped findings: {', '.join(missing)}")
-        return problems
-
-    return validate
-
-
-def organise(cfg, raw: list[dict], pr: int, head: str) -> dict:
-    """Group duplicates and name topics, from the findings alone, in an empty directory."""
-    if not raw:
-        return {"summary": "None of the six lenses reported a finding.", "groups": []}
-    conf = settings(cfg)
-    keys = ("raw_id", "lens", "severity", "category", "file", "line", "title", "evidence")
-    listing = json.dumps([{k: f[k] for k in keys} for f in raw], indent=1, ensure_ascii=False)
-    text = (review_dir(cfg) / "organiser-prompt.md").read_text(encoding="utf-8")
-    # The findings go in last, so text inside them cannot fill a placeholder of the prompt.
-    prompt = proc.fill(text, pr_number=str(pr), head_sha=head).replace("{raw_findings}", listing)
-    with tempfile.TemporaryDirectory(prefix="harness-organiser-") as tmp:
-        empty = Path(tmp) / "empty"
-        empty.mkdir()
-        return run_reviewer(cfg, empty, prompt, head, conf=conf, schema_name="organiser-schema.json",
-                            validate=organiser_validator(cfg, [f["raw_id"] for f in raw]),
-                            command=conf["organiser_command"] or conf.get("command"),
-                            out_dir=Path(tmp), tag="organiser")
-
-
-def compose(raw: list[dict], groups: list[dict], escalate: set[str]) -> list[dict]:
-    """The posted findings, built from the lenses' own text: one ``F-NN`` per organiser group."""
-    by_id = {f["raw_id"]: f for f in raw}
-    order = {f["raw_id"]: i for i, f in enumerate(raw)}
-
-    def rank(f: dict) -> tuple[int, int, int]:
-        return _SEVERITY_RANK[f["severity"]], LENSES.index(f["lens"]), order[f["raw_id"]]
-
-    built = []
-    for group in groups:
-        sources = sorted((by_id[rid] for rid in group["sources"]), key=rank)
-        lead = sources[0]
-        built.append((rank(lead), {
-            **{k: lead[k] for k in ("severity", "category", "rule_id", "file", "line", "title", "evidence",
-                                    "confidence", "lens")},
-            "lenses": sorted({f["lens"] for f in sources}, key=LENSES.index),
-            "topic": group["topic"],
-            "sources": [f["raw_id"] for f in sources],
-            "must_escalate": any(f["category"] in escalate for f in sources),
-        }))
-    built.sort(key=lambda pair: pair[0])
-    return [{"id": f"F-{n:02d}", **finding} for n, (_, finding) in enumerate(built, 1)]
-
-
 # ── the review ────────────────────────────────────────────────────────────────────────
 
 
+def render_prompt(cfg, pr: int, base: str, head: str) -> str:
+    text = (lenses_mod.review_dir(cfg) / "reviewer-prompt.md").read_text(encoding="utf-8")
+    return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head)
+
+
+NO_AC_TEXT = "Acceptance criteria were not provided. Review for correctness against the diff.\n"
+
+
 def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
-    _write_inputs(cfg, worktree, diff, ac_text)
-    data = run_reviewer(cfg, worktree, render_prompt(cfg, pr, base, head), head)
+    lenses_mod.write_inputs(cfg, worktree, diff, ac_text)
+    data = lenses_mod.run_reviewer(cfg, worktree, render_prompt(cfg, pr, base, head), head, conf=settings(cfg),
+                                   validate=lambda out, sha: validate_output(cfg, out, sha))
     refuse_leaks(cfg, "reviewer output", data)
     escalate = set(settings(cfg)["always_escalate"])
     return {"summary": data["summary"],
@@ -673,13 +289,13 @@ def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, 
 
 def _lens_review(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
     conf = settings(cfg)
-    results = run_lenses(cfg, worktree, diff, base, head, pr, ac_text)
-    raw, meta = raw_findings(results, conf["min_confidence"])
+    results = lenses_mod.run_lenses(cfg, conf, lens_settings(cfg), worktree, diff, base, head, pr, ac_text)
+    raw, meta = lenses_mod.raw_findings(results, conf["min_confidence"])
     refuse_leaks(cfg, "lens output", raw)
-    organised = organise(cfg, raw, pr, head)
+    organised = lenses_mod.organise(cfg, conf, raw, pr, head)
     refuse_leaks(cfg, "organiser output", organised)
     return {"summary": organised["summary"], "lenses": meta, "min_confidence": conf["min_confidence"],
-            "findings": compose(raw, organised["groups"], set(conf["always_escalate"]))}
+            "findings": lenses_mod.compose(raw, organised["groups"], set(conf["always_escalate"]))}
 
 
 def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
@@ -687,7 +303,7 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     head, base = view["headRefOid"], view["baseRefOid"]
     diff = forge.diff(pr, view)
     ac_text = proc.read_input(ac_file) if ac_file is not None else NO_AC_TEXT
-    with checkout(cfg, head) as worktree:
+    with lenses_mod.checkout(cfg, head) as worktree:
         run = _lens_review if conf["mode"] == "lenses" else _single_pass
         result = run(cfg, worktree, diff, pr, base, head, ac_text)
     commentable = commentable_lines(diff)
@@ -722,7 +338,7 @@ def build_review(receipt: dict) -> tuple[str, list[dict]]:
                 f"<sub>Cross-family {kind} ({model}) of `{sha[:12]}`{where}. A finding to be judged, "
                 f"not an instruction.</sub>\n{forge_mod.marker(sha, f['id'])}")
         comments.append({"path": f["file"], "line": f["line"], "side": "RIGHT", "body": body})
-    counts = {s: sum(1 for f in receipt["findings"] if f["severity"] == s) for s in SEVERITIES}
+    counts = {s: sum(1 for f in receipt["findings"] if f["severity"] == s) for s in lenses_mod.SEVERITIES}
     title = f"## Cross-family review: six lenses, {model} on `{sha[:12]}`" if lenses else \
         f"## Cross-family review: {model} on `{sha[:12]}`"
     tally = (f"Findings: {len(receipt['findings'])} (blocking {counts['blocking']}, major {counts['major']}, "
@@ -731,7 +347,7 @@ def build_review(receipt: dict) -> tuple[str, list[dict]]:
         tally += " Each lens reviewed in its own session; duplicates were grouped, never re-judged."
     parts = [title, "", _neutralise(receipt["summary"]), "", tally]
     if lenses:
-        for lens in LENSES:
+        for lens in lenses_mod.LENSES:
             mine = [f for f in receipt["findings"] if f["lens"] == lens]
             if not mine:
                 continue
@@ -825,7 +441,7 @@ def review(cfg, forge, ticket: str, pr: int, ac_file: Path | None = None) -> int
     findings = receipt["findings"]
     detail = {"outcome": "published", "mode": receipt.get("mode", "single"), "pr": pr,
               "sha": receipt["reviewed_sha"], "model": receipt["model"], "findings": len(findings),
-              "by_severity": {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES},
+              "by_severity": {s: sum(1 for f in findings if f["severity"] == s) for s in lenses_mod.SEVERITIES},
               "must_escalate": sum(1 for f in findings if f["must_escalate"]),
               "summary_only": len(receipt["summary_only"])}
     if receipt.get("lenses"):
@@ -1044,14 +660,15 @@ def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
 def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, question: str) -> dict:
     """The arbiter's answer to one question: a reviewer session on ``arbiter-prompt.md``.
     Raises ``ReviewBlockedError`` when it gives none, or one that fails the scan."""
-    text = (review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
+    text = (lenses_mod.review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
     prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
                        handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
                        escalate_categories=", ".join(settings(cfg)["always_escalate"]))
     prompt = prompt.replace("{question}", question)
     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
-        answer = run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
-                              validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp), tag="arbiter")
+        answer = lenses_mod.run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
+                                         validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
+                                         tag="arbiter")
     refuse_leaks(cfg, "arbiter output", answer, publishing=False)
     return answer
 
@@ -1087,7 +704,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
 
 def _arbiter_problems(cfg, data) -> list[str]:
     problems: list[str] = []
-    check(data, _schema_file(cfg, "arbiter-schema.json"), "$", problems)
+    lenses_mod.check(data, lenses_mod.schema_file(cfg, "arbiter-schema.json"), "$", problems)
     return problems
 
 

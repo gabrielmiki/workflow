@@ -34,7 +34,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
                     "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
     ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
                         "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
-                        "review", "canary", "verdict", "audit", "status", "ask",
+                        "review", "lenses", "canary", "verdict", "audit", "status", "ask",
                         "fleet", "cycle", "guard", "context"]),
     ("L2", "Entry", ["h"]),
 ]
@@ -47,7 +47,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("L0", "Tools and ports", ["clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
     ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs"]),
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
-    ("L1", "Review and close", ["review", "canary", "verdict", "audit", "status", "ask"]),
+    ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
     ("L1", "Many tickets", ["fleet", "cycle"]),
     ("L1", "Hooks", ["guard", "context"]),
 ]

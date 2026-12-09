@@ -23,6 +23,7 @@ from test_review import PROOF, ReviewCase, quiet
 import config
 import canary
 import cycle
+import lenses
 import pause
 import review
 import retro
@@ -123,14 +124,14 @@ class LensCase(ReviewCase):
                                  for k, v in saved.items()])
         self.built = []
         if not self.real_builder:
-            patcher = mock.patch.object(review, "build_packets", self.fake_build)
+            patcher = mock.patch.object(lenses, "build_packets", self.fake_build)
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def fake_build(self, cfg, conf, lens_conf, workdir, diff, base, head):
         evidence = workdir / "evidence"
         (evidence / "packets").mkdir(parents=True)
-        for lens in review.LENSES:
+        for lens in lenses.LENSES:
             (evidence / "packets" / f"{lens}.md").write_text(f"# {lens} packet\n\nthe selected hunks\n")
         log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=workdir / "head", capture_output=True,
                              text=True, check=False).stdout.strip()
@@ -178,7 +179,7 @@ class LensReview(LensCase):
         verdict = [r for r in signals.load(self.cfg) if r["type"] == "review_verdict"][-1]["detail"]
         self.assertEqual((verdict["mode"], verdict["dropped_low_confidence"], verdict["min_confidence"]),
                          ("lenses", 1, 60))
-        self.assertEqual(sorted(c for c in self.calls() if c != "organiser"), sorted(review.LENSES))
+        self.assertEqual(sorted(c for c in self.calls() if c != "organiser"), sorted(lenses.LENSES))
 
     def test_escalation_follows_any_source(self):
         self.lens_control(findings={"requirements": [lf(severity="blocking")],
@@ -626,7 +627,7 @@ class Canary(LensCase):
 
     def test_score(self):
         expected = [{"id": "S1", "what": "w", "file": "f.py", "lines": [3, 5], "lenses": ["security"]}]
-        results = {lens: {"findings": []} for lens in review.LENSES}
+        results = {lens: {"findings": []} for lens in lenses.LENSES}
         results["security"]["findings"] = [lf("f.py", None, confidence=70)]
         results["regression"]["findings"] = [lf("f.py", 4)]
         out = canary.score(expected, results, 60)
@@ -653,7 +654,7 @@ class RealBuilder(LensCase):
     def test_packets_carry_the_project_rules_and_end_with_the_nonce(self):
         code, out = self.run_review()
         self.assertEqual(code, 0, out)
-        for lens in review.LENSES:
+        for lens in lenses.LENSES:
             last = Path(f"{self.lctrl}.{lens}.packet").read_text().strip().splitlines()[-1]
             self.assertRegex(last, r"^packet-nonce: [0-9a-f]{32}$")
         manifest = json.loads(Path(f"{self.lctrl}.manifest").read_text())
@@ -681,7 +682,7 @@ class Shipped(unittest.TestCase):
         single = json.loads((TEMPLATE / ".harness/review/review-schema.json").read_text())
         pick = lambda s: s["properties"]["findings"]["items"]["properties"]["category"]["enum"]  # noqa: E731
         self.assertEqual(pick(lens), pick(single))
-        self.assertEqual(lens["properties"]["lens"]["enum"], list(review.LENSES))
+        self.assertEqual(lens["properties"]["lens"]["enum"], list(lenses.LENSES))
 
     def test_prompts_name_no_project(self):
         for name in ("lens-prompt.md", "organiser-prompt.md", "arbiter-prompt.md"):
