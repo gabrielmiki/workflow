@@ -219,5 +219,113 @@ class Targets(InstallCase):
                 (self.target / ".harness/config.toml").unlink()
 
 
+OLD_SHIM = """import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".harness" / "bin"))
+try:
+    import guard
+except Exception as exc:
+    print(f"BLOCKED — the harness guard cannot load ({exc}).", file=sys.stderr)
+    sys.exit(2)
+sys.exit(guard.main())
+"""
+
+
+class Upgrade(InstallCase):
+    """An install from before ADR-0006: flat modules in .harness/bin/ and shims that import them."""
+
+    def setUp(self):
+        super().setUp()
+        code, out = self.run_install("--ci", "none")
+        self.assertEqual(code, 0, out)
+        bin_ = self.target / ".harness/bin"
+        for name in install.LEGACY_FLAT:
+            (bin_ / f"{name}.py").write_text(f"# the flat {name} module\n")
+        (self.target / ".claude/hooks/pretooluse.py").write_text(OLD_SHIM)
+        (self.target / "AGENTS.md").write_text("# our project\n")
+        self.commit("old install")
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+
+    def guard(self):
+        write = {"file_path": str(self.target / "src/a.py"), "content": "x"}
+        call = {"tool_name": "Write", "tool_input": write,
+                "session_id": "s", "cwd": str(self.target)}
+        return subprocess.run([sys.executable, ".claude/hooks/pretooluse.py"], cwd=self.target, text=True,
+                              input=__import__("json").dumps(call), capture_output=True, check=False)
+
+    def test_the_old_shim_fails_closed_once_the_flat_guard_is_gone(self):
+        (self.target / ".harness/bin/guard.py").unlink()
+        res = self.guard()
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("cannot load", res.stderr)
+
+    def test_upgrade_leaves_no_flat_module_a_working_guard_and_the_project_files(self):
+        code, out = self.run_install("--upgrade", "--ci", "none")
+        self.assertEqual(code, 0, out)
+        bin_ = self.target / ".harness/bin"
+        self.assertEqual(sorted(p.name for p in bin_.glob("*.py")), [])
+        self.assertIn("delete .harness/bin/guard.py", out)
+        self.assertIn("replace .claude/hooks/pretooluse.py", out)
+        self.assertEqual((self.target / ".claude/hooks/pretooluse.py").read_bytes(),
+                         (install.TEMPLATE / ".claude/hooks/pretooluse.py").read_bytes())
+        self.assertEqual((self.target / "AGENTS.md").read_text(), "# our project\n")
+        self.assertIn("keep AGENTS.md", out)
+        self.assertIn("h config: ok", out)
+        self.assertIn("h selftest: ok", out)
+        res = self.guard()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.commit("upgrade")
+        code, out = self.run_install("--upgrade", "--ci", "none", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 to replace, 0 to delete", out)
+
+    def test_dry_run_lists_the_upgrade_and_writes_nothing(self):
+        code, out = self.run_install("--upgrade", "--ci", "none", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("would delete .harness/bin/state.py", out)
+        self.assertIn("would replace .claude/hooks/pretooluse.py", out)
+        self.assertIn(f"{len(install.LEGACY_FLAT)} to delete", out)
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+    def test_refuses_uncommitted_changes_in_harness_paths(self):
+        (self.target / ".harness/bin/guard.py").write_text("# edited by hand\n")
+        code, out = self.run_install("--upgrade", "--ci", "none")
+        self.assertEqual(code, 1)
+        self.assertIn("uncommitted changes in harness-owned paths", out)
+        self.assertIn(".harness/bin/guard.py", out)
+        self.assertTrue((self.target / ".harness/bin/state.py").is_file())
+
+    def test_refuses_while_a_ticket_is_armed(self):
+        state = self.target / ".harness/run/state/T-7.json"
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text('{"ticket": "T-7", "status": "in_progress"}')
+        code, out = self.run_install("--upgrade", "--ci", "none")
+        self.assertEqual(code, 1)
+        self.assertIn("ticket T-7 is armed (in_progress)", out)
+        self.assertTrue((self.target / ".harness/bin/state.py").is_file())
+        state.write_text('{"ticket": "T-7", "status": "done"}')
+        self.assertEqual(install.upgrade_blockers(self.target), [])
+
+    def test_only_harness_paths_are_owned(self):
+        for rel in (".harness/bin/h", ".harness/bin/core/records/state.py", ".harness/tests/test_guard.py",
+                    ".claude/hooks/pretooluse.py"):
+            self.assertTrue(install.owned(rel), rel)
+        for rel in (".harness/config.toml", ".harness/checklists/review-focus.md", "AGENTS.md",
+                    ".claude/settings.json", ".claude/hooks/lib/x.py", ".claude/hooks/notes.md"):
+            self.assertFalse(install.owned(rel), rel)
+
+    def test_legacy_list_names_no_module_of_today(self):
+        bin_ = install.TEMPLATE / ".harness/bin"
+        self.assertEqual(len(install.LEGACY_FLAT), 44)
+        self.assertEqual(list(bin_.glob("*.py")), [], "bin/ keeps only h at its root")
+        moved = {p.stem for p in bin_.rglob("*.py")
+                 if p.name != "__init__.py" and "__pycache__" not in p.parts}
+        self.assertEqual(set(install.LEGACY_FLAT), moved)
+
+
 if __name__ == "__main__":
     unittest.main()
