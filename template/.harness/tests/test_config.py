@@ -3,7 +3,7 @@ import textwrap
 from support import CONFIG, RepoCase
 
 import config
-import cycle
+import configcmd
 import globs
 import scope
 
@@ -91,9 +91,9 @@ class ConfigRejects(RepoCase):
         for extra, why in [('\n[review.lenses.lenses.security]\npaths = { p = "^src/" }\n', "unknown lens ['lenses']"),
                            ('\n[review.lenses.security]\npaths = { p = "(" }\n', "invalid regex")]:
             with self.subTest(why):
-                errors = cycle.section_errors(self.reload(CONFIG + extra))
+                errors = configcmd.section_errors(self.reload(CONFIG + extra))
                 self.assertTrue(any(why in e for e in errors), errors)
-        self.assertEqual(cycle.section_errors(self.reload(CONFIG + '\n[review.lenses.security]\npaths = { p = "^src/" }\n')), [])
+        self.assertEqual(configcmd.section_errors(self.reload(CONFIG + '\n[review.lenses.security]\npaths = { p = "^src/" }\n')), [])
 
     def test_signal_store_must_be_tier_b(self):
         self.assertRejected(CONFIG + '\n[signals]\nstore = "logs/signals.jsonl"\n', "Tier B")
@@ -162,7 +162,7 @@ class SectionErrors(RepoCase):
 
     def errors(self, extra=""):
         self.write(".harness/config.toml", self.config_text + extra)
-        return cycle.section_errors(config.load(self.root))
+        return configcmd.section_errors(config.load(self.root))
 
     def test_the_template_and_the_test_config_are_clean(self):
         self.assertEqual(self.errors(), [])

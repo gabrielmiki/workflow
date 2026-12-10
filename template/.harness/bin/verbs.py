@@ -1,7 +1,7 @@
 """The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4).
 
 ``h`` (Entry) only sets up ``sys.path`` and calls :func:`main`; this module (Commands) loads the
-config, runs ``h config`` and ``h selftest`` itself and hands every other verb to its command
+config, runs ``h selftest`` itself and hands every other verb to its command
 module. ``guard`` and ``subagent-stop`` are dispatched before any config is loaded, so the
 PreToolUse hook still decides when the config is broken.
 """
@@ -56,24 +56,6 @@ def main(argv: list[str]) -> int:
         suite = unittest.defaultTestLoader.discover(str(root), top_level_dir=str(root))
         result = unittest.TextTestRunner(verbosity=1 if "-q" in rest else 2).run(suite)
         return 0 if result.wasSuccessful() else 1
-    if verb == "config":
-        cfg = _cfg()
-        if rest[:1] == ["show"]:
-            import json
-
-            print(json.dumps(cfg.raw, indent=2, default=str))
-            return 0
-        import cycle
-
-        errors = cycle.section_errors(cfg)
-        for error in errors:
-            print(f"error: {error}", file=sys.stderr)
-        if errors:
-            return 2
-        for warning in config.check(cfg):
-            print(f"warning: {warning}")
-        print(f"config ok: {cfg.name}")
-        return 0
     if verb == "state":
         if rest[:1] == ["set-status"]:
             import status
@@ -95,16 +77,16 @@ def main(argv: list[str]) -> int:
 
         return canary.main(_cfg(), rest[1:])
     if verb == "preflight":
-        import cycle
+        import configcmd
         import preflight
 
         cfg = _cfg()
-        return preflight.main(cfg, rest, cycle.section_errors(cfg))
+        return preflight.main(cfg, rest, configcmd.section_errors(cfg))
     if verb == "render":
         import render
 
         return render.main(_cfg(), rest)
-    modules = {"trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
+    modules = {"config": "configcmd", "trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
                "verdict": "verdict",
                "ticket": "ticket", "gate": "gate", "cycle": "cycle",
                "review": "review", "quiet": "quiet", "mutant": "mutant", "audit": "audit",

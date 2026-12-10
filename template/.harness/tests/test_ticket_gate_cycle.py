@@ -7,6 +7,7 @@ import stat
 from support import GitRepoCase, RepoCase
 
 import config
+import configcmd
 import cycle
 import gate
 import preflight
@@ -54,8 +55,8 @@ def run_quiet(fn, *args):
 
 
 def run_preflight(cfg):
-    """Preflight with the section errors its callers collect (``cycle.section_errors``)."""
-    return preflight.run(cfg, cycle.section_errors(cfg))
+    """Preflight with the section errors its callers collect (``configcmd.section_errors``)."""
+    return preflight.run(cfg, configcmd.section_errors(cfg))
 
 
 class Validate(RepoCase):

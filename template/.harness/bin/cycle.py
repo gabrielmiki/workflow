@@ -29,17 +29,12 @@ import os
 import shlex
 import sys
 
-import acrun
-import actrace
-import fleet
+import configcmd
 import preflight
-import review
-import scan
 import sessions
 import signals
 import state as state_mod
 import status as status_mod
-import tracker
 
 REFUSED_MODES = frozenset({"bypassPermissions"})
 
@@ -50,30 +45,6 @@ def _show(cfg, ticket: str) -> None:
         print(f"  (no state for {ticket}: the run stopped before /ticket-normalize armed it)", file=sys.stderr)
         return
     print(f"  status={st.get('status')} phase={st.get('phase')} reason={st.get('reason', '')}", file=sys.stderr)
-
-
-def section_errors(cfg) -> list[str]:
-    """Errors from each section's own parser, so ``h config`` and preflight catch a bad ``[review]``,
-    ``[review.arbiter]``, ``[fleet]``, scan pattern, ``[tracker]``, AC runner, ``ac.tag`` or ``[mutant]``
-    before the step that reads it.
-
-    The parsers stay with what they configure (``review``, ``fleet``, ``scan``, ``tracker``, ``acrun``,
-    ``actrace``). ``load`` does not run them: the guard loads the config on every write and must stay light,
-    and a mistake in one of these sections must not block every write.
-
-    Collected here, a command beside ``fleet``, because ``fleet.settings`` is one of them and ``config``
-    (Core) may not import a command; ``h config``, ``h preflight`` and the cycle pass these errors in.
-    """
-    errors = []
-    for parse in (review.settings, review.arbiter_settings, review.lens_settings, fleet.settings, scan.patterns,
-                  tracker.settings, acrun.settings, actrace.check_tag):
-        try:
-            parse(cfg)
-        except (fleet.FleetError, ValueError) as exc:  # ValueError: ConfigError and scan's
-            errors.append(str(exc))
-        except (OSError, KeyError) as exc:  # the review schema the categories come from
-            errors.append(f"{parse.__module__}.{parse.__name__}: cannot read what it checks against: {exc}")
-    return list(dict.fromkeys(errors))  # the arbiter's parser runs the review's first: one report each
 
 
 def main(cfg, argv: list[str]) -> int:
@@ -96,7 +67,7 @@ def main(cfg, argv: list[str]) -> int:
         print("usage: h cycle <ID> [--dry-run] | h cycle --preflight-only", file=sys.stderr)
         return 2
 
-    ok, lines = preflight.run(cfg, section_errors(cfg))
+    ok, lines = preflight.run(cfg, configcmd.section_errors(cfg))
     print("==> Preflight")
     print("\n".join(lines) if lines else "  (no checks configured)")
     if not ok:

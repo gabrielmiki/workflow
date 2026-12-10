@@ -37,7 +37,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
     ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
                         "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
                         "review", "lenses", "canary", "verdict", "audit", "status", "ask",
-                        "fleet", "cycle", "guard", "context"]),
+                        "fleet", "cycle", "configcmd", "guard", "context"]),
     ("L2", "Entry", ["h"]),
 ]
 
@@ -49,7 +49,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("L0", "Ports", ["forge", "tracker", "sessions"]),
     ("L0", "Tools", ["clock", "globs", "proc", "scan", "acrun"]),
     ("L1", "Dispatch", ["verbs"]),
-    ("L1", "Many tickets", ["fleet", "cycle"]),
+    ("L1", "Many tickets", ["fleet", "cycle", "configcmd"]),
     ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd"]),
     ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
@@ -85,11 +85,10 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Commands": ("One module per `h` verb or hook, each doing one job, in groups that each import "
                  "only the groups below them.",
                  "A person, a skill or a hook asks for it by name."),
-    "Dispatch": ("`verbs`: the table from each `h` verb to the command that runs it, config loading "
-                 "and `h config`.",
+    "Dispatch": ("`verbs`: the table from each `h` verb to the command that runs it, and config "
+                 "loading.",
                  "It routes a verb to the command that runs it. Checked: it may import any Commands "
-                 "group. "
-                 "(Config validation moves out with #56.)"),
+                 "group."),
     "Run a ticket": ("Setting a ticket up and keeping its records: the ticket file and its tracker "
                      "mirror, preflight, the state and signal command lines, the retro summary, the "
                      "generated settings.",
@@ -103,7 +102,8 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                          "It judges a finished change or moves a ticket's status. Checked: it "
                          "imports only Review and close and Gates."),
     "Many tickets": ("Runs that drive several tickets or sessions; the only modules that know "
-                     "workers, slots and the lead session.",
+                     "workers, slots and the lead session; and `configcmd`, which checks every config section, "
+                     "the fleet's among them.",
                      "It coordinates more than one ticket or session. Checked: it imports any "
                      "group but Dispatch and Hooks."),
     "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks.",

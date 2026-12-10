@@ -9,7 +9,7 @@ import sys
 from support import GitRepoCase, RepoCase
 
 import clock
-import cycle
+import configcmd
 import handoff as handoff_mod
 import preflight
 import render
@@ -24,8 +24,8 @@ V2 = {"verdict": "FAIL", "findings": [{"file": "a.py:3", "issue": "x"}]}
 
 
 def run_preflight(cfg):
-    """Preflight with the section errors its callers collect (``cycle.section_errors``)."""
-    return preflight.run(cfg, cycle.section_errors(cfg))
+    """Preflight with the section errors its callers collect (``configcmd.section_errors``)."""
+    return preflight.run(cfg, configcmd.section_errors(cfg))
 
 
 def assistant(text=None, handback=None):

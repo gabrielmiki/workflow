@@ -279,7 +279,7 @@ def load(root: Path | None = None) -> Config:
 
 
 def check(cfg: Config) -> list[str]:
-    """Warnings: legal config that is probably a mistake. Errors come from ``load`` and ``cycle.section_errors``."""
+    """Warnings: legal config that is probably a mistake. Errors come from ``load`` and ``configcmd.section_errors``."""
     warnings = []
     for section in cfg.raw:
         if section not in KNOWN_SECTIONS:
