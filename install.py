@@ -4,7 +4,16 @@
 It copies ``template/`` into the target and never overwrites a file: a file that already exists
 with different content is a conflict, and with any conflict nothing is written unless
 ``--skip-existing`` keeps the existing files and installs the rest. Re-running over an install is
-a no-op. It also:
+a no-op.
+
+``--upgrade`` updates an earlier install instead. The harness-owned files (``HARNESS_OWNED``:
+``.harness/bin/``, ``.harness/tests/``, ``.claude/hooks/*.py``) are replaced with the template's;
+the flat modules of ``.harness/bin/`` from before ADR-0006 (``LEGACY_FLAT``) are deleted; every
+other file follows the rule above, except that one which differs is kept, not a conflict. It
+refuses while those paths have uncommitted changes or a ticket is armed, and validates the result
+with ``h config`` and ``h selftest``.
+
+It also:
 
 * appends a marked block to the target's ``.gitignore`` (runtime state and the fleet's drafts for
   the human stay out of git, the signal store stays in), and one to ``.gitattributes`` that merges
@@ -17,13 +26,15 @@ a no-op. It also:
   (not when ``--config`` supplies a config);
 * validates the result with the installed ``h config`` and prints the next steps.
 
-Exit codes: 0 installed (or nothing to do) · 1 conflicts, nothing written · 2 usage error.
+Exit codes: 0 installed (or nothing to do) · 1 conflicts or a refused upgrade, nothing written ·
+2 usage error · 3 upgraded, but ``h config`` or ``h selftest`` failed.
 Stdlib only, Python 3.11+.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import tomllib
 import re
@@ -57,6 +68,20 @@ ATTRIBUTES_BLOCK = f"""{ATTRIBUTES_BEGIN}
 {{tickets}}/comments/*.md merge=union
 {GITIGNORE_END}
 """
+# What --upgrade replaces: files the harness owns, never edited by a project. A path is owned when it
+# starts with one of the folders, or sits directly in .claude/hooks/ as a .py file.
+HARNESS_OWNED = (".harness/bin/", ".harness/tests/")
+HOOKS_DIR = ".claude/hooks/"
+# The modules of .harness/bin/ before ADR-0006 moved them into core/ and commands/. --upgrade
+# deletes them: a module left at the root of bin/ would shadow nothing but confuse every reader.
+LEGACY_FLAT = (
+    "acrun", "actrace", "ask", "audit", "canary", "clock", "commit", "config", "configcmd", "context",
+    "cycle", "fleet", "forge", "gate", "gates", "globs", "guard", "handoff", "lenses", "mutant",
+    "pause", "preflight", "proc", "production", "proofs", "quiet", "receipt", "render", "retro",
+    "review", "runs", "scan", "scope", "scopecheck", "sessions", "signalcmd", "signals", "state",
+    "statecmd", "status", "ticket", "tracker", "verbs", "verdict",
+)
+ARMED_STATUSES = ("in_progress", "in_review")  # the harness's scope.ARMED_STATUSES
 CI_COMMANDS = ("python3 .harness/bin/h config", "python3 .harness/bin/h render --check",
                "python3 .harness/bin/h selftest -q")
 
@@ -126,6 +151,42 @@ def plan(target: Path, config: Path | None, ci: str) -> list[tuple[str, bytes, b
     return items
 
 
+def owned(rel: str) -> bool:
+    """Whether ``--upgrade`` replaces ``rel``: the harness owns it, a project never edits it."""
+    if rel.startswith(HARNESS_OWNED):
+        return True
+    return rel.startswith(HOOKS_DIR) and "/" not in rel[len(HOOKS_DIR):] and rel.endswith(".py")
+
+
+def legacy_files(target: Path) -> list[str]:
+    """The flat modules from before ADR-0006 still in the target's ``.harness/bin/``."""
+    paths = [f".harness/bin/{name}.py" for name in LEGACY_FLAT]
+    return [rel for rel in paths if (target / rel).is_file()]
+
+
+def upgrade_blockers(target: Path) -> list[str]:
+    """Why ``--upgrade`` must not run now: uncommitted changes in the owned paths, an armed ticket."""
+    blockers = []
+    paths = [*HARNESS_OWNED, HOOKS_DIR]
+    rc, out = _git(target, "status", "--porcelain", "--untracked-files=all", "--", *paths)
+    # `_git` strips the output, and with it the first line's leading blank status column
+    changed = [line.split(None, 1)[-1] for line in out.splitlines()
+               if line.strip() and "__pycache__" not in line]
+    if rc != 0:
+        blockers.append("git status failed in the target")
+    elif changed:
+        blockers.append("uncommitted changes in harness-owned paths (commit or stash them): "
+                        + ", ".join(changed[:10]) + (" …" if len(changed) > 10 else ""))
+    for path in sorted((target / ".harness/run/state").glob("*.json")):
+        try:
+            status = json.loads(path.read_text()).get("status")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if status in ARMED_STATUSES:
+            blockers.append(f"ticket {path.stem} is armed ({status}): finish or release it first")
+    return blockers
+
+
 def check_target(target: Path) -> None:
     if not target.is_dir():
         raise InstallError(f"{target} is not a directory")
@@ -173,27 +234,37 @@ def gitattributes_text(target: Path, facts: dict | None = None) -> str | None:
 
 
 def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_existing: bool = False,
-            dry_run: bool = False, out=print) -> int:
+            upgrade: bool = False, dry_run: bool = False, out=print) -> int:
     target = target.resolve()
     check_target(target)
     if config is not None and not config.is_file():
         raise InstallError(f"--config {config}: no such file")
     if ci == "auto":
         ci = "github" if uses_github(target) else "none"
-    new, same, conflicts = [], [], []
+    if upgrade:
+        blockers = upgrade_blockers(target)
+        if blockers:
+            out("The upgrade is refused; nothing was written:")
+            for reason in blockers:
+                out(f"  {reason}")
+            return 1
+    new, same, conflicts, replace = [], [], [], []
     for rel, content, executable in plan(target, config, ci):
         dest = target / rel
         if not dest.exists():
             new.append((rel, content, executable))
         elif dest.is_file() and dest.read_bytes() == content:
             same.append(rel)
+        elif upgrade and owned(rel) and dest.is_file():
+            replace.append((rel, content, executable))
         else:
             conflicts.append(rel)
+    delete = legacy_files(target) if upgrade else []
     facts = config_facts(config)
     ignore = gitignore_text(target, facts)
     attributes = gitattributes_text(target, facts)
 
-    if conflicts and not skip_existing:
+    if conflicts and not (skip_existing or upgrade):
         out(f"{len(conflicts)} file(s) already exist with other content; nothing was written:")
         for rel in conflicts:
             out(f"  conflict {rel}")
@@ -203,15 +274,20 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
                 "file, re-run, then `python3 .harness/bin/h render`.")
         return 1
 
-    verb = "would add" if dry_run else "add"
-    for rel, content, executable in new:
-        out(f"  {verb} {rel}")
+    would = "would " if dry_run else ""
+    for verb, items in (("add", new), ("replace", replace)):
+        for rel, content, executable in items:
+            out(f"  {would}{verb} {rel}")
+            if not dry_run:
+                dest = target / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(content)
+                if executable:
+                    dest.chmod(dest.stat().st_mode | 0o111)
+    for rel in delete:
+        out(f"  {would}delete {rel} (a flat module from before ADR-0006)")
         if not dry_run:
-            dest = target / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(content)
-            if executable:
-                dest.chmod(dest.stat().st_mode | 0o111)
+            (target / rel).unlink()
     for rel in conflicts:
         out(f"  keep {rel} (exists; not overwritten)")
     if ignore is not None:
@@ -222,27 +298,36 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store, comments: merge=union)")
         if not dry_run:
             (target / ".gitattributes").write_text(attributes)
-    if not new and ignore is None and attributes is None and not conflicts:
+    if not new and not replace and not delete and ignore is None and attributes is None and not conflicts:
         out("Nothing to do: the harness is already installed and unchanged.")
     if dry_run:
-        out(f"Dry run: {len(new)} to add, {len(same)} already in place, {len(conflicts)} kept.")
+        upgraded = f", {len(replace)} to replace, {len(delete)} to delete" if upgrade else ""
+        out(f"Dry run: {len(new)} to add{upgraded}, {len(same)} already in place, {len(conflicts)} kept.")
         return 0
 
-    for warning in _validate(target):
-        out(warning)
+    checks = [["config"], ["selftest", "-q"]] if upgrade else [["config"]]
+    ok = True
+    for args in checks:
+        passed, lines = _validate(target, args)
+        ok = ok and passed
+        for line in lines:
+            out(line)
     for warning in _tracked_but_ignored(target):
         out(warning)
-    out(_next_steps(ci, conflicts, config is not None))
-    return 0
+    out(_next_steps(ci, conflicts, config is not None, upgrade))
+    return 0 if ok or not upgrade else 3
 
 
-def _validate(target: Path) -> list[str]:
+def _validate(target: Path, args: list[str], shown: int = 20) -> tuple[bool, list[str]]:
+    """Run the installed ``h <args>``: whether it passed, and its report (a failure's last lines)."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}  # leave no __pycache__ behind in the target
-    res = subprocess.run([sys.executable, str(target / ".harness/bin/h"), "config"], cwd=target, env=env,
+    res = subprocess.run([sys.executable, str(target / ".harness/bin/h"), *args], cwd=target, env=env,
                          capture_output=True, text=True, check=False)
     lines = [line for line in (res.stdout + res.stderr).splitlines() if line.strip()]
-    head = "h config: ok" if res.returncode == 0 else f"h config: FAILED (exit {res.returncode})"
-    return [head, *[f"  {line}" for line in lines]]
+    if args[0] == "selftest":  # its report is long: the verdict alone, or the tail of a failure
+        lines = [] if res.returncode == 0 else lines[-shown:]
+    head = f"h {args[0]}: ok" if res.returncode == 0 else f"h {args[0]}: FAILED (exit {res.returncode})"
+    return res.returncode == 0, [head, *[f"  {line}" for line in lines]]
 
 
 def _tracked_but_ignored(target: Path, shown: int = 10) -> list[str]:
@@ -263,7 +348,14 @@ def _tracked_but_ignored(target: Path, shown: int = 10) -> list[str]:
     return lines
 
 
-def _next_steps(ci: str, kept: list[str], own_config: bool) -> str:
+def _next_steps(ci: str, kept: list[str], own_config: bool, upgrade: bool = False) -> str:
+    if upgrade:
+        steps = ["python3 .harness/bin/h render   # settings.json from config, for the new harness",
+                 "Commit the upgrade on a branch and open a PR."]
+        if kept:
+            steps.append("Compare the kept files with the template; the upgrade never changes them: "
+                         + ", ".join(kept))
+        return "\nNext steps:\n" + "\n".join(f"  {i}. {s}" for i, s in enumerate(steps, 1))
     steps = []
     if not own_config:
         steps.append("Fill .harness/config.toml: ticket_pattern, [areas], [gates] (full is required), "
@@ -292,6 +384,9 @@ def main(argv: list[str]) -> int:
                         help="add a GitHub Actions workflow (auto: when the target uses GitHub)")
     parser.add_argument("--skip-existing", action="store_true",
                         help="keep files that already exist and install the rest")
+    parser.add_argument("--upgrade", action="store_true",
+                        help="update an earlier install: replace the harness-owned files, delete the old "
+                             "flat modules, keep the project's files")
     parser.add_argument("--dry-run", action="store_true", help="show what would change; write nothing")
     try:
         args = parser.parse_args(argv)
@@ -305,7 +400,7 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         return install(args.target, config=args.config, ci=args.ci, skip_existing=args.skip_existing,
-                       dry_run=args.dry_run)
+                       upgrade=args.upgrade, dry_run=args.dry_run)
     except InstallError as exc:
         print(f"install.py: {exc}", file=sys.stderr)
         return 2

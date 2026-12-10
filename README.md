@@ -20,6 +20,11 @@ python3 install.py /path/to/your/repo              # --dry-run first to see the 
 - **Never overwrites.** A file that already exists with other content is a conflict, and then
   nothing is written. `--skip-existing` keeps your files and installs the rest. Running it again
   over an install changes nothing.
+- **Upgrade:** `--upgrade` updates an earlier install. It replaces the files the harness owns
+  (`.harness/bin/`, `.harness/tests/`, `.claude/hooks/*.py`), deletes the flat modules
+  `.harness/bin/*.py` from before ADR-0006, and keeps every project file (`config.toml`,
+  `checklists/`, `AGENTS.md`, …). It refuses while those harness paths have uncommitted changes
+  or a ticket is armed, then runs `h config` and `h selftest`. Use `--dry-run` first.
 - **`.gitignore`:** it adds a marked block. Runtime state (`.harness/run/`) stays out of git, and
   the signal store stays in.
 - **CI:** with `--ci github`, the default when the repo uses GitHub, it adds
