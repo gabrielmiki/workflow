@@ -10,12 +10,15 @@ owns them, the harness only fills placeholders and runs them from the repo root.
 
 from __future__ import annotations
 
+import datetime
 import os
 import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+import clock
 
 #: Kept per failing check in a signal: enough to name the error, not a log dump.
 DETAIL_CHARS = 300
@@ -104,6 +107,23 @@ def read_input(path: Path | str) -> str:
 def git(cwd: Path, *args: str, timeout: float | None = None) -> tuple[int, str]:
     r = run(["git", *args], cwd=cwd, timeout=timeout)
     return r.rc, r.out
+
+
+class GitError(RuntimeError):
+    """A git query failed."""
+
+
+def commits(cwd: Path, base: str) -> list[tuple[datetime.datetime, list[str]]]:
+    """``(author date, files)`` per commit in ``base..HEAD``. Author dates survive a rebase."""
+    rc, out = git(cwd, "log", "--format=%x01%aI", "--name-only", f"{base}..HEAD")
+    if rc != 0:
+        raise GitError(f"git log {base}..HEAD failed: {out.strip()[-200:]}")
+    result = []
+    for chunk in out.split("\x01")[1:]:
+        lines = [line for line in chunk.splitlines() if line.strip()]
+        if lines:
+            result.append((clock.parse(lines[0]), lines[1:]))
+    return result
 
 
 def default_base(cfg) -> str:

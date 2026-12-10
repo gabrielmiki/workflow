@@ -57,11 +57,11 @@ flowchart TB
     direction TB
     subgraph L0_0["Records"]
       direction LR
-      state; signals; handoff; runs; production; config
+      state; signals; handoff; runs; config
     end
     subgraph L0_1["Rules · pure"]
       direction LR
-      scope; receipt; proofs; pause; gates
+      scope; receipt; proofs; pause; gates; production
     end
     subgraph L0_2["Ports"]
       direction LR
@@ -99,7 +99,7 @@ not see them.
 | ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. Checked: it imports only other gates. | Gates, Records, Rules, Tools |
 | ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. Checked: it imports only other hooks. | Records, Rules |
 | **Core** | What the commands work with, in four groups: each imports only the groups below it, and nothing in Core imports a port. | Commands use it, and it knows no verb. | Core |
-| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the run markers and logs, the config. Each has one writer. `production` owns no file and moves to Rules (#52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
+| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the run markers and logs, the config. Each has one writer. | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
 | ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools |
 | ↳ Ports | The three places a project can swap: where PRs live (`forge`), where tickets are mirrored (`tracker`), the agent sessions (`sessions`). | Projects differ in the outside program behind it. Checked: it imports only Tools. | Tools |
 | ↳ Tools | Time, path globs, shell and git, the secret scan, the AC runner. | Every group may use it. Checked: it imports only other tools, and only `proc` starts an outside program. | Tools |
@@ -125,7 +125,6 @@ flowchart TB
       signals
       handoff
       runs
-      production
       config
     end
     subgraph L0_1["Rules · pure"]
@@ -134,6 +133,7 @@ flowchart TB
       proofs
       pause
       gates
+      production
     end
     subgraph L0_2["Ports"]
       forge
@@ -141,7 +141,7 @@ flowchart TB
       sessions
     end
     subgraph L0_3["Tools"]
-      clock[["clock · used by 7: gates, pause, production, proofs, runs, signals, state"]]
+      clock[["clock · used by 7: gates, pause, proc, proofs, runs, signals, state"]]
       globs[["globs · used by 4: config, production, scope, state"]]
       proc
       scan
@@ -151,7 +151,6 @@ flowchart TB
   acrun --> proc
   forge --> proc
   gates --> proofs
-  production --> proc
   proofs --> pause
   runs --> proc
   sessions --> proc
@@ -252,10 +251,10 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 3 | `config` | 0 |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 4 | `handoff` | 0 |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 5 | `pause` | 0 | ● |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 6 | `proc` | 0 |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 6 | `proc` | 0 | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 7 | `acrun` | 0 |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 8 | `forge` | 0 |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 9 | `production` | 0 | ● | ● |   |   |   | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 9 | `production` | 0 |   | ● |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 10 | `proofs` | 0 | ● |   |   |   | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 11 | `gates` | 0 | ● |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 12 | `receipt` | 0 |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -296,15 +295,15 @@ an upward import or closes a cycle. The *L* column is the layer.
 
 | Module | Layer | Owns | Imports | Imported by |
 |---|---|---|---|---|
-| `clock` | Core · Tools | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | ask, audit, fleet, gates, pause, production, proofs, retro, review, runs, signals, state, verdict |
+| `clock` | Core · Tools | Time, one way: UTC, written as ISO 8601 to the second, read back timezone-aware. | – | ask, audit, fleet, gates, pause, proc, proofs, retro, review, runs, signals, state, verdict |
 | `globs` | Core · Tools | The glob language for repository paths: ``*`` stays in one folder, ``**`` crosses folders. | – | actrace, commit, config, gate, mutant, preflight, production, scope, state |
 | `config` | Core · Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | globs | context, fleet, guard, lenses, preflight, review, ticket, verbs, verdict |
 | `handoff` | Core · Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
 | `pause` | Core · Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock | ask, fleet, proofs, retro, review |
-| `proc` | Core · Tools | Small shared tools: run an outside program, a configured shell command or git, fill placeholders, quote paths. | – | acrun, actrace, audit, canary, commit, fleet, forge, gate, lenses, mutant, preflight, production, quiet, review, runs, scopecheck, sessions, tracker |
+| `proc` | Core · Tools | Small shared tools: run an outside program, a configured shell command or git, fill placeholders, quote paths. | clock | acrun, actrace, audit, canary, commit, fleet, forge, gate, lenses, mutant, preflight, quiet, review, runs, scopecheck, sessions, tracker |
 | `acrun` | Core · Tools | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
 | `forge` | Core · Ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
-| `production` | Core · Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, globs, proc | audit, gate |
+| `production` | Core · Rules | Production commits: the commits on a ticket's branch that can change what a gate measured. | globs | audit, gate |
 | `proofs` | Core · Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | clock, pause | audit, gates, state, verdict |
 | `gates` | Core · Rules | The gate ledger: the gates' names and which gates a ticket still lacks. | clock, proofs | actrace, audit, gate, mutant, scopecheck, state |
 | `receipt` | Core · Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, review, status |

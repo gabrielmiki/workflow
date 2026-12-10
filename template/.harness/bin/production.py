@@ -6,22 +6,17 @@ close and ``h gate full`` (G2) asks it before it runs; neither works the rule ou
 A path is production unless it is a test (``[paths] test_globs``), harness or foundation
 (``always_allow``, ``deny_all``: G0-scope keeps those out of a feature commit), or listed in
 ``[audit] non_production`` (default: Markdown and ``docs/``). Commits are dated by author date,
-which a rebase keeps.
+which a rebase keeps. The caller reads the commits (``proc.commits``); this module only
+judges them.
 """
 
 from __future__ import annotations
 
 import datetime
 
-import clock
 import globs
-import proc
 
 DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
-
-
-class ProductionError(RuntimeError):
-    """The branch's commits cannot be read."""
 
 
 def non_production(cfg) -> list[str]:
@@ -34,21 +29,7 @@ def is_production(cfg, path: str) -> bool:
                 or globs.matches_any(path, cfg.deny_all) or globs.matches_any(path, non_production(cfg)))
 
 
-def _commits(cfg, base: str) -> list[tuple[datetime.datetime, list[str]]]:
-    """``(author date, files)`` per commit on the branch."""
-    rc, out = proc.git(cfg.root, "log", "--format=%x01%aI", "--name-only", f"{base}..HEAD")
-    if rc != 0:
-        raise ProductionError(f"git log {base}..HEAD failed: {out.strip()[-200:]}")
-    result = []
-    for chunk in out.split("\x01")[1:]:
-        lines = [line for line in chunk.splitlines() if line.strip()]
-        if lines:
-            result.append((clock.parse(lines[0]), lines[1:]))
-    return result
-
-
-def last_commit(cfg, base: str | None = None) -> datetime.datetime | None:
-    """When the branch's last production commit was authored, or ``None`` when it has none.
-    ``base`` defaults to ``proc.default_base``."""
-    branch = _commits(cfg, base or proc.default_base(cfg))
-    return max((at for at, files in branch if any(is_production(cfg, f) for f in files)), default=None)
+def last_commit(cfg, commits) -> datetime.datetime | None:
+    """When the last of ``commits`` (``proc.commits``) that touches production code was authored,
+    or ``None`` when none does."""
+    return max((at for at, files in commits if any(is_production(cfg, f) for f in files)), default=None)

@@ -1,6 +1,9 @@
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import support  # noqa: F401  (puts bin/ on the path)
 
@@ -47,6 +50,26 @@ class Run(unittest.TestCase):
         rc, out = proc.git(os.getcwd(), "--version", timeout=30)
         self.assertEqual(rc, 0)
         self.assertIn("git version", out)
+
+    def test_commits_lists_each_commit_with_its_author_date_and_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args, date=None):
+                env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+                if date:
+                    env["GIT_AUTHOR_DATE"] = date
+                subprocess.run(["git", *args], cwd=tmp, env=env, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "base")
+            git("checkout", "-q", "-b", "work")
+            for name, date in (("a.py", "2020-01-01T00:00:00+00:00"), ("b.md", "2021-01-01T00:00:00+00:00")):
+                Path(tmp, name).write_text("x\n")
+                git("add", name)
+                git("commit", "-q", "-m", name, date=date)
+            got = proc.commits(Path(tmp), "main")
+            self.assertEqual([(at.year, files) for at, files in got], [(2021, ["b.md"]), (2020, ["a.py"])])
+            with self.assertRaises(proc.GitError):
+                proc.commits(Path(tmp), "no-such-base")
 
 
 if __name__ == "__main__":

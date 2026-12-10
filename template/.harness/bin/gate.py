@@ -172,8 +172,8 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
 def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None:
     """G2 runs on a green base: every gate before it green and newer than the last production commit."""
     try:
-        since = production.last_commit(cfg, base)
-    except production.ProductionError as exc:
+        since = production.last_commit(cfg, proc.commits(cfg.root, base or proc.default_base(cfg)))
+    except proc.GitError as exc:
         raise ValueError(f"G2 cannot check the gates before it: {exc}") from None
     missing = [(g, detail) for g in gates.prerequisites(cfg, st, gates.G2)
                for _, detail in gates.problems(st, g, since)]
