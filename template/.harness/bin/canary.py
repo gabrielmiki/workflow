@@ -163,8 +163,8 @@ def canary(cfg, case_dir: Path) -> tuple[int, dict]:
             lens_conf = case["lens_rules"] or {"lenses": {}, "sources": [], "layers": {}}
         else:
             lens_conf = review.lens_settings(cfg)
-        results = lenses.run_lenses(cfg, conf, lens_conf, worktree, diff, base, reviewed, int(case.get("pr", 0)),
-                                    case["ac_text"])
+        results = lenses.run_lenses(cfg, conf, lens_conf, worktree, diff, base=base, head=reviewed,
+                                    pr=int(case.get("pr", 0)), ac_text=case["ac_text"])
     report = {"case": case.get("name") or case_dir.name, "base": base, "reviewed": reviewed,
               "planted": (case_dir / "seeded.patch").is_file(), "model": conf["model"],
               "lens_rules": ("case" if case["lens_rules"] else "default") if tree_case else "project",

@@ -124,7 +124,7 @@ class LensCase(ReviewCase):
                                  for k, v in saved.items()])
         self.built = []
         if not self.real_builder:
-            patcher = mock.patch.object(lenses, "build_packets", self.fake_build)
+            patcher = mock.patch.object(lenses, "_build_packets", self.fake_build)
             patcher.start()
             self.addCleanup(patcher.stop)
 

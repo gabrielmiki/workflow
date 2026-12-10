@@ -378,7 +378,7 @@ class Helpers(ReviewCase):
             review.settings(config.load(self.root))
 
     def test_prompt_has_no_unfilled_placeholders(self):
-        prompt = review.render_prompt(self.cfg, 7, "b" * 40, "c" * 40)
+        prompt = lenses._render_prompt(self.cfg, 7, "b" * 40, "c" * 40)
         self.assertFalse(re.findall(r"\{[a-z_]+\}", prompt))
         self.assertIn("toy", prompt)
 
