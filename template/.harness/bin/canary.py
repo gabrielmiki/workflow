@@ -11,14 +11,13 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
-import os
-import subprocess
 import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
 import lenses
+import proc
 import review
 import signals
 import state as state_mod
@@ -32,11 +31,9 @@ class CanaryError(ValueError):
 
 
 def _git_ok(cwd: Path, *args, env: dict | None = None) -> str:
-    full_env = {**os.environ, **env} if env else None
-    res = subprocess.run(["git", *[str(a) for a in args]], cwd=cwd, capture_output=True, text=True,  # noqa: S603,S607
-                         timeout=300, check=False, env=full_env)
-    if res.returncode != 0:
-        raise CanaryError(f"git {args[0]} failed: {(res.stderr or res.stdout or '').strip()[:300]}")
+    res = proc.run(["git", *args], cwd=cwd, timeout=300, env=env)
+    if res.rc != 0:
+        raise CanaryError(f"git {args[0]} failed: {(res.stderr or res.stdout).strip()[:300]}")
     return res.stdout if args[0] == "diff" else res.stdout.strip()
 
 

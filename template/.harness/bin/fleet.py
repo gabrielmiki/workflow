@@ -68,7 +68,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -150,13 +149,8 @@ class FleetError(RuntimeError):
 # ── small helpers (processes, time, files) ─────────────────────────────────────────────────
 
 
-def _run(argv, cwd=None) -> tuple[int, str]:
-    try:
-        res = subprocess.run([str(a) for a in argv], cwd=cwd, capture_output=True, text=True,  # noqa: S603
-                             timeout=600, check=False)
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        return 127, str(exc)
-    return res.returncode, (res.stdout or "") + (res.stderr or "")
+#: How long one git or treehouse call in a slot may take, in seconds.
+_SLOT_TIMEOUT = 600
 
 
 def _sleep(seconds: float) -> None:
@@ -294,7 +288,9 @@ def _is_main_checkout(path: Path) -> bool:
 def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
     """A fresh slot for ``ticket``: ``(path, lease id)``. Refuses the main checkout."""
     if config_mod.worktree_tool(cfg)[1] == "treehouse":
-        rc, out = _run(["treehouse", "get", "--lease", "--lease-holder", f"fleet-{ticket}", "--json"], cwd=cfg.root)
+        res = proc.run(["treehouse", "get", "--lease", "--lease-holder", f"fleet-{ticket}", "--json"],
+                       cwd=cfg.root, timeout=_SLOT_TIMEOUT)
+        rc, out = res.rc, res.out
         lease = next((json.loads(line) for line in reversed(out.splitlines()) if line.startswith("{")), None)
         if rc != 0 or not lease:
             hint = ""
@@ -322,7 +318,8 @@ def _lease(cfg, ticket: str) -> tuple[Path, str | None]:
 
 def _give_back(cfg, slot: Path, lease_id: str | None) -> tuple[int, str]:
     if lease_id is not None:
-        return _run(["treehouse", "return", "--if-lease-id", lease_id, slot], cwd=cfg.root)
+        res = proc.run(["treehouse", "return", "--if-lease-id", lease_id, slot], cwd=cfg.root, timeout=_SLOT_TIMEOUT)
+        return res.rc, res.out
     rc, out = proc.git(cfg.root, "worktree", "remove", str(slot))
     proc.git(cfg.root, "worktree", "prune")
     return rc, out
@@ -468,7 +465,7 @@ def _next_signal(cfg, worker: dict, records: list[dict]) -> dict | None:
         if event in ("review_done", "review_blocked") and detail.get("pr"):
             worker["pr"] = detail["pr"]
         if event == "review_done":
-            rc, out = _run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=worker["slot"])
+            rc, out = proc.git(worker["slot"], "rev-parse", "--abbrev-ref", "HEAD", timeout=_SLOT_TIMEOUT)
             if rc == 0 and out.strip() not in ("", "HEAD"):
                 worker["branch"] = out.strip()  # what `prs` follows when there is no forge
         found = {"event": event, "ref": ident, "at": record.get("at"), "detail": detail}
@@ -514,7 +511,8 @@ def _chore_pr(cfg, worker: dict) -> dict | None:
     """A done worker on its pushed ``chore/…`` branch with nothing left to commit. Read from git."""
     if worker.get("chore_reported"):
         return None
-    rc, out = _run(["git", "status", "--porcelain", "--branch", "--untracked-files=all"], cwd=worker["slot"])
+    rc, out = proc.git(worker["slot"], "status", "--porcelain", "--branch", "--untracked-files=all",
+                       timeout=_SLOT_TIMEOUT)
     lines = out.splitlines()
     if rc != 0 or not lines or len(lines) > 1:
         return None  # something left uncommitted
@@ -744,9 +742,9 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     history = state.get("phase_history") or []
     workers = _workers(cfg)
     alive = worker["window"] in workers.alive()
-    rc, out = _run(["git", "status", "--porcelain", "--branch"], cwd=slot)
+    rc, out = proc.git(slot, "status", "--porcelain", "--branch", timeout=_SLOT_TIMEOUT)
     porcelain = out.splitlines() if rc == 0 else []
-    rc_ahead, ahead = _run(["git", "log", "--oneline", "@{upstream}..HEAD"], cwd=slot)
+    rc_ahead, ahead = proc.git(slot, "log", "--oneline", "@{upstream}..HEAD", timeout=_SLOT_TIMEOUT)
     pane = None
     if alive:
         text = workers.screen(worker["window"], lines)
@@ -885,7 +883,7 @@ def retire(cfg, ticket: str, force: bool) -> tuple[int, dict]:
         raise FleetError(f"{ticket} is {current or 'not armed yet'}: retire only a done or aborted ticket "
                          "(or --force, on the human's word)")
     slot = Path(worker["slot"])
-    rc, out = _run(["git", "status", "--porcelain", "--branch", "--untracked-files=all"], cwd=slot)
+    rc, out = proc.git(slot, "status", "--porcelain", "--branch", "--untracked-files=all", timeout=_SLOT_TIMEOUT)
     lines = out.splitlines()
     branch, pushed = _branch_line(lines[0]) if rc == 0 and lines else ("", True)
     if not force and current == "done" and branch.startswith("chore/") and not pushed:
