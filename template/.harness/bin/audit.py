@@ -93,8 +93,8 @@ def audit(cfg, ticket: str, pr_body: str, base: str | None = None) -> dict:
     if st is None or st.get("status") == "draft":
         raise AuditError(f"no armed state for {ticket}")
     try:
-        last_prod = production.last_commit(cfg, base)
-    except production.ProductionError as exc:
+        last_prod = production.last_commit(cfg, proc.commits(cfg.root, base or proc.default_base(cfg)))
+    except proc.GitError as exc:
         raise AuditError(str(exc)) from None
     records = signals.load(cfg)
     findings: list[dict] = []
