@@ -6,7 +6,9 @@ interactive sessions live in (tmux).
 session will honour the project's allow rules (``headless_trust_warning``), and ``h fleet``
 drives interactive workers through :class:`Workers`: ``start``, ``send``, ``interrupt``,
 ``compact``, ``screen``, ``on_trust_dialog``, ``alive``, ``stop``. The tmux calls behind them are
-private to this module; ``fleet`` also reads the agent's ``transcripts`` and ``trusted``.
+private to this module. ``Workers`` also answers when a worker last wrote (``last_wrote``),
+whether its folder is trusted (``trusted``) and the agent's name (``label``); ``fleet`` never
+touches the agent itself.
 
 A second agent tool is a second class with the same members, chosen in ``agent``; a second
 terminal is a second ``Workers``. ``fleet``, ``cycle`` and ``preflight`` only call these. The review's sessions are not here: they already run
@@ -15,6 +17,7 @@ through the ``[review]`` command templates, which name any CLI.
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -208,8 +211,23 @@ class Workers:
     commands (interrupt, compact, the trust dialog) stay in here."""
 
     def __init__(self, agent: ClaudeCode, session: str):
-        self.agent = agent
+        self._agent = agent
         self.session = session
+
+    @property
+    def label(self) -> str:
+        """The agent tool's name, for messages ("Claude Code")."""
+        return self._agent.label
+
+    def trusted(self, cwd) -> bool | None:
+        """Whether a worker started in ``cwd`` opens without the agent's trust dialog; ``None``
+        when the agent's record cannot be read."""
+        return self._agent.trusted(Path(cwd))
+
+    def last_wrote(self, cwd) -> datetime.datetime | None:
+        """When a worker in ``cwd`` last wrote to its transcript (UTC); ``None`` if it never has."""
+        times = [p.stat().st_mtime for p in self._agent.transcripts(cwd) if p.is_file()]
+        return datetime.datetime.fromtimestamp(max(times), datetime.UTC) if times else None
 
     @property
     def attach(self) -> str:
@@ -220,10 +238,10 @@ class Workers:
               permission_mode: str, system_prompt: str, prompt: str, resume: bool = False) -> str:
         """Start a worker in a detached window running the agent in ``cwd``; its window id.
         ``resume`` continues the slot's last conversation. Raises :class:`StartError`."""
-        command = self.agent.interactive(root=root, cwd=cwd, model=model, effort=effort,
+        command = self._agent.interactive(root=root, cwd=cwd, model=model, effort=effort,
                                          permission_mode=permission_mode, system_prompt=system_prompt,
                                          prompt=prompt, resume=resume)
-        rc, out = _open_window(self.session, name, cwd, {**env, **self.agent.env}, command)
+        rc, out = _open_window(self.session, name, cwd, {**env, **self._agent.env}, command)
         if rc != 0:
             raise StartError(f"tmux could not open a window: {out.strip()[-300:]}")
         return out.strip().splitlines()[-1]
@@ -237,10 +255,10 @@ class Workers:
         return _type_line(window, text)
 
     def interrupt(self, window: str) -> bool:
-        return _press(window, self.agent.interrupt_key)
+        return _press(window, self._agent.interrupt_key)
 
     def compact(self, window: str) -> bool:
-        return _type_line(window, self.agent.compact)
+        return _type_line(window, self._agent.compact)
 
     def screen(self, window: str, lines: int | None = None) -> str | None:
         """What the worker's window shows (with ``lines`` of scrollback); ``None`` if unknown."""
@@ -249,7 +267,7 @@ class Workers:
     def on_trust_dialog(self, window: str) -> bool:
         """Whether the worker waits on the agent's trust dialog."""
         screen = _capture(window)
-        return screen is not None and self.agent.on_trust_dialog(screen)
+        return screen is not None and self._agent.on_trust_dialog(screen)
 
     def stop(self, window: str) -> bool:
         return _close(window)
