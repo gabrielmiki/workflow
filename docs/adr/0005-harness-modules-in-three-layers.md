@@ -43,8 +43,8 @@ No import skips a layer, and no module is exempt.
   the code. Each order was already true of every import when it was added.
   - **Core:** Records imports Records, Rules and Tools; Rules imports only rules, `clock` and
     `globs` (below); Ports and Tools import only Tools; so nothing in Core imports a port.
-    `gates` and `production` stay in Records, where their code is, until they become pure rules
-    (#53, #52).
+    `production` stays in Records, where its code is, until it becomes a pure rule (#52);
+    `gates` became one in #53.
     *Amended (#50):* only `proc` starts an outside program. A port names the program and its
     arguments; `proc` runs it. Checked by `module_view` (`OUTSIDE_ALLOWED`); the list of
     modules not moved yet (`OUTSIDE_EXCEPTIONS`) is empty and stays so; only `verbs` imports a
@@ -100,11 +100,11 @@ flowchart TB
     direction TB
     subgraph records["Records"]
       direction LR
-      state; signals; handoff; runs; ledger["gates"]; production; config
+      state; signals; handoff; runs; production; config
     end
     subgraph rules["Rules · pure"]
       direction LR
-      scope; receipt; proofs; pause
+      scope; receipt; proofs; pause; ledger["gates"]
     end
     subgraph ports["Ports"]
       direction LR

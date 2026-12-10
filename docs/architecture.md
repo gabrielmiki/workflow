@@ -57,11 +57,11 @@ flowchart TB
     direction TB
     subgraph L0_0["Records"]
       direction LR
-      state; signals; handoff; runs; gates; production; config
+      state; signals; handoff; runs; production; config
     end
     subgraph L0_1["Rules · pure"]
       direction LR
-      scope; receipt; proofs; pause
+      scope; receipt; proofs; pause; gates
     end
     subgraph L0_2["Ports"]
       direction LR
@@ -99,7 +99,7 @@ not see them.
 | ↳ Gates | The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the mutant check, and the one commit path that runs them. | It runs or records a gate. Checked: it imports only other gates. | Gates, Records, Rules, Tools |
 | ↳ Hooks | What Claude Code's hooks run: the write guard, and the compaction and context hooks. | A hook calls it, and it must stay cheap to import. Checked: it imports only other hooks. | Records, Rules |
 | **Core** | What the commands work with, in four groups: each imports only the groups below it, and nothing in Core imports a port. | Commands use it, and it knows no verb. | Core |
-| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the run markers and logs, the config. Each has one writer. `gates` and `production` own no file and move to Rules (#53, #52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
+| ↳ Records | The harness's files: ticket state, the signal log, the handoff, the run markers and logs, the config. Each has one writer. `production` owns no file and moves to Rules (#52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
 | ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools |
 | ↳ Ports | The three places a project can swap: where PRs live (`forge`), where tickets are mirrored (`tracker`), the agent sessions (`sessions`). | Projects differ in the outside program behind it. Checked: it imports only Tools. | Tools |
 | ↳ Tools | Time, path globs, shell and git, the secret scan, the AC runner. | Every group may use it. Checked: it imports only other tools, and only `proc` starts an outside program. | Tools |
@@ -125,7 +125,6 @@ flowchart TB
       signals
       handoff
       runs
-      gates
       production
       config
     end
@@ -134,6 +133,7 @@ flowchart TB
       receipt
       proofs
       pause
+      gates
     end
     subgraph L0_2["Ports"]
       forge
@@ -151,11 +151,11 @@ flowchart TB
   acrun --> proc
   forge --> proc
   gates --> proofs
-  gates --> state
   production --> proc
   proofs --> pause
   runs --> proc
   sessions --> proc
+  state --> gates
   state --> handoff
   state -.-> proofs
   state --> scope
@@ -257,39 +257,39 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 8 | `forge` | 0 |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 9 | `production` | 0 | ● | ● |   |   |   | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 10 | `proofs` | 0 | ● |   |   |   | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 11 | `receipt` | 0 |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 12 | `runs` | 0 | ● |   |   |   |   | ● |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 13 | `scan` | 0 |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 14 | `scope` | 0 |   | ● |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 15 | `sessions` | 0 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 16 | `signals` | 0 | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 17 | `state` | 0 | ● | ● |   | ● |   |   |   |   |   | ○ |   |   |   | ● |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 18 | `gates` | 0 | ● |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 11 | `gates` | 0 | ● |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 12 | `receipt` | 0 |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 13 | `runs` | 0 | ● |   |   |   |   | ● |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 14 | `scan` | 0 |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 15 | `scope` | 0 |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 16 | `sessions` | 0 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 17 | `signals` | 0 | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 18 | `state` | 0 | ● | ● |   | ● |   |   |   |   |   | ○ | ● |   |   |   | ● |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 19 | `tracker` | 0 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 20 | `ask` | 1 | ● |   |   |   | ● |   |   | ● |   |   |   |   | ● |   |   | ● | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 21 | `context` | 1 |   |   | ○ | ● |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 22 | `fleet` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   |   | ● | ● | ● | ● | ● | ● |   | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 23 | `guard` | 1 |   |   | ○ |   |   |   |   |   |   |   |   |   |   | ● |   | ○ |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 24 | `lenses` | 1 |   |   | ● |   |   | ● |   | ● |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 25 | `mutant` | 1 |   | ● |   | ● |   | ● | ● |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 20 | `ask` | 1 | ● |   |   |   | ● |   |   | ● |   |   |   |   |   | ● |   |   | ● | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 21 | `context` | 1 |   |   | ○ | ● |   |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 22 | `fleet` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   |   |   | ● | ● | ● | ● | ● | ● | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 23 | `guard` | 1 |   |   | ○ |   |   |   |   |   |   |   |   |   |   |   | ● |   | ○ |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 24 | `lenses` | 1 |   |   | ● |   |   | ● |   | ● |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 25 | `mutant` | 1 |   | ● |   | ● |   | ● | ● |   |   |   | ● |   |   |   |   |   |   | ● |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 26 | `render` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 27 | `retro` | 1 | ● |   |   |   | ● |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 28 | `scopecheck` | 1 |   |   |   |   |   | ● |   |   |   |   |   |   |   | ● |   | ● | ● | ● |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 29 | `gate` | 1 |   | ● |   |   |   | ● |   |   | ● |   |   | ● |   |   |   | ● | ● | ● |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 30 | `actrace` | 1 |   | ● |   |   |   | ● | ● |   |   |   |   | ● |   | ● |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 31 | `audit` | 1 | ● |   |   |   |   | ● |   |   | ● | ● |   |   |   | ● |   | ● | ● | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 32 | `commit` | 1 |   | ● |   |   |   | ● |   |   |   |   |   | ● |   | ● |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |
-| 33 | `quiet` | 1 |   |   |   |   |   | ● |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |
-| 34 | `signalcmd` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |
-| 35 | `statecmd` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |
-| 36 | `status` | 1 |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |
-| 37 | `review` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   | ● |   | ● |   |   | ● | ● |   |   | ● |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |
-| 38 | `canary` | 1 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |
-| 39 | `preflight` | 1 |   | ● | ● | ● |   | ● |   |   |   |   |   |   |   |   | ● |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |
-| 40 | `cycle` | 1 |   |   |   |   |   |   | ● |   |   |   |   |   | ● |   | ● | ● | ● |   | ● |   |   | ● |   |   |   |   |   |   |   | ● |   |   |   |   |   | ● | ● |   | ● | ╲ |   |   |   |   |
+| 27 | `retro` | 1 | ● |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 28 | `scopecheck` | 1 |   |   |   |   |   | ● |   |   |   |   | ● |   |   |   | ● |   | ● | ● |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 29 | `gate` | 1 |   | ● |   |   |   | ● |   |   | ● |   | ● |   | ● |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 30 | `actrace` | 1 |   | ● |   |   |   | ● | ● |   |   |   | ● |   | ● |   | ● |   |   | ● |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 31 | `audit` | 1 | ● |   |   |   |   | ● |   |   | ● | ● | ● |   |   |   | ● |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 32 | `commit` | 1 |   | ● |   |   |   | ● |   |   |   |   |   |   | ● |   | ● |   | ● | ● |   |   |   |   |   |   |   |   |   |   | ● | ● |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |
+| 33 | `quiet` | 1 |   |   |   |   |   | ● |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |
+| 34 | `signalcmd` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |
+| 35 | `statecmd` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |
+| 36 | `status` | 1 |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |
+| 37 | `review` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   |   | ● |   | ● |   |   | ● | ● |   | ● |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |
+| 38 | `canary` | 1 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |
+| 39 | `preflight` | 1 |   | ● | ● | ● |   | ● |   |   |   |   |   |   |   |   |   | ● |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |
+| 40 | `cycle` | 1 |   |   |   |   |   |   | ● |   |   |   |   |   |   | ● |   | ● | ● | ● | ● |   |   | ● |   |   |   |   |   |   |   | ● |   |   |   |   |   | ● | ● |   | ● | ╲ |   |   |   |   |
 | 41 | `ticket` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |
 | 42 | `verbs` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ○ |   |   | ○ | ○ |   |   |   |   |   |   | ○ | ○ | ○ |   | ○ | ○ | ○ |   | ╲ | ○ |   |
-| 43 | `verdict` | 1 | ● |   | ○ | ● |   |   |   |   |   | ○ |   |   |   |   |   | ○ | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |
+| 43 | `verdict` | 1 | ● |   | ○ | ● |   |   |   |   |   | ○ |   |   |   |   |   |   | ○ | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |
 | 44 | `h` | 2 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |
 
 ## Modules
@@ -306,14 +306,14 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `forge` | Core · Ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
 | `production` | Core · Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, globs, proc | audit, gate |
 | `proofs` | Core · Rules | Proof routes: how G1 proves each AC, and whether its verdict did. | clock, pause | audit, gates, state, verdict |
+| `gates` | Core · Rules | The gate ledger: the gates' names and which gates a ticket still lacks. | clock, proofs | actrace, audit, gate, mutant, scopecheck, state |
 | `receipt` | Core · Rules | The review receipt: what ``h review`` recorded about a ticket's one cross-family review. | – | context, review, status |
 | `runs` | Core · Records | The harness's run records: a marker under ``.harness/run/running/`` while a gate or an ``h quiet`` command runs, and the full output of each run under ``.harness/run/logs/``. | clock, proc | actrace, commit, fleet, gate, quiet |
 | `scan` | Core · Tools | What must never be published: credential shapes, and the project's personal-data patterns. | – | ask, cycle, fleet, lenses, review |
 | `scope` | Core · Rules | The armed scope: the paths a ticket may write, and where a path falls. | globs | actrace, audit, commit, fleet, guard, scopecheck, state |
 | `sessions` | Core · Ports | Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its interactive sessions live in (tmux). | proc | cycle, fleet, preflight |
 | `signals` | Core · Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | ask, audit, canary, commit, context, cycle, fleet, gate, guard, retro, review, scopecheck, signalcmd, state, statecmd, status, verdict |
-| `state` | Core · Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, globs, handoff, scope, signals, proofs\* | actrace, ask, audit, canary, commit, context, cycle, fleet, gate, gates, mutant, preflight, review, scopecheck, statecmd, status, verdict |
-| `gates` | Core · Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, proofs, state | actrace, audit, gate, mutant, scopecheck |
+| `state` | Core · Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, gates, globs, handoff, scope, signals, proofs\* | actrace, ask, audit, canary, commit, context, cycle, fleet, gate, mutant, preflight, review, scopecheck, statecmd, status, verdict |
 | `tracker` | Core · Ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | proc | cycle, fleet, ticket |
 | `ask` | Commands · Review and close | Asking the human: record a human pause (GLOSSARY), with the arbiter's advice or why there is none. | clock, forge, pause, scan, signals, state | review |
 | `context` | Commands · Hooks | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |

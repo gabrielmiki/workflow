@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 import clock
+import gates
 import handoff
 import globs
 import scope
@@ -438,7 +439,12 @@ def bump(cfg, ticket: str, counter: str, key: str | None = None, by: int = 1) ->
 
 
 def record_gate(cfg, ticket: str, gate: str, result: dict) -> dict:
-    """Latest outcome of a mechanical gate (G0, RED, G0-scope, …), written by the gate itself."""
+    """Latest outcome of a mechanical gate (G0, RED, G0-scope, …), written by the gate itself.
+    A name that is not a gate (``gates.known``) is refused, so a typo is an error."""
+    try:
+        gate = gates.known(gate)
+    except gates.GateError as exc:
+        raise StateError(str(exc)) from None
     state = _require(cfg, ticket)
     state.setdefault("gates", {})[gate] = {**result, "phase": state.get("phase"), "at": clock.stamp()}
     return _write(cfg, state)

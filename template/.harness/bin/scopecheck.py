@@ -64,7 +64,7 @@ def main(cfg, argv: list[str]) -> int:
         st = state_mod.read(cfg, ticket)
         for v in result["violations"]:
             signals.emit(cfg, "scope_escape", ticket, phase=st.get("phase"), detail=v)
-        gates.record(cfg, ticket, gates.G0_SCOPE, {"ok": result["ok"]})
+        state_mod.record_gate(cfg, ticket, gates.G0_SCOPE, {"ok": result["ok"]})
     except (ValueError, state_mod.StateError, signals.SignalError) as exc:
         print(json.dumps({"ok": False, "gate": gates.G0_SCOPE, "error": str(exc)}))
         return 2
