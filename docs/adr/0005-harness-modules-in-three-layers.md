@@ -33,7 +33,7 @@ No import skips a layer, and no module is exempt.
 
 | Layer | Holds | A module belongs here when | Imports from |
 |---|---|---|---|
-| Entry | `h`: sets up the module path and makes one call into `verbs`. | It is the one command line the hooks and the permission rule call. | Commands |
+| Entry | `h`: sets up the module path and makes one call into `verbs`. | It is the one command line people, skills and the permission rule call; each hook has its own shim (below). | Commands |
 | Commands | One module per `h` verb or hook, in groups: dispatch, many tickets, run a ticket, review and close, gates, hooks. | A person, a skill or a hook asks for it by name. | Core |
 | Core | What the commands work with, in groups: records, rules, ports, tools. | Commands use it, and it knows no verb. | Core only |
 
@@ -50,13 +50,19 @@ No import skips a layer, and no module is exempt.
     module by name at run time, the one import the checks cannot see.
   - **Commands:** Dispatch (`verbs`) may import any group; then Many tickets, Run a ticket,
     Review and close, Gates, each importing only itself and the groups after it; Hooks imports
-    only hooks. `verbs` reaches `cycle` for config validation until #56 moves it out.
+    only hooks. `configcmd` (config validation, #56) sits in Many tickets beside `fleet`, whose
+    parser it runs.
 - **The rules stay pure, by a check instead of a layer.** A module in the Rules group imports
   only other rules, `clock` and `globs`. This keeps what layer 1 of ADR-0004 promised: a rule
   is tested without a disk.
-- **The hooks are commands.** `guard` (through `h guard`) and `context` (called by path by the
-  compaction hooks) sit in Commands. The layer of a module is about its imports, not how it is
-  started; the guard stays as light as before, because import cost does not depend on a layer.
+- **The hooks are commands.** *Amended (#57):* each Claude Code hook runs a shim in
+  `.claude/hooks/` that puts `bin/` on the path and imports its module directly, not through
+  `h`: `pretooluse.py` imports `guard`, `subagent_stop.py` imports `verdict`, `context.py`
+  imports `context`. The shims are a second entry point; `module_view` does not model them,
+  because each makes one import and nothing else. `guard` and `context` sit in the Hooks group;
+  `verdict` is a hook too (SubagentStop) but stays in Review and close, beside the verdicts it
+  files. The layer of a module is about its imports, not how it is started; the guard stays as
+  light as before, because import cost does not depend on a layer.
 - **Ports only where projects differ**, as before: `forge`, `tracker`, `sessions`, in Core.
 - **`bin/` stays one flat folder**, as before. `tools/module_view.py --check`, which the tests
   run, fails on an import that goes up, skips a layer, or leaves the rules impure. The imports
