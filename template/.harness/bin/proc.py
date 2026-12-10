@@ -1,4 +1,8 @@
-"""Small shared tools: run a configured shell command or git, fill placeholders, quote paths.
+"""Small shared tools: run an outside program, a configured shell command or git, fill
+placeholders, quote paths.
+
+:func:`run` is the one place the harness starts an outside program (``tools/module_view.py``
+checks it): a port names the program and its arguments, ``proc`` runs it.
 
 Config commands are shell strings on purpose ("cd backend && uv run pytest …"): the project
 owns them, the harness only fills placeholders and runs them from the repo root.
@@ -10,6 +14,7 @@ import os
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 #: Kept per failing check in a signal: enough to name the error, not a log dump.
@@ -32,20 +37,51 @@ def quote(paths) -> str:
     return " ".join(shlex.quote(str(p)) for p in paths)
 
 
-def sh(command: str, cwd: Path, timeout: float | None = None, env: dict | None = None) -> tuple[int, str]:
-    """Run ``command`` through the shell. Returns ``(rc, stdout+stderr)``; never raises on rc.
-    ``env`` adds variables to the inherited environment."""
-    import os
+@dataclass(frozen=True)
+class Run:
+    """What a finished outside program left: its exit code and output, and whether it timed out
+    or could not start. Then ``rc`` is 124 or 127, as a shell reports them, but the flags are the
+    answer: a program may exit 124 or 127 itself."""
 
-    full_env = {**os.environ, **env} if env else None
+    rc: int
+    stdout: str = ""
+    stderr: str = ""
+    timed_out: bool = False
+    missing: bool = False
+
+    @property
+    def out(self) -> str:
+        return self.stdout + self.stderr
+
+
+def run(argv, *, cwd: Path | str | None = None, timeout: float | None = None, input: str | None = None,
+        env: dict | None = None, clean_env: dict | None = None, capture: bool = True) -> Run:
+    """Start ``argv`` (no shell) and wait for it; never raises on rc, a timeout or a missing program.
+
+    The one place the harness starts an outside program. ``env`` adds variables to the inherited
+    environment; ``clean_env`` replaces it (a reviewer must not inherit credentials); not both.
+    ``input`` is sent on stdin, ``None`` inherits it. ``capture=False`` lets the output reach the
+    terminal.
+    """
+    if env is not None and clean_env is not None:
+        raise ValueError("proc.run: give env (adds) or clean_env (replaces), not both")
+    full_env = clean_env if clean_env is not None else ({**os.environ, **env} if env else None)
     try:
-        proc = subprocess.run(  # noqa: S602 — the command comes from the project's own config
-            command, shell=True, cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout,
-            env=full_env,
-        )
+        res = subprocess.run([str(a) for a in argv], cwd=cwd, input=input, capture_output=capture,  # noqa: S603
+                             text=True, check=False, timeout=timeout, env=full_env)
     except subprocess.TimeoutExpired as exc:
-        return 124, f"timed out after {timeout}s: {exc}"
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+        return Run(124, stderr=f"timed out after {timeout}s: {exc}", timed_out=True)
+    except OSError as exc:
+        return Run(127, stderr=f"cannot run {str(argv[0])!r}: {exc}", missing=True)
+    return Run(res.returncode, res.stdout or "", res.stderr or "")
+
+
+def sh(command: str, cwd: Path, timeout: float | None = None, env: dict | None = None) -> tuple[int, str]:
+    """Run ``command`` through the shell (``/bin/sh -c``, what ``shell=True`` runs). Returns
+    ``(rc, stdout+stderr)``; never raises on rc. ``env`` adds variables to the inherited
+    environment."""
+    r = run(["/bin/sh", "-c", command], cwd=cwd, timeout=timeout, env=env)
+    return r.rc, r.out
 
 
 def pid_alive(pid: int) -> bool:
@@ -66,8 +102,8 @@ def read_input(path: Path | str) -> str:
 
 
 def git(cwd: Path, *args: str) -> tuple[int, str]:
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603,S607
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+    r = run(["git", *args], cwd=cwd)
+    return r.rc, r.out
 
 
 def default_base(cfg) -> str:

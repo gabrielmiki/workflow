@@ -56,7 +56,7 @@ class RealHarnessCase(unittest.TestCase):
 
 class CheckCase(unittest.TestCase):
     def check(self, m, exceptions=(), groups=()):
-        return module_view.check(m, LAYERS, list(exceptions), list(groups))
+        return module_view.check(m, LAYERS, list(exceptions), list(groups), outside_exceptions=[])
 
     def test_imports_to_the_layer_below_and_acyclic_same_layer_imports_pass(self):
         self.assertEqual(self.check(mods(high=["mid", "peer"], mid=["low", "peer"], peer=["low"])), [])
@@ -106,7 +106,7 @@ class CheckCase(unittest.TestCase):
 
 class GroupCase(unittest.TestCase):
     def check(self, m, groups=GROUPS):
-        return module_view.check(m, LAYERS, [], list(groups))
+        return module_view.check(m, LAYERS, [], list(groups), outside_exceptions=[])
 
     def test_a_rule_importing_another_group_fails(self):
         errs = self.check(mods(mid=["peer", "low"]))
@@ -137,7 +137,7 @@ class GroupImportsCase(unittest.TestCase):
     GROUPS = [("L1", "Top", ["mid"]), ("L1", "Base", ["peer"])]
 
     def check(self, m, rules):
-        return module_view.check(m, LAYERS, [], self.GROUPS, rules)
+        return module_view.check(m, LAYERS, [], self.GROUPS, rules, outside_exceptions=[])
 
     def test_a_group_importing_a_group_its_rule_allows_passes(self):
         self.assertEqual(self.check(mods(mid=["peer"]), {"Top": {"Base"}}), [])
@@ -151,6 +151,46 @@ class GroupImportsCase(unittest.TestCase):
 
     def test_the_rule_does_not_reach_across_layers(self):
         self.assertEqual(self.check(mods(mid=["low"]), {"Top": {"Top"}}), [])
+
+
+class OutsideProgramCase(unittest.TestCase):
+    """Only ``proc`` starts an outside program; only ``verbs`` imports by name at run time."""
+
+    def outside(self, exceptions=(), **sources):
+        mods = {name: module_view.scan(name, src, set(sources)) for name, src in sources.items()}
+        return module_view.outside(mods, list(exceptions))
+
+    def test_proc_may_start_one(self):
+        self.assertEqual(self.outside(proc="import subprocess\nimport os\nos.kill(1, 0)\n"), [])
+
+    def test_a_planted_subprocess_import_fails(self):
+        self.assertEqual(self.outside(gate="def f():\n    import subprocess\n"),
+                         ["gate starts an outside program (subprocess): only proc may"])
+
+    def test_an_os_call_that_starts_a_program_is_caught(self):
+        self.assertEqual(self.outside(gate="import os\nos.system('ls')\n", fleet="from os import execvp\n"),
+                         ["fleet starts an outside program (os.execvp): only proc may",
+                          "gate starts an outside program (os.system): only proc may"])
+
+    def test_os_calls_that_start_nothing_pass(self):
+        self.assertEqual(self.outside(gate="import os\nos.getpid()\nos.environ.get('X')\n"), [])
+
+    def test_a_listed_module_passes(self):
+        self.assertEqual(self.outside([("quiet", 3)], quiet="import subprocess\n"), [])
+
+    def test_a_listed_module_that_no_longer_starts_one_fails(self):
+        self.assertEqual(self.outside([("quiet", 3)], quiet="import proc\n", proc="import subprocess\n"),
+                         ["OUTSIDE_EXCEPTIONS lists quiet, which no longer starts an outside program: delete it"])
+
+    def test_importing_by_name_outside_verbs_fails(self):
+        self.assertEqual(self.outside(verbs="import importlib\n", gate="m = __import__('x')\n"),
+                         ["gate imports at run time (__import__): only verbs may"])
+
+    def test_the_real_list_names_only_modules_that_start_one(self):
+        mods = module_view.modules()
+        for m, pr in module_view.OUTSIDE_EXCEPTIONS:
+            self.assertTrue(mods[m].spawns, m)
+            self.assertIn(pr, (2, 3))
 
 
 if __name__ == "__main__":

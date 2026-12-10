@@ -19,9 +19,10 @@ import os
 import re
 import shlex
 import shutil
-import subprocess
 import time
 from pathlib import Path
+
+import proc
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 #: Claude Code's workspace-trust dialog, as a worker's pane shows it before anything else.
@@ -127,12 +128,8 @@ def agent(command: str = "claude") -> ClaudeCode:
 
 
 def _run(argv) -> tuple[int, str]:
-    try:
-        res = subprocess.run([str(a) for a in argv], capture_output=True, text=True,  # noqa: S603
-                             timeout=600, check=False)
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        return 127, str(exc)
-    return res.returncode, (res.stdout or "") + (res.stderr or "")
+    r = proc.run(argv, timeout=600)
+    return r.rc, r.out
 
 
 def _sleep(seconds: float) -> None:
