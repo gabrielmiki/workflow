@@ -1,7 +1,8 @@
 # ADR-0005: Harness modules sit in three layers, and no import skips one
 
 Status: accepted, 2026-12-09. Supersedes ADR-0004. Amended 2026-12-09: the groups carry an import
-rule (see *Groups*).
+rule (see *Groups*). Amended 2026-12-10 by ADR-0006: `bin/` becomes a tree of
+packages that mirrors the layers and groups.
 
 ## Context
 ADR-0004 put the modules of `template/.harness/bin/` in six layers, grouped by kind of code:
