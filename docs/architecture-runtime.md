@@ -5,7 +5,10 @@
 What *runs* when the harness works: the processes, the stores they read and write, the
 outside services they call, and the connector on every edge. The module view
 ([architecture.md](architecture.md)) shows which module may import which; this view shows
-which process runs those modules. The [element table](#elements) maps the two views.
+which process runs those modules. The [element table](#elements) maps the two views. Where
+each process runs, and what keeps it in bounds, is in the allocation view
+([architecture-allocation.md](architecture-allocation.md)); the code's tree is in
+[architecture-implementation.md](architecture-implementation.md).
 
 One diagram per scenario, not one diagram of everything: run a ticket, review a PR, the
 fleet. The layers of ADR-0005 are not drawn as components; they belong to the module view.

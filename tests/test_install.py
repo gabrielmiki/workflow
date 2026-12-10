@@ -4,6 +4,7 @@ Run from the repository root: ``python3 -m unittest discover -s tests``.
 """
 
 import contextlib
+import fnmatch
 import io
 import os
 import subprocess
@@ -325,6 +326,53 @@ class Upgrade(InstallCase):
         moved = {p.stem for p in bin_.rglob("*.py")
                  if p.name != "__init__.py" and "__pycache__" not in p.parts}
         self.assertEqual(set(install.LEGACY_FLAT), moved)
+
+
+class InstallTable(unittest.TestCase):
+    """docs/architecture-allocation.md's install table covers what install.py writes and owns."""
+
+    DOC = ROOT / "docs" / "architecture-allocation.md"
+
+    def rows(self):
+        section = self.DOC.read_text().split("## Install", 1)[1].split("\n## ", 1)[0]
+        rows = {}
+        for line in section.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if line.startswith("| `") and len(cells) == 5:
+                rows[cells[0].strip("`")] = cells[2]
+        return rows
+
+    @staticmethod
+    def covers(pattern, path):
+        if pattern.endswith("/"):
+            return path.startswith(pattern)
+        if "*" in pattern:
+            return fnmatch.fnmatch(path, pattern)
+        return path == pattern
+
+    def row_of(self, rows, path):
+        matches = [pattern for pattern in rows if self.covers(pattern, path)]
+        return max(matches, key=len) if matches else None
+
+    def test_every_installed_path_has_a_row_with_its_owner(self):
+        rows = self.rows()
+        installed = [rel.as_posix() for rel in install.template_files()]
+        installed += [install.CI_TARGET, ".gitignore", ".gitattributes"]
+        for path in installed:
+            with self.subTest(path):
+                row = self.row_of(rows, path)
+                self.assertIsNotNone(row, f"{path} is installed but no row of the install table covers it")
+                owned = install.owned(path)
+                self.assertEqual(rows[row] == "harness", owned,
+                                 f"{path}: the row {row!r} says {rows[row]!r}; install.owned says {owned}")
+
+    def test_every_harness_owned_path_is_a_row(self):
+        rows = self.rows()
+        for pattern in [*install.HARNESS_OWNED, install.HOOKS_DIR + "*.py"]:
+            with self.subTest(pattern):
+                self.assertEqual(rows.get(pattern), "harness", f"{pattern} is harness-owned in install.py")
+        self.assertEqual(sorted(p for p, owner in rows.items() if owner == "harness"),
+                         sorted([*install.HARNESS_OWNED, install.HOOKS_DIR + "*.py"]))
 
 
 if __name__ == "__main__":

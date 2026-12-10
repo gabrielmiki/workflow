@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Build the module view of the harness from its own imports, and check its layers (ADR-0005, ADR-0006).
 
-    python3 tools/module_view.py            # rewrite docs/architecture.md
-    python3 tools/module_view.py --check    # exit 1 if the layer rule is broken or the file is stale
+    python3 tools/module_view.py            # rewrite docs/architecture.md and architecture-implementation.md
+    python3 tools/module_view.py --check    # exit 1 if the layer rule is broken or a file is stale
+
+It also writes the implementation view (``implementation``): the repository's top level
+(``REPO_TREE``, checked against the tracked entries), the tree of ``bin/``, and the groups each
+harness test imports.
 
 The edges come from the code (``ast``), never from memory. A module's layer and group are the
 folders it sits in (``bin/core/records/state.py``: Core, Records; ADR-0006); ``LAYERS`` and
@@ -24,6 +28,7 @@ from __future__ import annotations
 import argparse
 import ast
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +36,28 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 BIN = REPO / "template" / ".harness" / "bin"
 OUT = REPO / "docs" / "architecture.md"
+IMPL_OUT = REPO / "docs" / "architecture-implementation.md"
+TESTS = REPO / "template" / ".harness" / "tests"
+
+# The implementation view's top of the repository: each tracked top-level entry and what it holds.
+# The check fails when a tracked entry is missing here, or an entry here is not tracked.
+REPO_TREE: list[tuple[str, str]] = [
+    ("install.py", "The installer: copies `template/` into a git repository, `--upgrade` updates one "
+                   "(the install view in [architecture-allocation.md](architecture-allocation.md))."),
+    ("template/", "What is installed: `.harness/` (the machinery: `bin/`, its `tests/`, `review/`, "
+                  "`checklists/`, `config.toml`), `.claude/` (hooks, settings, agents, commands, skills), "
+                  "`AGENTS.md`, `CLAUDE.md`, `docs/adr/` and `work/`."),
+    ("tools/", "This repository's own tools: `module_view.py` checks the layers and generates "
+               "the module view and this file."),
+    ("tests/", "This repository's tests: the installer and `module_view`. The harness's own tests "
+               "are installed, in `template/.harness/tests/`."),
+    ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
+    ("examples/", "Filled configs for real stacks; not installed."),
+    ("docs/", "The architecture views (module, runtime, implementation, allocation) and the ADRs."),
+    ("README.md", "What the harness is, how to install it, the repository layout."),
+    ("GLOSSARY.md", "The harness's terms."),
+    (".gitignore", "This repository's ignore rules."),
+]
 
 # Lowest layer first: (key, title, its package under bin/, or None for a layer at bin/'s root).
 LAYERS: list[tuple[str, str, str | None]] = [
@@ -585,6 +612,11 @@ def render(mods: dict[str, Module]) -> str:
         "Four views, from coarse to fine: the layers and their groups, each layer on its own, the full",
         "import matrix, and a table of every module. Then the known exceptions and the cycles.",
         "",
+        "The other views: the tree these modules live in, in",
+        "[architecture-implementation.md](architecture-implementation.md); the processes that run",
+        "them, in [architecture-runtime.md](architecture-runtime.md); where an install puts them and",
+        "where each process runs, in [architecture-allocation.md](architecture-allocation.md).",
+        "",
         "What runs (the processes, stores and outside services) is in the runtime view,",
         "[architecture-runtime.md](architecture-runtime.md), written by hand.",
         "",
@@ -713,24 +745,137 @@ def render(mods: dict[str, Module]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def tracked_top(repo: Path = REPO) -> list[str] | None:
+    """The repository's tracked top-level entries (a folder ends in ``/``); ``None`` outside git."""
+    try:
+        res = subprocess.run(["git", "-C", str(repo), "ls-files"], capture_output=True, text=True,
+                             check=False)
+    except OSError:
+        return None
+    if res.returncode != 0:
+        return None
+    return sorted({f.split("/", 1)[0] + ("/" if "/" in f else "") for f in res.stdout.splitlines()})
+
+
+def repo_tree_errors(top: list[str] | None) -> list[str]:
+    """``REPO_TREE`` against the tracked top-level entries: none missing, none extra."""
+    if top is None:
+        return []
+    listed = [name for name, _ in REPO_TREE]
+    errs = [f"{name} is tracked but not in REPO_TREE: say what it holds"
+            for name in top if name not in listed]
+    errs += [f"REPO_TREE lists {name}, which is not tracked" for name in listed if name not in top]
+    return errs
+
+
+def imports_by_test(mods: dict[str, Module], tests: Path = TESTS,
+                    root: Path | None = None) -> list[tuple[str, list[str]]]:
+    """Each harness test file and the harness modules it imports, in file order."""
+    root = BIN if root is None else root
+    names = {dotted(root, f): f.stem for f in files(root)}
+    out = []
+    for f in sorted(tests.glob("*.py")):
+        mod = scan(f.stem, f.read_text(), names, str(f))
+        out.append((f.name, sorted((mod.top | mod.lazy) & set(mods))))
+    return out
+
+
+def implementation(mods: dict[str, Module], tests: list[tuple[str, list[str]]]) -> str:
+    """The implementation view: the repository's tree, the tree of ``bin/``, and what each test imports."""
+    layers, groups = placed(mods)
+    grp = group_of(groups)
+    layer_title = {k: title for k, title, _ in LAYERS}
+    layer_folder = {k: lf for k, _, lf in LAYERS}
+    folder_of = {(k, title): f"{layer_folder[k]}/{sub}/" for k, title, sub in GROUPS}
+    lines = [
+        "# Architecture: implementation view",
+        "",
+        "<!-- Generated by tools/module_view.py from the repository tree and the imports in"
+        " template/.harness/. Do not edit by hand. -->",
+        "",
+        "Where the code lives while it is developed: the repository's folders, then the tree of",
+        "`template/.harness/bin/`, which *is* the module view (ADR-0006): a module's folder is its",
+        "layer and group. The other views: modules and imports in [architecture.md](architecture.md),",
+        "processes in [architecture-runtime.md](architecture-runtime.md), and where an install puts",
+        "each file, and where each process runs, in",
+        "[architecture-allocation.md](architecture-allocation.md).",
+        "",
+        "## The repository",
+        "",
+        "| Path | Holds |",
+        "|---|---|",
+    ]
+    lines += [f"| `{name}` | {holds} |" for name, holds in REPO_TREE]
+    lines += [
+        "",
+        "## `template/.harness/bin/`: the layers as folders",
+        "",
+        "Each layer is a package, each group a subpackage with an empty `__init__.py` and a README",
+        "with a row per module. Imports are absolute (`from core.records import state`). `h` alone",
+        "sits at the root: it is the Entry layer. A new module goes in its group's folder; a new",
+        "group is a new folder in `GROUPS` (`tools/module_view.py`).",
+        "",
+        "```",
+        "bin/",
+        "├── h" + " " * 19 + "Entry",
+    ]
+    by_layer = [(k, lf) for k, _, lf in reversed(LAYERS) if lf]
+    for li, (k, lf) in enumerate(by_layer):
+        last_layer = li == len(by_layer) - 1
+        lines.append(f"{'└' if last_layer else '├'}── {lf + '/':<20}{layer_title[k]}")
+        subs = [(title, ms) for gk, title, ms in groups if gk == k]
+        for gi, (title, ms) in enumerate(subs):
+            stem = "    " if last_layer else "│   "
+            sub = folder_of[(k, title)].split("/")[1] + "/"
+            lines.append(f"{stem}{'└' if gi == len(subs) - 1 else '├'}── {sub:<16}{title}: {', '.join(ms)}")
+    lines += ["```", "", "| Folder | Layer · group | Holds | Modules |", "|---|---|---|---|",
+              f"| `h` | Entry | {DESCRIPTIONS['Entry'][0]} | `h` |"]
+    for k, lf in by_layer:
+        for gk, title, ms in groups:
+            if gk != k:
+                continue
+            folder = folder_of[(k, title)]
+            lines.append(f"| [`{folder}`](../template/.harness/bin/{folder}README.md)"
+                         f" | {layer_title[k]} · {title} | {DESCRIPTIONS[title][0]} | {len(ms)} |")
+    order = [title for k, _ in by_layer for gk, title, _ in groups if gk == k]
+    lines += [
+        "",
+        "## `template/.harness/tests/`: what each test covers",
+        "",
+        "The harness's tests stay in one flat folder (ADR-0006); `h selftest` runs them all. Each",
+        "file below with the groups of the modules it imports, so a change to a group shows which",
+        "tests to run first. `support.py` is the shared fixture.",
+        "",
+        "| Test file | Groups | Modules |",
+        "|---|---|---|",
+    ]
+    for name, imported in tests:
+        gs = sorted({grp[m] for m in imported if m in grp}, key=order.index)
+        mods_text = ", ".join(f"`{m}`" for m in imported) or "–"
+        lines.append(f"| `{name}` | {', '.join(gs) or '–'} | {mods_text} |")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true",
-                    help="fail if the layer rule is broken or docs/architecture.md is stale")
+                    help="fail if the layer rule is broken or a generated doc is stale")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--impl-out", type=Path, default=IMPL_OUT)
     args = ap.parse_args(argv)
     mods = modules()
-    errs = layout_errors() + check(mods)
+    errs = layout_errors() + check(mods) + repo_tree_errors(tracked_top())
     if errs:
         print("\n".join(f"module_view: {e}" for e in errs), file=sys.stderr)
         return 1
-    text = render(mods)
+    outputs = [(args.out, render(mods)), (args.impl_out, implementation(mods, imports_by_test(mods)))]
     if args.check:
-        if not args.out.exists() or args.out.read_text() != text:
-            print(f"module_view: {args.out} is stale; run tools/module_view.py", file=sys.stderr)
-            return 1
-        return 0
-    args.out.write_text(text)
+        stale = [out for out, text in outputs if not out.exists() or out.read_text() != text]
+        for out in stale:
+            print(f"module_view: {out} is stale; run tools/module_view.py", file=sys.stderr)
+        return 1 if stale else 0
+    for out, text in outputs:
+        out.write_text(text)
     return 0
 
 
