@@ -319,7 +319,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `context` | Commands · Hooks | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |
 | `fleet` | Commands · Many tickets | The fleet: several ``/ticket-run`` workers under one lead session (``/fleet``). | clock, config, forge, handoff, pause, proc, runs, scan, scope, sessions, signals, state, tracker | cycle |
 | `guard` | Commands · Hooks | Path policy for write tools, plus the one Bash check. The PreToolUse hook is a shim over ``main``. | scope, config\*, signals\* | verbs |
-| `lenses` | Commands · Review and close | Running reviewer sessions, and the six-lens review that ``h review`` and the canary share. | config, forge, proc, scan | canary, review |
+| `lenses` | Commands · Review and close | The review's sessions, one call per caller: ``review`` for ``h review``, ``run_lenses`` for the canary. | config, forge, proc, scan | canary, review |
 | `mutant` | Commands · Gates | ``h mutant``: show that a pin can fail. Apply a saved break in a throwaway worktree, run the test. | acrun, gates, globs, handoff, proc, state | – |
 | `render` | Commands · Run a ticket | Generate ``.claude/settings.json`` from ``config.toml`` so the two never drift. | – | verbs |
 | `retro` | Commands · Run a ticket | ``h signal summary``: the counts and pairings ``/harness-retro`` reads first, as JSON. | clock, pause, signals | verbs |

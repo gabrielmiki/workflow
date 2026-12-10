@@ -211,22 +211,6 @@ def commentable_lines(diff: str) -> dict[str, set[int]]:
     return lines
 
 
-def validate_output(cfg, data, head_sha: str) -> list[str]:
-    """Every reason this reviewer output cannot be trusted; empty when it can."""
-    problems: list[str] = []
-    lenses_mod.check(data, schema(cfg), "$", problems)
-    if problems:
-        return problems
-    if data["reviewed_sha"] != head_sha:
-        problems.append(f"reviewed_sha {data['reviewed_sha'][:12]} is not the PR head {head_sha[:12]}")
-    if not data["review_complete"]:
-        problems.append(f"reviewer reports an incomplete review: {data['incomplete_reason'] or 'no reason given'}")
-    ids = [f["id"] for f in data["findings"]]
-    if len(ids) != len(set(ids)):
-        problems.append("duplicate finding ids")
-    return problems
-
-
 def _strings(obj) -> list[str]:
     if isinstance(obj, str):
         return [obj]
@@ -269,33 +253,7 @@ def _cell(text: str) -> str:
 # ── the review ────────────────────────────────────────────────────────────────────────
 
 
-def render_prompt(cfg, pr: int, base: str, head: str) -> str:
-    text = (lenses_mod.review_dir(cfg) / "reviewer-prompt.md").read_text(encoding="utf-8")
-    return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head)
-
-
 NO_AC_TEXT = "Acceptance criteria were not provided. Review for correctness against the diff.\n"
-
-
-def _single_pass(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
-    lenses_mod.write_inputs(cfg, worktree, diff, ac_text)
-    data = lenses_mod.run_reviewer(cfg, worktree, render_prompt(cfg, pr, base, head), head, conf=settings(cfg),
-                                   validate=lambda out, sha: validate_output(cfg, out, sha))
-    refuse_leaks(cfg, "reviewer output", data)
-    escalate = set(settings(cfg)["always_escalate"])
-    return {"summary": data["summary"],
-            "findings": [{**f, "must_escalate": f["category"] in escalate} for f in data["findings"]]}
-
-
-def _lens_review(cfg, worktree: Path, diff: str, pr: int, base: str, head: str, ac_text: str) -> dict:
-    conf = settings(cfg)
-    results = lenses_mod.run_lenses(cfg, conf, lens_settings(cfg), worktree, diff, base, head, pr, ac_text)
-    raw, meta = lenses_mod.raw_findings(results, conf["min_confidence"])
-    refuse_leaks(cfg, "lens output", raw)
-    organised = lenses_mod.organise(cfg, conf, raw, pr, head)
-    refuse_leaks(cfg, "organiser output", organised)
-    return {"summary": organised["summary"], "lenses": meta, "min_confidence": conf["min_confidence"],
-            "findings": lenses_mod.compose(raw, organised["groups"], set(conf["always_escalate"]))}
 
 
 def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
@@ -303,9 +261,10 @@ def fresh_review(cfg, forge, pr: int, view: dict, ac_file: Path | None) -> dict:
     head, base = view["headRefOid"], view["baseRefOid"]
     diff = forge.diff(pr, view)
     ac_text = proc.read_input(ac_file) if ac_file is not None else NO_AC_TEXT
+    lens_conf = lens_settings(cfg) if conf["mode"] == "lenses" else None
     with lenses_mod.checkout(cfg, head) as worktree:
-        run = _lens_review if conf["mode"] == "lenses" else _single_pass
-        result = run(cfg, worktree, diff, pr, base, head, ac_text)
+        result = lenses_mod.review(cfg, conf, lens_conf, worktree, diff, base=base, head=head, pr=pr,
+                                   ac_text=ac_text, refuse=lambda what, data: refuse_leaks(cfg, what, data))
     commentable = commentable_lines(diff)
     findings = [{**f, "inline": f["line"] is not None and f["line"] in commentable.get(f["file"], set())}
                 for f in result.pop("findings")]
