@@ -1,0 +1,60 @@
+diff --git a/src/catalog/paging.py b/src/catalog/paging.py
+new file mode 100644
+index 0000000..7c2ae8e
+--- /dev/null
++++ b/src/catalog/paging.py
+@@ -0,0 +1,25 @@
++"""Pages of an account's products, for the product list endpoint."""
++
++from catalog.store import UnknownAccount
++
++MAX_PAGE_SIZE = 50
++
++
++def page_bounds(page, size):
++    """The slice [start, stop) of page ``page`` (1-based) of ``size`` items."""
++    if page < 1:
++        raise ValueError("page starts at 1")
++    if not 1 <= size <= MAX_PAGE_SIZE:
++        raise ValueError(f"size must be 1..{MAX_PAGE_SIZE}")
++    start = (page - 1) * size
++    return start, start + size
++
++
++def list_page(store, account, page, size):
++    """Page ``page`` of ``account``'s products, or 404 with no items for an unknown account."""
++    try:
++        products = store.products(account)
++    except UnknownAccount:
++        return 404, []
++    start, stop = page_bounds(page, size)
++    return 200, products[start:stop]
+diff --git a/tests/test_paging.py b/tests/test_paging.py
+new file mode 100644
+index 0000000..a348ba1
+--- /dev/null
++++ b/tests/test_paging.py
+@@ -0,0 +1,23 @@
++import pytest
++
++from catalog.paging import list_page, page_bounds
++from catalog.store import Store
++
++STORE = Store({"a": list(range(1, 8))})
++
++
++def test_first_page_starts_at_the_first_item():  # @ac(CANARY-1:AC-01)
++    assert list_page(STORE, "a", 1, 3) == (200, [1, 2, 3])
++
++
++def test_second_page():  # @ac(CANARY-1:AC-01)
++    assert list_page(STORE, "a", 2, 3) == (200, [4, 5, 6])
++
++
++def test_unknown_account_is_404_with_no_items():  # @ac(CANARY-1:AC-02)
++    assert list_page(STORE, "b", 1, 3) == (404, [])
++
++
++def test_page_size_above_the_maximum_is_refused():  # @ac(CANARY-1:AC-03)
++    with pytest.raises(ValueError):
++        page_bounds(1, 51)

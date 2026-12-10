@@ -1,0 +1,22 @@
+{
+  "policyVersion": "pr-review-policy-v1",
+  "rationale": "Codex runs every lens on its strongest reviewer tier; Claude Code runs inexpensive specialists except security, which gets a stronger model. Divergence is deliberate: cost profiles differ per harness, and parallel dispatch makes the stronger security model free in wall-clock terms.",
+  "harnesses": {
+    "claude": {
+      "default": {
+        "model": "haiku"
+      },
+      "lenses": {
+        "security": {
+          "model": "sonnet"
+        }
+      }
+    },
+    "codex": {
+      "default": {
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "extra high"
+      }
+    }
+  }
+}

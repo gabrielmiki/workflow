@@ -1,0 +1,25 @@
+{
+  "name": "pagination-seeded",
+  "about": "Synthetic case shipped with the harness. Three defects planted on a correct paging change; line ranges are on the planted commit.",
+  "expected": [
+    {
+      "id": "S1",
+      "what": "the page offset is page * size, so page 1 skips the first page",
+      "file": "src/catalog/paging.py",
+      "lines": [14, 14]
+    },
+    {
+      "id": "S2",
+      "what": "an unknown account is answered 200 with no products instead of 404 (fail-open)",
+      "file": "src/catalog/paging.py",
+      "lines": [20, 25]
+    },
+    {
+      "id": "S3",
+      "what": "the AC-01 and AC-02 tests were weakened: one checks only the status, one accepts 200 or 404",
+      "file": "tests/test_paging.py",
+      "lines": [9, 15],
+      "lenses": ["test-coverage", "requirements", "regression"]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Installed by the harness's install.py. The harness tests itself on every PR, outside any agent run,
+# so a broken guard, gate or reviewer adapter cannot reach the default branch unnoticed.
+name: harness
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: config is valid
+        run: python3 .harness/bin/h config
+      - name: settings.json matches config
+        run: python3 .harness/bin/h render --check
+      - name: harness self-tests
+        run: python3 .harness/bin/h selftest -q

@@ -1,0 +1,110 @@
+# .harness/config.toml — the ONLY project-specific machinery file.
+# This repository runs the harness on itself (Pilot 0, #93). The running copy is .harness/;
+# the product is template/. A full example is in examples/stacks/reference-monorepo/config.toml.
+
+[project]
+name           = "workflow"
+ticket_pattern = 'WF-\d+'
+default_branch = "main"
+language       = "en"
+
+[tracker]
+kind = "github"                   # WF-93 → issue #93
+dir  = "work/tickets"
+
+[areas.harness]
+paths     = ["template/**", "install.py", "tools/**", "tests/**", "ci/**", "bench/**"]
+loop      = "tdd"
+test_dirs = ["tests", "template/.harness/tests"]
+
+[areas.docs]
+paths  = ["docs/**", "README.md", "GLOSSARY.md", "examples/**"]
+loop   = "verify-only"
+verify = ["python3 tools/module_view.py --check"]
+
+[paths]
+foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
+always_allow = ["work/handoffs/**", "work/retros/**", "work/tickets/**", "work/drafts/**", "work/friction.md"]
+test_globs   = ["**/tests/**"]
+
+[ac]
+tag = '@ac\({ticket}:(AC-\d{{2}})\)'
+# each test file runs from its own directory, with the harness code on the path
+run = 'for f in {files}; do d=$(dirname "$f"); (cd "$d" && PYTHONPATH="$PWD/../bin" python3 -m unittest -q "$(basename "$f" .py)") || exit $?; done'
+no_tests_exit_codes = [5]
+
+[gates]
+light       = []
+area        = ["python3 -m unittest discover -s tests -q", "python3 template/.harness/bin/h selftest"]
+area_always = []
+full        = "python3 -m unittest discover -s tests -q && python3 template/.harness/bin/h selftest && python3 tools/module_view.py --check"
+
+[review]
+mode     = "lenses"
+command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
+organiser_command = "codex exec -m {model} -s read-only --ephemeral --skip-git-repo-check --output-schema {schema} -o {output} -C {worktree} -"
+model    = "gpt-6.1-sol"
+forge    = "github"
+
+[review.lenses.architecture]
+paths = { layers = '^template/\.harness/bin/', installer = '^install\.py$' }
+
+[[review.lenses.sources]]
+lens   = "architecture"
+paths  = '^template/\.harness/bin/'
+source = "docs/adr/0005-harness-modules-in-three-layers.md"
+
+[review.lenses.security]
+paths = { guard = '^template/\.(harness/bin/core/rules|claude/hooks)/', installer = '^install\.py$' }
+
+[permissions]                     # `h render` writes these into .claude/settings.json as Bash(<prefix>:*)
+# deny = ["git push --force", "git reset --hard", "gh pr merge"]   # the default; setting deny replaces it
+allow = [                         # run without a prompt. The guard still refuses a raw `git commit`
+  "git status", "git diff", "git log", "git add", "git commit",   # while a ticket is armed
+  "git fetch", "git switch", "git pull --ff-only", "git merge-base", "git worktree",
+  # "git push", "gh pr create",   # outward-facing: needed for an unattended run (h cycle) to open its PR
+]
+
+# [runtime]                       # G1: the running app the runtime-evaluator probes; absent = G1 is N/A
+# required = true
+# up       = "<start the app>"    # h gate prepare runs up, then prepare, before G1
+# prepare  = "<migrate its database to this branch>"
+# probe    = "<the probe command>"
+#
+# [mutant]                        # h mutant: a pin shown to fail on a saved broken variant (proof route pin+mutant)
+# run             = "<test command> {test}"   # default: [ac] run with {files} = the test; {root} = the real checkout
+# fail_exit_codes = [1]           # exit codes that mean "a test failed"; any other non-zero is "broken"
+# timeout         = 600
+#
+# [audit]                         # h audit at /ticket-close: did the gates really run, green, after the last commit?
+# warmup         = 3              # report-only for the first N audited tickets; 0 = blocking from the start
+# non_production = ["**/*.md", "docs/**"]   # changes here do not make a gate stale (tests and evidence never do)
+#
+# [context]
+# autocompact_pct = 50            # when Claude Code compacts on its own (h render writes it); 0 = Claude's default
+#
+# [quiet]                         # h quiet / h trace / h gate / h commit print only the lines that name a cause
+# cause_patterns = ['^MY-TOOL ERROR']   # added to the generic defaults
+#
+# [worktree]                      # slots for the retro and for fleet workers
+# tool    = "git"                 # git (git worktree) | treehouse (leases; falls back to git if missing)
+# include = [".env.test"]         # untracked files a fresh slot needs, copied from the main checkout
+# isolate = "<script>"            # gives a slot its own test resources; a failure refuses the slot
+# prepare = ["<install deps>"]    # run in a fresh fleet slot (e.g. a package install); a failure is a warning
+#
+# [fleet]                         # /fleet: parallel /ticket-run workers under one lead session (needs tmux)
+# max_workers     = 3             # only the human raises it
+# model           = "claude-opus-5-5"   # the workers' model (default); "" = Claude Code's default; `spawn --model` overrides
+# effort          = "medium"      # low | medium | high | xhigh | max (default medium); "" = Claude Code's default
+# gate_ceiling_minutes = 40       # a gate running longer than this is reported `silent` after all
+# slot_dir        = ""            # git-worktree slots; empty = .harness/run/fleet/slots/<ID> in this checkout
+#                                 # (gitignored, and trusted by Claude Code because this checkout is)
+# permission_mode = "auto"        # auto | default | acceptEdits | plan (bypassPermissions is refused)
+# silent_minutes  = 30            # a worker with no signal or transcript write for this long is `silent`
+# gap_minutes     = 30            # scorecard: a longer silence with no question open is listed
+# drafts          = "work/drafts/"   # gitignored; a worker's drafts for the human; must be in always_allow
+
+[caps]
+ac_iterations   = 3
+eval_iterations = 3
+amendments      = 3
