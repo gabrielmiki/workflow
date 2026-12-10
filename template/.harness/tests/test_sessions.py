@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import sessions
+from core.ports import sessions
 
 
 class ClaudeCodeCommands(unittest.TestCase):

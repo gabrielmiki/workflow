@@ -19,9 +19,9 @@ import json
 import sys
 
 import audit
-import receipt as receipt_mod
-import signals
-import state as state_mod
+from core.rules import receipt as receipt_mod
+from core.records import signals
+from core.records import state as state_mod
 
 
 def set_status(cfg, ticket: str, status: str, reason: str | None = None,

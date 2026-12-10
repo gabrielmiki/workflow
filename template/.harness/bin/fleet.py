@@ -72,19 +72,19 @@ import sys
 import time
 from pathlib import Path
 
-import clock
-import config as config_mod
-import forge as forge_mod
-import handoff as handoff_mod
-import pause as pause_mod
-import proc
-import runs
-import scan
-import scope
-import sessions
-import signals
-import state as state_mod
-import tracker
+from core.tools import clock
+from core.records import config as config_mod
+from core.ports import forge as forge_mod
+from core.records import handoff as handoff_mod
+from core.rules import pause as pause_mod
+from core.tools import proc
+from core.records import runs
+from core.tools import scan
+from core.rules import scope
+from core.ports import sessions
+from core.records import signals
+from core.records import state as state_mod
+from core.ports import tracker
 
 DEFAULTS = {"max_workers": 3, "session": "", "claude": "claude", "model": "claude-opus-5-5", "effort": "medium",
             "slot_dir": "",

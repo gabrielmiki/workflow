@@ -2,8 +2,8 @@ import unittest
 
 from support import CONFIG, RepoCase
 
-import config
-import scan
+from core.records import config
+from core.tools import scan
 
 NATIONAL_ID = "\n[review]\nscan_patterns = { national_id = '\\b\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}\\b' }\n"
 TOKEN = "ghp_" + "a" * 36

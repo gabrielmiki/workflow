@@ -33,10 +33,10 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-import config
-import forge as forge_mod
-import proc
-import scan
+from core.records import config
+from core.ports import forge as forge_mod
+from core.tools import proc
+from core.tools import scan
 
 #: The review cannot be trusted or completed. Never converted into "no findings". One type with
 #: the forge's own failures: a forge that cannot answer blocks the review (``review.ReviewBlockedError``).

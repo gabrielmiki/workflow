@@ -31,9 +31,9 @@ import sys
 
 import configcmd
 import preflight
-import sessions
-import signals
-import state as state_mod
+from core.ports import sessions
+from core.records import signals
+from core.records import state as state_mod
 import status as status_mod
 
 REFUSED_MODES = frozenset({"bypassPermissions"})

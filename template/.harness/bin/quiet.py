@@ -22,8 +22,8 @@ import argparse
 import sys
 
 import gate
-import proc
-import runs
+from core.tools import proc
+from core.records import runs
 
 
 def run(cfg, label: str, command: list[str]) -> int:

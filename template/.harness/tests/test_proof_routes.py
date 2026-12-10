@@ -10,13 +10,13 @@ from pathlib import Path
 
 from support import GitRepoCase, RepoCase
 
-import clock
+from core.tools import clock
 import gate
-import gates
+from core.rules import gates
 import mutant
-import proofs
-import signals
-import state
+from core.rules import proofs
+from core.records import signals
+from core.records import state
 import statecmd
 import verdict
 

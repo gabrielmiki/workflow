@@ -20,16 +20,16 @@ from unittest import mock
 from support import BIN
 from test_review import PROOF, ReviewCase, quiet
 
-import config
+from core.records import config
 import configcmd
 import canary
 import lenses
-import pause
+from core.rules import pause
 import review
 import retro
 import signalcmd
-import signals
-import state
+from core.records import signals
+from core.records import state
 
 NODE = shutil.which("node")
 TEMPLATE = Path(review.__file__).resolve().parents[2]

@@ -16,7 +16,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from globs import glob_to_re, matches_any
+from core.tools.globs import glob_to_re, matches_any
 
 CONFIG_REL = ".harness/config.toml"
 

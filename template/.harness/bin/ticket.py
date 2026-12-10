@@ -28,8 +28,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-import config
-import tracker
+from core.records import config
+from core.ports import tracker
 
 TYPES = frozenset({"story", "task", "bug"})
 COMPLEXITY = frozenset({"simple", "medium", "complex"})

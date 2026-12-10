@@ -6,13 +6,13 @@ import stat
 
 from support import GitRepoCase, RepoCase
 
-import config
+from core.records import config
 import configcmd
 import cycle
 import gate
 import preflight
-import signals
-import state
+from core.records import signals
+from core.records import state
 import status as status_mod
 import ticket
 

@@ -18,15 +18,15 @@ from unittest import mock
 
 from support import GitRepoCase
 
-import clock
-import config
+from core.tools import clock
+from core.records import config
 import fleet
 import gate
 import quiet as quiet_cmd
-import sessions
+from core.ports import sessions
 import signalcmd
-import signals
-import state
+from core.records import signals
+from core.records import state
 import status as status_mod
 
 FAKE_TMUX = r'''#!/usr/bin/env python3

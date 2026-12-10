@@ -44,14 +44,14 @@ import re
 import sys
 
 import actrace
-import clock
-import gates
-import proc
-import production
-import proofs
-import scope
-import signals
-import state as state_mod
+from core.tools import clock
+from core.rules import gates
+from core.tools import proc
+from core.rules import production
+from core.rules import proofs
+from core.rules import scope
+from core.records import signals
+from core.records import state as state_mod
 
 _ROW = re.compile(r"^\|\s*(AC-\d{2})\s*\|(.*)$")
 _CODE = re.compile(r"`([^`\s]+)`")

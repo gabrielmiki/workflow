@@ -17,10 +17,10 @@ import tomllib
 from pathlib import Path
 
 import lenses
-import proc
+from core.tools import proc
 import review
-import signals
-import state as state_mod
+from core.records import signals
+from core.records import state as state_mod
 
 #: A canary checkout holding this directory could show the lenses the answers.
 CANARY_REL = Path(".harness") / "review" / "canary"

@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import config
+from core.records import config
 
 BIN = Path(__file__).resolve().parent
 

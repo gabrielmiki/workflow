@@ -1,10 +1,10 @@
 from support import RepoCase
 
 import ask
-import forge
-import pause
-import signals
-import state
+from core.ports import forge
+from core.rules import pause
+from core.records import signals
+from core.records import state
 
 ANSWER = {"schema_version": 1, "decision": "recommend", "confidence": 80, "option": "A",
           "recommendation": "keep it"}

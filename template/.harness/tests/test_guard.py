@@ -9,9 +9,9 @@ from pathlib import Path
 from support import RepoCase
 
 import guard
-import globs
-import scope
-import state
+from core.tools import globs
+from core.rules import scope
+from core.records import state
 import status as status_mod
 
 
@@ -274,7 +274,7 @@ class Main(GuardCase):
 
     def test_block_is_recorded_as_a_signal(self):
         self.arm()
-        import signals
+        from core.records import signals
 
         self.assertEqual(self.run_main(self.write_call("src/other/x.py")), 2)
         blocks = [r for r in signals.load(self.cfg) if r["type"] == "scope_block"]
@@ -282,7 +282,7 @@ class Main(GuardCase):
         self.assertEqual(blocks[-1]["detail"]["reason"], "out_of_scope")
 
     def test_amending_resolves_the_matching_block(self):
-        import signals
+        from core.records import signals
 
         self.arm()
         self.run_main(self.write_call("src/other/x.py"))

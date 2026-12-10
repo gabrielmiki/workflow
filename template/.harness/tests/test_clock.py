@@ -4,7 +4,7 @@ import unittest
 
 import support  # noqa: F401  (puts bin/ on the path)
 
-import clock
+from core.tools import clock
 
 
 class Clock(unittest.TestCase):

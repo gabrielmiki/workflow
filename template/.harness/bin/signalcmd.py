@@ -11,7 +11,7 @@ import argparse
 import json
 import sys
 
-import signals
+from core.records import signals
 
 
 def _parse_kv(pairs: list[str]) -> dict:

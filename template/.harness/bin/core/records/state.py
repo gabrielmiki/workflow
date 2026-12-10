@@ -27,12 +27,12 @@ import re
 import sys
 from pathlib import Path
 
-import clock
-import gates
-import handoff
-import globs
-import scope
-import signals
+from core.tools import clock
+from core.rules import gates
+from core.records import handoff
+from core.tools import globs
+from core.rules import scope
+from core.records import signals
 
 VALID_STATUSES = frozenset({"draft", "in_progress", "paused", "aborted", "in_review", "done"})
 #: A ticket in one of these is finished; in any other it is live: its scope still holds back
@@ -183,7 +183,7 @@ def parse_acs(cfg, ac_specs: list[str], reason_specs: list[str]) -> tuple[list[s
     runtime = "runtime" in cfg.raw
     if not routes and not reasons and not runtime:
         return ids, None, {}
-    import proofs  # it records gates through this module
+    from core.rules import proofs  # it records gates through this module
 
     problem = proofs.declaration_error(ids, routes, reasons, runtime)
     if problem:

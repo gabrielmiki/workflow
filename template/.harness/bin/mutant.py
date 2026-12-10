@@ -46,12 +46,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-import acrun
-import gates
-import globs
-import handoff
-import proc
-import state as state_mod
+from core.tools import acrun
+from core.rules import gates
+from core.tools import globs
+from core.records import handoff
+from core.tools import proc
+from core.records import state as state_mod
 
 #: A one-character break keeps the file's size and modification second, so a bytecode or build
 #: cache written by the baseline run can make the mutant run execute the unbroken code and report

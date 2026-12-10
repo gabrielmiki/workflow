@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import support  # noqa: F401  (puts bin/ on the path)
 
-import production
+from core.rules import production
 
 
 def at(year):

@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import datetime
 
-import clock
-import pause as pause_mod
+from core.tools import clock
+from core.rules import pause as pause_mod
 
 #: The proof gate's name; ``gates.G1`` is this.
 G1 = "G1"

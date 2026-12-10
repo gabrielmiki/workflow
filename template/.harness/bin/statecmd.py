@@ -13,8 +13,8 @@ import argparse
 import json
 import sys
 
-import signals
-import state
+from core.records import signals
+from core.records import state
 
 
 def _parser() -> argparse.ArgumentParser:

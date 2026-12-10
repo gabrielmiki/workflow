@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import datetime
 
-import globs
+from core.tools import globs
 
 DEFAULT_NON_PRODUCTION = ("**/*.md", "docs/**")
 

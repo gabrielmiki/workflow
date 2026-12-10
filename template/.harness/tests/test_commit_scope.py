@@ -5,11 +5,11 @@ import json
 from support import GitRepoCase
 
 import commit
-import proc
-import runs
+from core.tools import proc
+from core.records import runs
 import scopecheck
-import signals
-import state
+from core.records import signals
+from core.records import state
 
 REASON = "AC-01 needs the shared helper that the spec could not have foreseen"
 

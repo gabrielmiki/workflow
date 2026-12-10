@@ -3,7 +3,7 @@ from pathlib import Path
 
 from support import RepoCase
 
-import handoff
+from core.records import handoff
 
 #: The continuation skill's section order, cut short: Agent Outputs, then the Post-mortem last.
 SKELETON = ("# T-1\n\n## Current state\n- RED on AC-02\n\n## Next steps\n- GREEN AC-02\n\n"

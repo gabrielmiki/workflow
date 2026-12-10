@@ -6,9 +6,9 @@ from pathlib import Path
 
 from support import RepoCase
 
-import scope
-import signals
-import state
+from core.rules import scope
+from core.records import signals
+from core.records import state
 import statecmd
 import status as status_mod
 import verdict

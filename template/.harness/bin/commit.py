@@ -37,12 +37,12 @@ import sys
 
 import actrace
 import gate
-import globs
-import proc
-import runs
-import scope
-import signals
-import state as state_mod
+from core.tools import globs
+from core.tools import proc
+from core.records import runs
+from core.rules import scope
+from core.records import signals
+from core.records import state as state_mod
 
 
 def refusal(cfg, st: dict | None, files: list[str]) -> str | None:

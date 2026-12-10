@@ -12,10 +12,10 @@ import context
 import quiet
 import render
 import retro
-import runs
+from core.records import runs
 import signalcmd
-import signals
-import state
+from core.records import signals
+from core.records import state
 import verdict
 
 PASS = "raise SystemExit(0)\n"

@@ -31,14 +31,14 @@ import json
 import re
 import sys
 
-import acrun
+from core.tools import acrun
 import gate
-import gates
-import globs
-import proc
-import runs
-import scope
-import state as state_mod
+from core.rules import gates
+from core.tools import globs
+from core.tools import proc
+from core.records import runs
+from core.rules import scope
+from core.records import state as state_mod
 
 TAIL_CHARS = 2000
 

@@ -28,10 +28,10 @@ import re
 import sys
 from pathlib import Path
 
-import handoff as handoff_mod
-import receipt
-import signals
-import state as state_mod
+from core.records import handoff as handoff_mod
+from core.rules import receipt
+from core.records import signals
+from core.records import state as state_mod
 
 RESUME_SECTIONS = ("Current state", "Next steps")
 MAX_LINES = 40
@@ -151,7 +151,7 @@ def hook_main(stdin=None) -> int:
         handler = HANDLERS.get(str(payload.get("hook_event_name")))
         if handler is None:
             return 0
-        import config
+        from core.records import config
 
         start = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
         handler(config.load(config.find_root(start)), payload)

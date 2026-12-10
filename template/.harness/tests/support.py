@@ -13,7 +13,7 @@ BIN = Path(__file__).resolve().parents[1] / "bin"
 if str(BIN) not in sys.path:
     sys.path.insert(0, str(BIN))
 
-import config  # noqa: E402
+from core.records import config  # noqa: E402
 
 REVIEW_SCHEMAS = ("review-schema.json", "lens-schema.json")
 
@@ -63,8 +63,8 @@ class RepoCase(unittest.TestCase):
 
     def pass_audit(self, ticket: str = "T-1", cfg=None) -> None:
         """A clean ``h audit`` at the checked-out commit: what ``in_review`` needs (ADR-0003)."""
-        import proc
-        import signals
+        from core.tools import proc
+        from core.records import signals
 
         cfg = cfg or self.cfg
         signals.emit(cfg, "run_audit", ticket, "close", {"ok": True, "report_only": False, "forced": False,

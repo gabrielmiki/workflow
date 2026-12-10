@@ -17,7 +17,7 @@ import json
 import re
 import shutil
 
-import proc
+from core.tools import proc
 
 MARKER_RE = re.compile(r"<!-- harness-review:([0-9a-f]{40}):([A-Za-z0-9-]+) -->")
 _PR_URL_RE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/pull/\d+")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import support  # noqa: F401  (puts bin/ on the path)
 
-import proc
+from core.tools import proc
 
 PY = sys.executable
 
