@@ -117,7 +117,8 @@ What makes it hold:
 | `examples/extras/` | optional, domain-specific add-ons (not installed) |
 | `tests/` | this repo's own tests (`python3 -m unittest discover -s tests`) |
 | `tools/` | this repo's own tools: `module_view.py` checks the layers of `template/.harness/bin/` (ADR-0005) and generates `docs/architecture.md` and `docs/architecture-implementation.md` |
-| `docs/` | the ADRs and the architecture views, below |
+| `docs/` | the ADRs, the architecture views (below), the evaluation rules and the version notes |
+| `.github/` | the PR template with the harness-change checklist |
 
 The installed harness's tests live in `template/.harness/tests/` and run with
 `h selftest`.
@@ -144,6 +145,23 @@ The installed harness's tests live in `template/.harness/tests/` and run with
   worktree and tmux window, under one lead session that relays their questions to the human and
   compacts them at the safe checkpoints. Workers run Opus 5.5 at medium effort by default, in
   slots inside the main checkout (so Claude Code already trusts them). It never merges.
+
+## Trial and measures
+
+The harness is tried on real projects before it changes again. `v1.0` is the version measured
+first; pilots move to a new version only together, after a batch of changes and a new tag. The
+measures come mostly from the signal store (`h signal summary --since`), plus cost, escaped
+defects and wrong refusals kept by hand in each pilot's `work/friction.md`
+([examples/friction.md](examples/friction.md)). Details: [docs/evaluation.md](docs/evaluation.md).
+
+## Changing the harness
+
+A change to `template/`, `install.py` or `tools/` is a **correction** or a **change**. It cites a
+friction entry, a measure or a defect; comes with an ADR when it changes the structure; passes
+`module_view --check` and the tests; and states which measure it should move. A change also gets
+a full benchmark run. The rules: [docs/evaluation.md](docs/evaluation.md), sections 4–5; the
+checklist: [.github/pull_request_template.md](.github/pull_request_template.md). Version notes:
+`docs/versions/`.
 
 ## Status
 

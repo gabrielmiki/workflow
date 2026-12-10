@@ -18,11 +18,12 @@ each file, and where each process runs, in
 | `tools/` | This repository's own tools: `module_view.py` checks the layers and generates the module view and this file. |
 | `tests/` | This repository's tests: the installer and `module_view`. The harness's own tests are installed, in `template/.harness/tests/`. |
 | `ci/` | The CI workflow `install.py` adds to a GitHub project. |
-| `examples/` | Filled configs for real stacks; not installed. |
-| `docs/` | The architecture views (module, runtime, implementation, allocation) and the ADRs. |
+| `examples/` | Filled configs for real stacks, optional extras, the friction log template; not installed. |
+| `docs/` | The architecture views (module, runtime, implementation, allocation), the ADRs, the evaluation rules and the version notes. |
 | `README.md` | What the harness is, how to install it, the repository layout. |
 | `GLOSSARY.md` | The harness's terms. |
 | `.gitignore` | This repository's ignore rules. |
+| `.github/` | The pull request template with the harness-change checklist. |
 
 ## `template/.harness/bin/`: the layers as folders
 
