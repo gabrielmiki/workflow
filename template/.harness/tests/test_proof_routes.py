@@ -11,14 +11,14 @@ from pathlib import Path
 from support import GitRepoCase, RepoCase
 
 from core.tools import clock
-import gate
+from commands.gates import gate
 from core.rules import gates
-import mutant
+from commands.gates import mutant
 from core.rules import proofs
 from core.records import signals
 from core.records import state
-import statecmd
-import verdict
+from commands.run import statecmd
+from commands.review import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
 HANDOFF = "work/handoffs/core/T-1-x.md"

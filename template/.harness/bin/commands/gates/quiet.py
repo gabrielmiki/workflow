@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-import gate
+from commands.gates import gate
 from core.tools import proc
 from core.records import runs
 

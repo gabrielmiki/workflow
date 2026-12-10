@@ -11,14 +11,14 @@ import json
 from support import GitRepoCase
 from test_ticket_gate_cycle import G0B_CONFIG, GOOD
 
-import commit
-import gate
-import scopecheck
+from commands.gates import commit
+from commands.gates import gate
+from commands.gates import scopecheck
 from core.records import state
-import status as status_mod
-import ticket
-import actrace as trace
-import verdict
+from commands.review import status as status_mod
+from commands.run import ticket
+from commands.gates import actrace as trace
+from commands.review import verdict
 
 FAIL = "raise SystemExit(1)\n"
 PASS = "raise SystemExit(0)\n"

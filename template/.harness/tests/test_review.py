@@ -9,11 +9,11 @@ from pathlib import Path
 from support import GitRepoCase
 
 from core.ports import forge as forge_mod
-import lenses
-import review
+from commands.review import lenses
+from commands.review import review
 from core.records import signals
 from core.records import state
-import status as status_mod
+from commands.review import status as status_mod
 
 FAKE_REVIEWER = r'''import json, os, re, sys
 prompt = sys.stdin.read()
@@ -57,7 +57,7 @@ class ReviewCase(GitRepoCase):
 
     def setUp(self):
         super().setUp()
-        source = Path(review.__file__).resolve().parents[1] / "review"
+        source = Path(review.__file__).resolve().parents[3] / "review"
         for name in ("reviewer-prompt.md", "review-schema.json"):
             self.write(f".harness/review/{name}", (source / name).read_text())
         tool = self.write("tools/fake_reviewer.py", FAKE_REVIEWER)

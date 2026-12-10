@@ -7,16 +7,16 @@ import json
 
 from support import GitRepoCase, RepoCase
 
-import commit
-import context
-import quiet
-import render
-import retro
+from commands.gates import commit
+from commands.hooks import context
+from commands.gates import quiet
+from commands.run import render
+from commands.run import retro
 from core.records import runs
-import signalcmd
+from commands.run import signalcmd
 from core.records import signals
 from core.records import state
-import verdict
+from commands.review import verdict
 
 PASS = "raise SystemExit(0)\n"
 FAIL = "print('FAILED test_a.py::test_x - AssertionError: boom')\nraise SystemExit(1)\n"

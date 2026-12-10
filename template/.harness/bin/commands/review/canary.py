@@ -16,9 +16,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-import lenses
+from commands.review import lenses
 from core.tools import proc
-import review
+from commands.review import review
 from core.records import signals
 from core.records import state as state_mod
 

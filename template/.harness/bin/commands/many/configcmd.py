@@ -12,10 +12,10 @@ import json
 import sys
 
 from core.tools import acrun
-import actrace
+from commands.gates import actrace
 from core.records import config
-import fleet
-import review
+from commands.many import fleet
+from commands.review import review
 from core.tools import scan
 from core.ports import tracker
 

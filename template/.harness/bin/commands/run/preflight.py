@@ -26,7 +26,7 @@ from core.records import config
 from core.tools import globs
 from core.records import handoff
 from core.tools import proc
-import review
+from commands.review import review
 from core.ports import sessions
 from core.records import state as state_mod
 

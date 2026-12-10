@@ -18,7 +18,7 @@ import argparse
 import json
 import sys
 
-import audit
+from commands.review import audit
 from core.rules import receipt as receipt_mod
 from core.records import signals
 from core.records import state as state_mod

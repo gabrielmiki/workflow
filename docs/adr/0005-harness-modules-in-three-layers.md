@@ -67,7 +67,9 @@ No import skips a layer, and no module is exempt.
   files. The layer of a module is about its imports, not how it is started; the guard stays as
   light as before, because import cost does not depend on a layer.
 - **Ports only where projects differ**, as before: `forge`, `tracker`, `sessions`, in Core.
-- **`bin/` stays one flat folder**, as before. `tools/module_view.py --check`, which the tests
+- **`bin/` is a tree of packages.** *Amended by ADR-0006, which replaced one flat folder:* each
+  layer is a package (`commands/`, `core/`) and each group a subpackage (`core/records/`, …);
+  `h` stays at the root of `bin/`. `tools/module_view.py --check`, which the tests
   run, fails on an import that goes up, skips a layer, or leaves the rules impure. The imports
   that still break the rule are listed there as known exceptions; the check fails when a listed
   one no longer does, so the list can only shrink.

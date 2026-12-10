@@ -34,23 +34,23 @@ flowchart TB
     end
     subgraph L1_5["Many tickets"]
       direction LR
-      fleet; cycle; configcmd
+      configcmd; cycle; fleet
     end
     subgraph L1_6["Run a ticket"]
       direction LR
-      ticket; preflight; retro; render; statecmd; signalcmd
+      preflight; render; retro; signalcmd; statecmd; ticket
     end
     subgraph L1_7["Review and close"]
       direction LR
-      review; lenses; canary; verdict; audit; status; ask
+      ask; audit; canary; lenses; review; status; verdict
     end
     subgraph L1_8["Gates"]
       direction LR
-      actrace; scopecheck; gate; commit; mutant; quiet
+      actrace; commit; gate; mutant; quiet; scopecheck
     end
     subgraph L1_9["Hooks"]
       direction LR
-      guard; context
+      context; guard
     end
   end
   subgraph L0["Core"]
@@ -172,38 +172,38 @@ flowchart TB
       verbs
     end
     subgraph L1_1["Many tickets"]
-      fleet
-      cycle
       configcmd
+      cycle
+      fleet
     end
     subgraph L1_2["Run a ticket"]
-      ticket
       preflight
-      retro
       render
-      statecmd
+      retro
       signalcmd
+      statecmd
+      ticket
     end
     subgraph L1_3["Review and close"]
-      review
-      lenses
-      canary
-      verdict
-      audit
-      status
       ask
+      audit
+      canary
+      lenses
+      review
+      status
+      verdict
     end
     subgraph L1_4["Gates"]
       actrace
-      scopecheck
-      gate
       commit
+      gate
       mutant
       quiet
+      scopecheck
     end
     subgraph L1_5["Hooks"]
-      guard
       context
+      guard
     end
   end
   L0(["Core"])

@@ -9,12 +9,12 @@ from pathlib import Path
 
 from support import GitRepoCase
 
-import audit
-import retro
+from commands.review import audit
+from commands.run import retro
 from core.records import signals
 from core.records import state
-import status as status_mod
-import verdict
+from commands.review import status as status_mod
+from commands.review import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
 TABLE = "| AC-01 | `src/app/tests/test_a.py` |\n"

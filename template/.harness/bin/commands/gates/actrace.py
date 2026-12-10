@@ -32,7 +32,7 @@ import re
 import sys
 
 from core.tools import acrun
-import gate
+from commands.gates import gate
 from core.rules import gates
 from core.tools import globs
 from core.tools import proc

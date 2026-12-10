@@ -9,9 +9,9 @@ from pathlib import Path
 
 from support import BIN, RepoCase
 
-import render
-import retro
-import signalcmd
+from commands.run import render
+from commands.run import retro
+from commands.run import signalcmd
 from core.records import signals
 
 

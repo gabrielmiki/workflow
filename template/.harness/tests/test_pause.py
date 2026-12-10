@@ -1,6 +1,6 @@
 from support import RepoCase
 
-import ask
+from commands.review import ask
 from core.ports import forge
 from core.rules import pause
 from core.records import signals
