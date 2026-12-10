@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 
 import proc
 
@@ -46,13 +45,11 @@ class GitHubForge:
     def _gh(self, *args: str, stdin: str | None = None) -> str:
         if shutil.which("gh") is None:
             raise BlockedError("gh is not installed")
-        try:
-            res = subprocess.run(["gh", *args], input=stdin or "", capture_output=True, text=True,  # noqa: S603,S607
-                                 timeout=120, cwd=self.cfg.root, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise BlockedError(f"gh {' '.join(args[:2])} timed out") from exc
-        if res.returncode != 0:
-            raise BlockedError(f"gh {' '.join(args[:2])} failed: {(res.stderr or '').strip()[:300]}")
+        res = proc.run(["gh", *args], input=stdin or "", timeout=120, cwd=self.cfg.root)
+        if res.timed_out:
+            raise BlockedError(f"gh {' '.join(args[:2])} timed out")
+        if res.rc != 0:
+            raise BlockedError(f"gh {' '.join(args[:2])} failed: {res.stderr.strip()[:300]}")
         return res.stdout
 
     def _json(self, *args: str, stdin: str | None = None):

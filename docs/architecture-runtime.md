@@ -11,7 +11,8 @@ One diagram per scenario, not one diagram of everything: run a ticket, review a 
 fleet. The layers of ADR-0005 are not drawn as components; they belong to the module view.
 
 The diagrams show today's calls, including the outside calls that do not go through a port
-yet (`lenses`, `cycle`, `fleet`, `canary`, `quiet`). #50 decides whether they move.
+yet (`lenses`, `cycle`, `fleet`, `canary`, `quiet`). #50 moves them behind `proc`: `canary` and
+`fleet` next, then `cycle`, `lenses` and `quiet`.
 
 ## Legend
 

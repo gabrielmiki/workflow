@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -124,13 +125,28 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
               "mirrored (`tracker`), the agent sessions (`sessions`).",
               "Projects differ in the outside program behind it. Checked: it imports only Tools."),
     "Tools": ("Time, path globs, shell and git, the secret scan, the AC runner.",
-              "Every group may use it. Checked: it imports only other tools."),
+              "Every group may use it. Checked: it imports only other tools, and only `proc` "
+              "starts an outside program."),
 }
 
 # The imports that break the rule today: (importer, imported, the ADR-0005 move that removes it,
 # or None when no move does yet). Empty since move 4: the code keeps the rule. A new entry needs a
 # reason and a move that removes it.
 EXCEPTIONS: list[tuple[str, str, int | None]] = []
+
+# Who may start an outside program (ADR-0005): `proc` alone. A port names the program and its
+# arguments, `proc` runs it.
+OUTSIDE_ALLOWED = {"proc"}
+# Modules that still start one themselves: (module, the #50 PR that moves them). It only shrinks:
+# the check fails when a listed module no longer starts one.
+OUTSIDE_EXCEPTIONS: list[tuple[str, int]] = [("canary", 2), ("fleet", 2),
+                                             ("cycle", 3), ("lenses", 3), ("quiet", 3)]
+# Who may import a module by name at run time, an import neither check can see.
+DYNAMIC_ALLOWED = {"verbs"}
+
+# What starts an outside program: these modules, and these names in `os`.
+SPAWN_MODULES = {"subprocess", "pty", "multiprocessing"}
+SPAWN_OS = re.compile(r"^(system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*|kill\w*)$")
 
 
 @dataclass
@@ -139,6 +155,8 @@ class Module:
     summary: str
     top: set[str] = field(default_factory=set)   # imported at module level
     lazy: set[str] = field(default_factory=set)  # imported inside a function only
+    spawns: set[str] = field(default_factory=set)   # what starts an outside program (SPAWN_*)
+    dynamic: set[str] = field(default_factory=set)  # importlib or __import__
 
 
 def modules() -> dict[str, Module]:
@@ -146,26 +164,45 @@ def modules() -> dict[str, Module]:
     names = {f.stem if f.suffix else f.name for f in files}
     found: dict[str, Module] = {}
     for f in files:
-        tree = ast.parse(f.read_text(), str(f))
-        doc = (ast.get_docstring(tree) or "").strip()
-        summary = " ".join(doc.split("\n\n")[0].split())
-        mod = Module(f.stem if f.suffix else f.name, summary)
-        nested = {id(n) for fn in ast.walk(tree)
-                  if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
-                  for n in ast.walk(fn)}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                targets = [a.name.split(".")[0] for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                targets = [node.module.split(".")[0]]
-            else:
-                continue
-            for t in targets:
-                if t in names and t != mod.name:
-                    (mod.lazy if id(node) in nested else mod.top).add(t)
-        mod.lazy -= mod.top
+        mod = scan(f.stem if f.suffix else f.name, f.read_text(), names, str(f))
         found[mod.name] = mod
     return found
+
+
+def scan(name: str, source: str, names: set[str], filename: str = "<source>") -> Module:
+    """One module: its summary, its imports of the harness's own ``names``, and what in it starts
+    an outside program or imports by name at run time."""
+    tree = ast.parse(source, filename)
+    doc = (ast.get_docstring(tree) or "").strip()
+    mod = Module(name, " ".join(doc.split("\n\n")[0].split()))
+    nested = {id(n) for fn in ast.walk(tree)
+              if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+              for n in ast.walk(fn)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "os" \
+                and SPAWN_OS.match(node.attr):
+            mod.spawns.add(f"os.{node.attr}")
+        elif isinstance(node, ast.Name) and node.id == "__import__":
+            mod.dynamic.add("__import__")
+        if isinstance(node, ast.Import):
+            targets = [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            targets = [node.module.split(".")[0]]
+            if node.module == "os":
+                mod.spawns |= {f"os.{a.name}" for a in node.names if SPAWN_OS.match(a.name)}
+            if node.module == "concurrent.futures":
+                mod.spawns |= {a.name for a in node.names if a.name == "ProcessPoolExecutor"}
+        else:
+            continue
+        for t in targets:
+            if t in names and t != mod.name:
+                (mod.lazy if id(node) in nested else mod.top).add(t)
+            elif t in SPAWN_MODULES:
+                mod.spawns.add(t)
+            elif t == "importlib":
+                mod.dynamic.add(t)
+    mod.lazy -= mod.top
+    return mod
 
 
 def layer_of(layers: list[tuple[str, str, list[str]]] | None = None) -> dict[str, int]:
@@ -226,8 +263,10 @@ def reaches(graph: dict[str, set[str]], src: str, dst: str) -> bool:
 def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | None = None,
           exceptions: list[tuple[str, str, int | None]] | None = None,
           groups: list[tuple[str, str, list[str]]] | None = None,
-          group_imports: dict[str, set[str]] | None = None) -> list[str]:
+          group_imports: dict[str, set[str]] | None = None,
+          outside_exceptions: list[tuple[str, int]] | None = None) -> list[str]:
     """Every way the code breaks the layer rule, beyond the listed exceptions; empty when it keeps it."""
+    outside_exceptions = OUTSIDE_EXCEPTIONS if outside_exceptions is None else outside_exceptions
     layers = LAYERS if layers is None else layers
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     groups = GROUPS if groups is None else groups
@@ -281,6 +320,21 @@ def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | No
             errs.append(f"EXCEPTIONS lists {a} → {b}, but {a} no longer imports {b}: delete it")
         elif lay[a] - lay[b] == 1 or (lay[b] == lay[a] and not reaches(graph, b, a)):
             errs.append(f"EXCEPTIONS lists {a} → {b}, which no longer breaks the rule: delete it")
+    return errs + outside(mods, outside_exceptions)
+
+
+def outside(mods: dict[str, Module], exceptions: list[tuple[str, int]]) -> list[str]:
+    """Only ``OUTSIDE_ALLOWED`` starts an outside program, beyond the listed modules; only
+    ``DYNAMIC_ALLOWED`` imports by name at run time."""
+    listed = {m for m, _ in exceptions}
+    errs = [f"{m} starts an outside program ({', '.join(sorted(mod.spawns))}): only "
+            f"{', '.join(sorted(OUTSIDE_ALLOWED))} may"
+            for m, mod in sorted(mods.items()) if mod.spawns and m not in OUTSIDE_ALLOWED | listed]
+    errs += [f"OUTSIDE_EXCEPTIONS lists {m}, which no longer starts an outside program: delete it"
+             for m in sorted(listed) if m not in mods or not mods[m].spawns]
+    errs += [f"{m} imports at run time ({', '.join(sorted(mod.dynamic))}): only "
+             f"{', '.join(sorted(DYNAMIC_ALLOWED))} may"
+             for m, mod in sorted(mods.items()) if mod.dynamic and m not in DYNAMIC_ALLOWED]
     return errs
 
 
@@ -411,9 +465,10 @@ def render(mods: dict[str, Module]) -> str:
         "without closing a cycle; a module of the Rules group imports only other rules, `clock` and",
         "`globs`. Inside a layer, each group imports only the groups below it: in Commands, Dispatch,",
         "Many tickets, Run a ticket, Review and close, Gates, top to bottom, with Hooks on its own; in",
-        "Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. The",
-        "ADR holds the designed view; this file shows the code, and its known exceptions are where",
-        "the two still differ.",
+        "Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. Only",
+        "`proc` starts an outside program, and only `verbs` imports a module by name at run time.",
+        "The ADR holds the designed view; this file shows the code, and its known exceptions are",
+        "where the two still differ.",
         "",
         "Four views, from coarse to fine: the layers and their groups, each layer on its own, the full",
         "import matrix, and a table of every module. Then the known exceptions and the cycles.",
@@ -524,6 +579,15 @@ def render(mods: dict[str, Module]) -> str:
             where = "module level" if b in mods[a].top else "inside a function"
             lines.append(f"| `{a}` → `{b}` | {how} | {where} | "
                          f"{f'move {move}' if move else 'no move yet'} |")
+
+    lines += ["", "Modules that still start an outside program themselves, listed in `OUTSIDE_EXCEPTIONS`",
+              "in the tool; only `proc` may (#50). The check fails if a row is no longer needed.", ""]
+    if not OUTSIDE_EXCEPTIONS:
+        lines[-1:] = ["", "None."]
+    else:
+        lines += ["| Module | Starts | Moved by |", "|---|---|---|"]
+        lines += [f"| `{m}` | {', '.join(f'`{x}`' for x in sorted(mods[m].spawns))} | #50 PR {pr} |"
+                  for m, pr in sorted(OUTSIDE_EXCEPTIONS, key=lambda e: (e[1], e[0]))]
 
     lines += ["", "## Cycles", ""]
     hard = cycles(mods, lazy=False)

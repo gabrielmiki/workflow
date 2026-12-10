@@ -7,9 +7,10 @@ code is today. A module imports from the layer directly below its own, or from i
 without closing a cycle; a module of the Rules group imports only other rules, `clock` and
 `globs`. Inside a layer, each group imports only the groups below it: in Commands, Dispatch,
 Many tickets, Run a ticket, Review and close, Gates, top to bottom, with Hooks on its own; in
-Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. The
-ADR holds the designed view; this file shows the code, and its known exceptions are where
-the two still differ.
+Core, Records imports Records, Rules and Tools, and Ports and Tools import only Tools. Only
+`proc` starts an outside program, and only `verbs` imports a module by name at run time.
+The ADR holds the designed view; this file shows the code, and its known exceptions are
+where the two still differ.
 
 Four views, from coarse to fine: the layers and their groups, each layer on its own, the full
 import matrix, and a table of every module. Then the known exceptions and the cycles.
@@ -101,7 +102,7 @@ not see them.
 | ↳ Records | The harness's files: ticket state, the signal log, the handoff, the run markers and logs, the config. Each has one writer. `gates` and `production` own no file and move to Rules (#53, #52). | It reads or writes one harness file and decides nothing beyond that file's format. Checked: it imports only Records, Rules and Tools. | Records, Rules, Tools |
 | ↳ Rules | Pure decisions: what a scope allows, which head must be merged, whether a proof held, what a pause answer means. | It can be tested without a disk. Checked: it imports only other rules, `clock` and `globs`. | Rules, Tools |
 | ↳ Ports | The three places a project can swap: where PRs live (`forge`), where tickets are mirrored (`tracker`), the agent sessions (`sessions`). | Projects differ in the outside program behind it. Checked: it imports only Tools. | Tools |
-| ↳ Tools | Time, path globs, shell and git, the secret scan, the AC runner. | Every group may use it. Checked: it imports only other tools. | Tools |
+| ↳ Tools | Time, path globs, shell and git, the secret scan, the AC runner. | Every group may use it. Checked: it imports only other tools, and only `proc` starts an outside program. | Tools |
 
 ## Each layer
 
@@ -154,10 +155,12 @@ flowchart TB
   production --> proc
   proofs --> pause
   runs --> proc
+  sessions --> proc
   state --> handoff
   state -.-> proofs
   state --> scope
   state --> signals
+  tracker --> proc
 ```
 
 ### Commands
@@ -258,11 +261,11 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 12 | `runs` | 0 | ● |   |   |   |   | ● |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 13 | `scan` | 0 |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 14 | `scope` | 0 |   | ● |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 15 | `sessions` | 0 |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 15 | `sessions` | 0 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 16 | `signals` | 0 | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 17 | `state` | 0 | ● | ● |   | ● |   |   |   |   |   | ○ |   |   |   | ● |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 18 | `gates` | 0 | ● |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| 19 | `tracker` | 0 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| 19 | `tracker` | 0 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 20 | `ask` | 1 | ● |   |   |   | ● |   |   | ● |   |   |   |   | ● |   |   | ● | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 21 | `context` | 1 |   |   | ○ | ● |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | 22 | `fleet` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   |   | ● | ● | ● | ● | ● | ● |   | ● |   |   | ╲ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -298,7 +301,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `config` | Core · Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | globs | context, fleet, guard, lenses, preflight, review, ticket, verbs, verdict |
 | `handoff` | Core · Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
 | `pause` | Core · Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock | ask, fleet, proofs, retro, review |
-| `proc` | Core · Tools | Small shared tools: run a configured shell command or git, fill placeholders, quote paths. | – | acrun, actrace, audit, commit, fleet, forge, gate, lenses, mutant, preflight, production, review, runs, scopecheck |
+| `proc` | Core · Tools | Small shared tools: run an outside program, a configured shell command or git, fill placeholders, quote paths. | – | acrun, actrace, audit, commit, fleet, forge, gate, lenses, mutant, preflight, production, review, runs, scopecheck, sessions, tracker |
 | `acrun` | Core · Tools | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
 | `forge` | Core · Ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
 | `production` | Core · Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, globs, proc | audit, gate |
@@ -307,11 +310,11 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `runs` | Core · Records | The harness's run records: a marker under ``.harness/run/running/`` while a gate or an ``h quiet`` command runs, and the full output of each run under ``.harness/run/logs/``. | clock, proc | actrace, commit, fleet, gate, quiet |
 | `scan` | Core · Tools | What must never be published: credential shapes, and the project's personal-data patterns. | – | ask, cycle, fleet, lenses, review |
 | `scope` | Core · Rules | The armed scope: the paths a ticket may write, and where a path falls. | globs | actrace, audit, commit, fleet, guard, scopecheck, state |
-| `sessions` | Core · Ports | Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its interactive sessions live in (tmux). | – | cycle, fleet, preflight |
+| `sessions` | Core · Ports | Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its interactive sessions live in (tmux). | proc | cycle, fleet, preflight |
 | `signals` | Core · Records | Append-only store for harness signals: the loop's record of where the harness was weak. | clock | ask, audit, canary, commit, context, cycle, fleet, gate, guard, retro, review, scopecheck, signalcmd, state, statecmd, status, verdict |
 | `state` | Core · Records | Single writer for the ticket state at ``.harness/run/state/<ID>.json``. | clock, globs, handoff, scope, signals, proofs\* | actrace, ask, audit, canary, commit, context, cycle, fleet, gate, gates, mutant, preflight, review, scopecheck, statecmd, status, verdict |
 | `gates` | Core · Records | The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks. | clock, proofs, state | actrace, audit, gate, mutant, scopecheck |
-| `tracker` | Core · Ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | – | cycle, fleet, ticket |
+| `tracker` | Core · Ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | proc | cycle, fleet, ticket |
 | `ask` | Commands · Review and close | Asking the human: record a human pause (GLOSSARY), with the arbiter's advice or why there is none. | clock, forge, pause, scan, signals, state | review |
 | `context` | Commands · Hooks | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |
 | `fleet` | Commands · Many tickets | The fleet: several ``/ticket-run`` workers under one lead session (``/fleet``). | clock, config, forge, handoff, pause, proc, runs, scan, scope, sessions, signals, state, tracker | cycle |
@@ -343,6 +346,17 @@ an upward import or closes a cycle. The *L* column is the layer.
 ## Known exceptions
 
 None: every import keeps to the layers.
+
+Modules that still start an outside program themselves, listed in `OUTSIDE_EXCEPTIONS`
+in the tool; only `proc` may (#50). The check fails if a row is no longer needed.
+
+| Module | Starts | Moved by |
+|---|---|---|
+| `canary` | `subprocess` | #50 PR 2 |
+| `fleet` | `subprocess` | #50 PR 2 |
+| `cycle` | `subprocess` | #50 PR 3 |
+| `lenses` | `subprocess` | #50 PR 3 |
+| `quiet` | `subprocess` | #50 PR 3 |
 
 ## Cycles
 

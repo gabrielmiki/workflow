@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+import proc
 
 
 class TrackerError(ValueError):
@@ -47,8 +48,8 @@ def issue_number(ticket: str) -> str:
 def _gh(*args: str, stdin: str | None = None) -> tuple[int, str]:
     if shutil.which("gh") is None:
         return 2, "gh is not installed"
-    proc = subprocess.run(["gh", *args], input=stdin or "", capture_output=True, text=True, check=False)  # noqa: S603,S607
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+    r = proc.run(["gh", *args], input=stdin or "")
+    return r.rc, r.out
 
 
 def show(kind: str, ticket: str, path: Path, shown_as: str) -> int:
