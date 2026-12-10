@@ -40,7 +40,7 @@ def _exit_codes(raw: dict, key: str, where: str, default: list, positive: bool =
 
 def settings(cfg) -> dict:
     """``[ac]``'s runner and ``[mutant]``, checked. ``h config`` and preflight run this (through
-    ``cycle.section_errors``), not ``config.load``: a bad runner must not block every write.
+    ``configcmd.section_errors``), not ``config.load``: a bad runner must not block every write.
 
     ``run`` (``[ac] run``, or None), ``no_tests_codes``, ``no_tests_patterns`` (compiled) and
     ``mutant``: ``{run, fail, timeout, absolute}``, or None when neither section gives a runner."""

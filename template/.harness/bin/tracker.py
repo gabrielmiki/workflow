@@ -26,7 +26,7 @@ FILE_IS_RECORD = ("local", "none")
 
 def settings(cfg) -> dict:
     """``[tracker]``, checked: ``kind`` (one of TRACKER_KINDS) and ``dir``. ``h config`` runs this
-    (``cycle.section_errors``); a bad value raises ``TrackerError``."""
+    (``configcmd.section_errors``); a bad value raises ``TrackerError``."""
     raw = cfg.raw.get("tracker", {})
     if not isinstance(raw, dict):
         raise TrackerError("[tracker] must be a table")
