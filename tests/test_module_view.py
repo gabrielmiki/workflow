@@ -1,4 +1,4 @@
-"""tools/module_view.py: the harness keeps to its layers (ADR-0005) and its tree (ADR-0006), and docs/architecture.md matches its imports.
+"""tools/module_view.py: the harness keeps to its layers (ADR-0005) and its tree (ADR-0006), and the generated views are current.
 
 Run from the repository root: ``python3 -m unittest discover -s tests``.
 """
@@ -299,6 +299,62 @@ class OutsideProgramCase(unittest.TestCase):
         for m, pr in module_view.OUTSIDE_EXCEPTIONS:
             self.assertTrue(mods[m].spawns, m)
             self.assertIn(pr, (2, 3))
+
+
+class ImplementationViewCase(unittest.TestCase):
+    """The implementation view: the repository's top level, the tree of bin/, what each test imports."""
+
+    def test_repo_tree_must_match_the_tracked_top_level(self):
+        listed = [name for name, _ in module_view.REPO_TREE]
+        self.assertEqual(module_view.repo_tree_errors(listed), [])
+        errs = module_view.repo_tree_errors([*listed[1:], "new/"])
+        self.assertIn("new/ is tracked but not in REPO_TREE: say what it holds", errs)
+        self.assertIn(f"REPO_TREE lists {listed[0]}, which is not tracked", errs)
+        self.assertEqual(module_view.repo_tree_errors(None), [], "outside git there is nothing to check")
+
+    def test_the_real_repository_matches_repo_tree(self):
+        top = module_view.tracked_top()
+        if top is None:
+            self.skipTest("not a git checkout")
+        self.assertEqual(module_view.repo_tree_errors(top), [])
+
+    def test_each_test_file_lists_the_harness_modules_it_imports(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        bin_, tests = root / "bin", root / "tests"
+        for rel in ("core/records/state.py", "commands/gates/gate.py"):
+            (bin_ / rel).parent.mkdir(parents=True, exist_ok=True)
+            (bin_ / rel).write_text("")
+        tests.mkdir()
+        (tests / "test_a.py").write_text("import unittest\nfrom core.records import state\n"
+                                         "def f():\n    from commands.gates import gate\n")
+        (tests / "test_b.py").write_text("import support\n")
+        mods = module_view.modules(bin_)
+        self.assertEqual(module_view.imports_by_test(mods, tests, bin_),
+                         [("test_a.py", ["gate", "state"]), ("test_b.py", [])])
+
+    def test_the_view_shows_every_group_folder_and_test(self):
+        mods = module_view.modules()
+        tests = module_view.imports_by_test(mods)
+        text = module_view.implementation(mods, tests)
+        for _, title, sub in module_view.GROUPS:
+            with self.subTest(title):
+                self.assertRegex(text, rf"── {sub}/ +{title}: ")
+                self.assertIn(f"/{sub}/README.md)", text)
+        for name, _ in tests:
+            self.assertIn(f"| `{name}` |", text)
+        for name, _ in module_view.REPO_TREE:
+            self.assertIn(f"| `{name}` |", text)
+
+    def test_check_fails_when_the_implementation_view_is_stale(self):
+        stale = Path(tempfile.mkdtemp()) / "impl.md"
+        self.addCleanup(shutil.rmtree, stale.parent)
+        stale.write_text("old\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = module_view.main(["--check", "--impl-out", str(stale)])
+        self.assertEqual(rc, 1)
+        self.assertIn("impl.md is stale", err.getvalue())
 
 
 if __name__ == "__main__":

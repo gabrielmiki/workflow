@@ -116,10 +116,20 @@ What makes it hold:
 | `examples/stacks/` | filled configs, one per stack (not installed) |
 | `examples/extras/` | optional, domain-specific add-ons (not installed) |
 | `tests/` | this repo's own tests (`python3 -m unittest discover -s tests`) |
-| `tools/` | this repo's own tools: `module_view.py` checks the layers of `template/.harness/bin/` (ADR-0005) and generates `docs/architecture.md` from its imports |
+| `tools/` | this repo's own tools: `module_view.py` checks the layers of `template/.harness/bin/` (ADR-0005) and generates `docs/architecture.md` and `docs/architecture-implementation.md` |
+| `docs/` | the ADRs and the architecture views, below |
 
 The installed harness's tests live in `template/.harness/tests/` and run with
 `h selftest`.
+
+### Architecture views
+
+| View | File | Shows |
+|---|---|---|
+| Module | [docs/architecture.md](docs/architecture.md) (generated) | the layers and groups, and which module imports which |
+| Runtime | [docs/architecture-runtime.md](docs/architecture-runtime.md) | the processes, stores and outside services when the harness runs |
+| Implementation | [docs/architecture-implementation.md](docs/architecture-implementation.md) (generated) | this repository's tree, `bin/` as layer and group folders, what each test imports |
+| Allocation | [docs/architecture-allocation.md](docs/architecture-allocation.md) | what an install puts where and who owns it; where each process runs |
 
 ## Optional parts
 
