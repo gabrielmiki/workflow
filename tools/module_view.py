@@ -98,8 +98,8 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Gates": ("The checks a change passes before it is committed (G0, G0-scope, G0b, G2), the "
               "mutant check, and the one commit path that runs them.",
               "It runs or records a gate. Checked: it imports only other gates."),
-    "Review and close": ("The cross-family review and its canary, reviewer verdicts, the audit of "
-                         "a run's claims, status changes, and asking the human.",
+    "Review and close": ("The cross-family review, its sessions (`lenses`) and its canary, reviewer "
+                         "verdicts, the audit of a run's claims, status changes, and asking the human.",
                          "It judges a finished change or moves a ticket's status. Checked: it "
                          "imports only Review and close and Gates."),
     "Many tickets": ("Runs that drive several tickets or sessions; the only modules that know "

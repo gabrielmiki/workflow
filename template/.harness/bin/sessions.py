@@ -5,7 +5,7 @@ interactive sessions live in (tmux).
 ``--dry-run`` prints), ``h preflight`` asks whether a headless
 session will honour the project's allow rules (``headless_trust_warning``), and ``h fleet``
 drives interactive workers through :class:`Workers`: ``start``, ``send``, ``interrupt``,
-``compact``, ``screen``, ``on_trust_dialog``, ``alive``, ``stop``. The tmux calls behind them are
+``compact``, ``screen``, ``on_trust_dialog``, ``windows``, ``stop``. The tmux calls behind them are
 private to this module. ``Workers`` also answers when a worker last wrote (``last_wrote``),
 whether its folder is trusted (``trusted``) and the agent's name (``label``); ``fleet`` never
 touches the agent itself.
@@ -100,6 +100,8 @@ class ClaudeCode:
         Claude Code's rule: a trusted folder covers the folders inside it, so a worker's slot under
         a trusted checkout opens without the dialog. Read from Claude Code's own record
         (:func:`_trust_record`), never written. ``None`` when the record cannot be read.
+        Confirmed for interactive sessions; that ``claude -p`` (``h cycle``) follows the same rule
+        is assumed, not checked (#48), and ``headless_trust_warning`` is only a warning.
         """
         try:
             projects = json.loads(_trust_record().read_text(encoding="utf-8")).get("projects") or {}
