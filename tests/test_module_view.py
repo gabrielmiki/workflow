@@ -1,4 +1,4 @@
-"""tools/module_view.py: the harness keeps to its layers (ADR-0005), and docs/architecture.md matches its imports.
+"""tools/module_view.py: the harness keeps to its layers (ADR-0005) and its tree (ADR-0006), and docs/architecture.md matches its imports.
 
 Run from the repository root: ``python3 -m unittest discover -s tests``.
 """
@@ -6,6 +6,8 @@ Run from the repository root: ``python3 -m unittest discover -s tests``.
 import contextlib
 import io
 import sys
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -52,6 +54,105 @@ class RealHarnessCase(unittest.TestCase):
     def test_every_exception_names_a_move_or_none(self):
         for a, b, move in module_view.EXCEPTIONS:
             self.assertIn(move, (None, *range(1, 6)), f"{a} → {b}")
+
+
+class PackagedTreeCase(unittest.TestCase):
+    """ADR-0006: a module's layer and group are its folders; ``ROOT`` holds the rest."""
+
+    ROOT = [("L2", None, ["h"])]
+
+    def tree(self, files: dict[str, str]) -> Path:
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        files = {"h": "from commands.dispatch import verbs\n", **files}
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        for rel in list(files):
+            d = Path(rel).parent
+            while d != Path("."):
+                (root / d / "__init__.py").touch()
+                d = d.parent
+        return root
+
+    def check(self, root: Path) -> list[str]:
+        with mock.patch.object(module_view, "ROOT", self.ROOT):
+            mods = module_view.modules(root)
+            return module_view.layout_errors(root) + module_view.check(mods, outside_exceptions=[])
+
+    def test_layer_and_group_come_from_the_folders(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": "",
+                          "commands/gates/gate.py": "from core.records import state\n"})
+        with mock.patch.object(module_view, "ROOT", self.ROOT):
+            layers, groups, errs = module_view.places(module_view.modules(root))
+        self.assertEqual(errs, [])
+        self.assertEqual([ms for _, _, ms in layers], [["state"], ["gate", "verbs"], ["h"]])
+        self.assertEqual({t: ms for _, t, ms in groups if ms},
+                         {"Records": ["state"], "Dispatch": ["verbs"], "Gates": ["gate"]})
+
+    def test_every_absolute_import_form_resolves(self):
+        root = self.tree({"commands/dispatch/verbs.py": 'COMMANDS = {"gate": "commands.gates.gate"}\n',
+                          "commands/gates/gate.py": "from core.records import state\n"
+                                                    "import core.tools.proc\n"
+                                                    "from core.tools.clock import now\n",
+                          "core/records/state.py": "", "core/tools/proc.py": "",
+                          "core/tools/clock.py": ""})
+        mods = module_view.modules(root)
+        self.assertEqual(mods["gate"].top, {"state", "proc", "clock"})
+        self.assertEqual(mods["verbs"].lazy, {"gate"})
+        self.assertEqual(mods["h"].top, {"verbs"})
+        self.assertEqual(self.check(root), [])
+
+    def test_a_packaged_import_that_breaks_a_group_rule_fails(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": "",
+                          "core/tools/proc.py": "from core.records import state\n"})
+        self.assertEqual(self.check(root),
+                         ["proc (Tools) imports state (Records): Tools imports only Tools"])
+
+    def test_a_relative_import_fails(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": "",
+                          "core/records/signals.py": "from . import state\n"})
+        self.assertEqual(self.check(root),
+                         ["signals has a relative import: imports are absolute (ADR-0006)"])
+
+    def test_a_module_outside_a_group_folder_fails(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/loose.py": "",
+                          "core/misc/odd.py": "", "stray.py": ""})
+        self.assertEqual(self.check(root), [
+            "loose sits in core/, which is no layer and group folder",
+            "odd sits in core/misc/, which is no layer and group folder",
+            "stray sits at the root of bin/ but is not in ROOT: move it into its group's folder"])
+
+    def test_root_entries_must_exist_and_sit_at_the_root(self):
+        self.ROOT = [("L2", None, ["h"]), ("L0", "Records", ["state", "gone"])]
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": ""})
+        self.assertEqual(self.check(root), ["ROOT lists state, which sits in core/records/: delete it",
+                                            "ROOT lists gone, which does not exist"])
+
+    def test_a_flat_module_in_root_keeps_its_place(self):
+        self.ROOT = [("L2", None, ["h"]), ("L0", "Records", ["state"])]
+        root = self.tree({"commands/dispatch/verbs.py": "", "state.py": "",
+                          "core/tools/proc.py": "", "core/records/signals.py": "import state\n"})
+        self.assertEqual(self.check(root), [])
+        self.assertEqual(module_view.modules(root)["signals"].top, {"state"})
+
+    def test_packages_are_present_and_empty(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": "",
+                          "core/tools/proc.py": ""})
+        (root / "core/records/__init__.py").write_text("from core.records.state import *\n")
+        (root / "core/tools/__init__.py").unlink()
+        self.assertEqual(module_view.layout_errors(root), [
+            "core/records/__init__.py is not empty: a package holds no code (ADR-0006)",
+            "core/tools/__init__.py is missing: each package has one, empty"])
+
+    def test_two_modules_with_one_name_fail(self):
+        root = self.tree({"commands/dispatch/verbs.py": "", "core/records/state.py": "",
+                          "commands/run/state.py": ""})
+        self.assertEqual(module_view.layout_errors(root),
+                         ["two modules are named state: commands/run/state.py and core/records/state.py"])
+
+    def test_the_real_tree_has_a_valid_layout(self):
+        self.assertEqual(module_view.layout_errors(), [])
 
 
 class CheckCase(unittest.TestCase):
