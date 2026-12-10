@@ -20,14 +20,14 @@ class Ledger(RepoCase):
         self.assertEqual(gates.key(gates.G0_SCOPE), "G0-scope")
         self.assertEqual(gates.key(gates.MUTANT, "AC-01"), "mutant:AC-01")
         for bad in (("G0-Scope", None), ("mutant", None), ("G2", "AC-01"), ("RED", "AC-1")):
-            with self.subTest(bad), self.assertRaises(state.StateError):
+            with self.subTest(bad), self.assertRaises(gates.GateError):
                 gates.key(*bad)
         with self.assertRaises(state.StateError):
-            gates.record(self.cfg, "T-1", "g0", {"ok": True})
+            state.record_gate(self.cfg, "T-1", "g0", {"ok": True})
         self.assertEqual(self.st()["gates"], {})
 
     def test_record_then_last(self):
-        gates.record(self.cfg, "T-1", "RED:AC-01", {"ok": True})
+        state.record_gate(self.cfg, "T-1", "RED:AC-01", {"ok": True})
         self.assertTrue(gates.last(self.st(), gates.key(gates.RED, "AC-01"))["ok"])
         self.assertIsNone(gates.last(self.st(), gates.G2))
 
@@ -44,9 +44,9 @@ class Ledger(RepoCase):
 
     def test_problems_name_a_missing_red_or_stale_run(self):
         self.assertEqual([c for c, _ in gates.problems(self.st(), gates.G2, None)], ["gate_not_run"])
-        gates.record(self.cfg, "T-1", gates.G2, {"ok": False})
+        state.record_gate(self.cfg, "T-1", gates.G2, {"ok": False})
         self.assertEqual([c for c, _ in gates.problems(self.st(), gates.G2, None)], ["gate_red"])
         later = clock.now() + datetime.timedelta(minutes=5)
         self.assertEqual([c for c, _ in gates.problems(self.st(), gates.G2, later)], ["gate_red", "gate_stale"])
-        gates.record(self.cfg, "T-1", gates.G2, {"ok": True})
+        state.record_gate(self.cfg, "T-1", gates.G2, {"ok": True})
         self.assertEqual(gates.problems(self.st(), gates.G2, clock.now() - datetime.timedelta(minutes=5)), [])

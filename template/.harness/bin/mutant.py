@@ -170,10 +170,10 @@ def main(cfg, argv: list[str]) -> int:
         print(json.dumps({"result": "refused", "error": str(exc)}, indent=2, sort_keys=True))
         return 2
     try:
-        gates.record(cfg, args.ticket, gates.key(gates.MUTANT, args.ac),
+        state_mod.record_gate(cfg, args.ticket, gates.key(gates.MUTANT, args.ac),
                               {"ok": result["result"] == "killed", "result": result["result"],
                                "diff": result["diff"], "test": args.test, "head": result["head"]})
-    except state_mod.StateError as exc:
+    except (state_mod.StateError, gates.GateError) as exc:
         print(f"h mutant: could not record the gate ({exc})", file=sys.stderr)
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
     return 0 if result["result"] == "killed" else 1

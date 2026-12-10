@@ -189,7 +189,7 @@ def main(cfg, argv: list[str]) -> int:
         if not ticket:
             raise TraceError("no ticket given and no active ticket")
         result = evaluate(cfg, ticket, args.expect, args.only_ac)
-        gates.record(cfg, ticket, result["gate"], {"ok": result["ok"]})
+        state_mod.record_gate(cfg, ticket, result["gate"], {"ok": result["ok"]})
         output = result.pop("run_output", None)
         if output is not None and result.get("run_exit") is not None:
             # The full run goes to a log; the JSON keeps the failure lines and the tail.

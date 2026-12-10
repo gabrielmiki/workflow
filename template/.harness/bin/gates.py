@@ -1,8 +1,9 @@
-"""The gate ledger: the gates' names, recording a result, and which gates a ticket still lacks.
+"""The gate ledger: the gates' names and which gates a ticket still lacks.
 
 Every gate that runs records its latest outcome in the ticket state under one key, through
-:func:`record`; the run audit asks :func:`required` and :func:`problems` instead of knowing the
-keys. A name that is not a gate is refused, so a typo is an error, not a gate nobody reads.
+``state.record_gate``, which refuses a name that is not a gate (:func:`known`), so a typo is an
+error, not a gate nobody reads. The run audit asks :func:`required` and :func:`problems` instead
+of knowing the keys.
 
 Keys: ``G0``, ``G0-scope``, ``G0b``, ``G2``, ``security-scan``, ``G1-prepare``, ``RED``, and the
 per-AC ``G0:AC-NN``, ``RED:AC-NN``, ``mutant:AC-NN``. G1 is not recorded here: its verdict is the
@@ -19,7 +20,6 @@ import re
 
 import clock
 import proofs
-import state as state_mod
 
 G0 = "G0"
 G0_SCOPE = "G0-scope"
@@ -36,30 +36,30 @@ _PER_AC = frozenset({G0, RED, MUTANT})
 _AC = re.compile(r"^AC-\d{2}$")
 
 
+class GateError(ValueError):
+    """Not a gate name."""
+
+
 def key(gate: str, ac: str | None = None) -> str:
     """The state key of ``gate``, or of its run for one AC (``G0``, ``RED`` and ``mutant`` only)."""
     if ac is None:
         if gate not in _WHOLE:
-            raise state_mod.StateError(f"{gate!r} is not a gate (gates: {sorted(_WHOLE)})")
+            raise GateError(f"{gate!r} is not a gate (gates: {sorted(_WHOLE)})")
         return gate
     if gate not in _PER_AC or not _AC.match(ac):
-        raise state_mod.StateError(f"{gate}:{ac} is not a gate (per AC: {sorted(_PER_AC)} with AC-NN)")
+        raise GateError(f"{gate}:{ac} is not a gate (per AC: {sorted(_PER_AC)} with AC-NN)")
     return f"{gate}:{ac}"
 
 
-def _known(name: str) -> str:
+def known(name: str) -> str:
+    """``name`` when it is a gate key (``G2``, ``RED:AC-01``, …); :class:`GateError` otherwise."""
     gate, sep, ac = name.partition(":")
     return key(gate, ac if sep else None)
 
 
-def record(cfg, ticket: str, name: str, result: dict) -> dict:
-    """Record ``result`` (it carries ``ok``) as the latest run of gate ``name``."""
-    return state_mod.record_gate(cfg, ticket, _known(name), result)
-
-
 def last(st: dict, name: str) -> dict | None:
     """The latest recorded run of gate ``name``, or ``None``."""
-    return (st.get("gates") or {}).get(_known(name))
+    return (st.get("gates") or {}).get(known(name))
 
 
 def required(cfg, st: dict) -> list[str]:

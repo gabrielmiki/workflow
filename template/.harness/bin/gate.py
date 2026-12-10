@@ -260,7 +260,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         label = {"security": "no scanner configured", "prepare": "nothing to prepare"}.get(scope, "nothing to run")
         print(f"==> {RECORD[scope]}: {label}")
         result = {"ok": True, "ran": [], "note": label}
-        gates.record(cfg, ticket, RECORD[scope], result)
+        state_mod.record_gate(cfg, ticket, RECORD[scope], result)
         return result
     if scope == "security":
         red = _run_scanners(cfg, checks)
@@ -268,7 +268,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         red = run_checks(cfg, ticket, st.get("phase"), checks, marker=scope, source="h gate",
                          check_prefix=f"{scope}:")
     result = {"ok": not red, "ran": [n for n, *_ in checks], "red": red}
-    gates.record(cfg, ticket, RECORD[scope], result)
+    state_mod.record_gate(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")
     return result
 
