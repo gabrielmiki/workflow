@@ -51,7 +51,9 @@ No import skips a layer, and no module is exempt.
   - **Commands:** Dispatch (`verbs`) may import any group; then Many tickets, Run a ticket,
     Review and close, Gates, each importing only itself and the groups after it; Hooks imports
     only hooks. `configcmd` (config validation, #56) sits in Many tickets beside `fleet`, whose
-    parser it runs.
+    parser it runs. `lenses` stays in Review and close although it knows no verb: it reads the
+    PR and refuses on a blocked forge through `forge`, a port, and nothing in Core imports a
+    port (#48).
 - **The rules stay pure, by a check instead of a layer.** A module in the Rules group imports
   only other rules, `clock` and `globs`. This keeps what layer 1 of ADR-0004 promised: a rule
   is tested without a disk.
