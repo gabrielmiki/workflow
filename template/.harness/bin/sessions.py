@@ -1,7 +1,8 @@
 """Agent sessions, behind one interface: the agent CLI (``ClaudeCode``) and the terminal its
 interactive sessions live in (tmux).
 
-``h cycle`` starts one headless session (``headless``), ``h preflight`` asks whether a headless
+``h cycle`` runs one headless session (``run_headless``; ``headless`` is its command line, which
+``--dry-run`` prints), ``h preflight`` asks whether a headless
 session will honour the project's allow rules (``headless_trust_warning``), and ``h fleet``
 drives interactive workers through :class:`Workers`: ``start``, ``send``, ``interrupt``,
 ``compact``, ``screen``, ``on_trust_dialog``, ``alive``, ``stop``. The tmux calls behind them are
@@ -56,6 +57,13 @@ class ClaudeCode:
         allow rules depend on it."""
         return [*shlex.split(self.command), "-p", prompt, "--permission-mode", permission_mode,
                 "--max-turns", str(max_turns), "--settings", settings_path]
+
+    def run_headless(self, prompt: str, *, cwd: Path, timeout: float, permission_mode: str,
+                     max_turns: int, settings_path: str) -> proc.Run:
+        """Run one headless session to the end, its output on the terminal, stdin closed."""
+        return proc.run(self.headless(prompt, permission_mode=permission_mode, max_turns=max_turns,
+                                      settings_path=settings_path),
+                        cwd=cwd, timeout=timeout, input="", capture=False)
 
     def interactive(self, *, root: Path, cwd, model: str, effort: str, permission_mode: str,
                     system_prompt: str, prompt: str, resume: bool) -> str:

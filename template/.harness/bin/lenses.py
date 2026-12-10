@@ -24,7 +24,6 @@ import os
 import re
 import secrets
 import shutil
-import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -183,14 +182,13 @@ def run_reviewer(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, vali
         out = out_dir / f"{tag}-out-{attempt}.json"
         filled = proc.fill(template, model=conf["model"], schema=proc.quote([review_dir(cfg) / schema_name]),
                            output=proc.quote([out]), worktree=proc.quote([cwd]), **(extra or {}))
-        try:
-            res = subprocess.run(filled, shell=True, input=prompt, capture_output=True, text=True,  # noqa: S602
-                                 timeout=conf["timeout"], cwd=cwd, env=_reviewer_env(), check=False)
-        except subprocess.TimeoutExpired:
+        res = proc.run(["/bin/sh", "-c", filled], input=prompt, timeout=conf["timeout"], cwd=cwd,
+                       clean_env=_reviewer_env())
+        if res.timed_out:
             errors.append(f"attempt {attempt}: timed out after {conf['timeout']}s")
             continue
-        if res.returncode != 0:
-            errors.append(f"attempt {attempt}: reviewer exited {res.returncode}{_stderr_tail(cfg, res.stderr)}")
+        if res.rc != 0:
+            errors.append(f"attempt {attempt}: reviewer exited {res.rc}{_stderr_tail(cfg, res.stderr)}")
             continue
         raw = out.read_text(encoding="utf-8") if "{output}" in template and out.is_file() else (
             res.stdout if "{output}" not in template else None)
@@ -251,15 +249,14 @@ def build_packets(cfg, conf: dict, lens_conf: dict, workdir: Path, diff: str, ba
     if proc.git(cfg.root, "cat-file", "-e", f"{base}:{focus}")[0] == 0:
         argv += ["--contract-source", f"all={focus}"]
     try:
-        res = subprocess.run(argv, cwd=cfg.root, capture_output=True, text=True, check=False,
-                             timeout=conf["builder_timeout"], env=_reviewer_env())
-    except FileNotFoundError:
-        raise BlockedError(f"evidence builder needs node ({conf['node']!r} not found)") from None
-    except subprocess.TimeoutExpired:
-        raise BlockedError("evidence builder timed out") from None
+        res = proc.run(argv, cwd=cfg.root, timeout=conf["builder_timeout"], clean_env=_reviewer_env())
     finally:
         raw.unlink(missing_ok=True)
-    if res.returncode != 0:
+    if res.missing:
+        raise BlockedError(f"evidence builder needs node ({conf['node']!r} not found)")
+    if res.timed_out:
+        raise BlockedError("evidence builder timed out")
+    if res.rc != 0:
         raise BlockedError(f"evidence builder failed: {(res.stderr or res.stdout or '').strip()[-300:]}")
     return evidence
 

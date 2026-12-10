@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import os
 import shlex
-import subprocess
 import sys
 
 import acrun
@@ -108,18 +107,17 @@ def main(cfg, argv: list[str]) -> int:
         return 0
 
     agent = sessions.agent()
-    command = agent.headless(f"/ticket-run {args.ticket}", permission_mode=args.permission_mode,
-                             max_turns=args.max_turns, settings_path=str(cfg.root / ".claude" / "settings.json"))
+    prompt = f"/ticket-run {args.ticket}"
+    opts = {"permission_mode": args.permission_mode, "max_turns": args.max_turns,
+            "settings_path": str(cfg.root / ".claude" / "settings.json")}
     if args.dry_run:
-        print(shlex.join(command))
+        print(shlex.join(agent.headless(prompt, **opts)))
         return 0
 
     print(f"==> Running {args.ticket} (timeout {args.timeout}s, max {args.max_turns} turns, "
           f"mode {args.permission_mode})")
-    try:
-        rc = subprocess.run(command, cwd=cfg.root, timeout=args.timeout, check=False,
-                            stdin=subprocess.DEVNULL).returncode  # noqa: S603
-    except subprocess.TimeoutExpired:
+    res = agent.run_headless(prompt, cwd=cfg.root, timeout=args.timeout, **opts)
+    if res.timed_out:
         try:
             status_mod.set_status(cfg, args.ticket, "aborted",
                                   reason=f"cycle: wall-clock timeout after {args.timeout}s")
@@ -128,10 +126,10 @@ def main(cfg, argv: list[str]) -> int:
         print(f"ABORTED: {args.ticket} hit the {args.timeout}s timeout. State recorded; nothing merged.",
               file=sys.stderr)
         return 124
-    except FileNotFoundError:
+    if res.missing:
         print(f"h cycle: {agent.executable!r} is not installed", file=sys.stderr)
         return 2
-
+    rc = res.rc
     if rc != 0:
         print(f"ABORTED: {args.ticket} exited {rc}. The reason:", file=sys.stderr)
         _show(cfg, args.ticket)

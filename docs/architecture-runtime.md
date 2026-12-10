@@ -10,8 +10,7 @@ which process runs those modules. The [element table](#elements) maps the two vi
 One diagram per scenario, not one diagram of everything: run a ticket, review a PR, the
 fleet. The layers of ADR-0005 are not drawn as components; they belong to the module view.
 
-The diagrams show today's calls, including the outside calls that do not go through a port
-yet (`lenses`, `cycle`, `quiet`). #50 moves them behind `proc` next.
+Every outside program starts in `proc` (#50); the diagrams name the module that asks for it.
 
 ## Legend
 
@@ -429,11 +428,11 @@ this view to the module view.
 | guard hook | Claude Code, PreToolUse | shim → `guard` | Commands · Hooks |
 | verdict hook | Claude Code, SubagentStop | shim → `verdict` | Commands · Review and close |
 | context hook | Claude Code, PreCompact, SessionStart (compact) and PostToolUse (Bash) | shim → `context` | Commands · Hooks |
-| headless cycle agent | `cycle` (`subprocess`; command line from `sessions.headless`) | runs "Run a ticket" | outside the harness |
+| headless cycle agent | `cycle` → `sessions.ClaudeCode.run_headless` | runs "Run a ticket" | outside the harness |
 | fleet worker | `fleet` → `sessions.Workers` (tmux) | runs "Run a ticket" in a slot | outside the harness |
 | reviewer, lens, organiser and arbiter sessions | `lenses.run_reviewer`, for `review` and `canary` | – (the `[review]` commands) | outside the harness |
-| evidence builder | `lenses` (`node`) | – (`build-evidence-packets.mjs`) | outside the harness |
-| gate and check commands | `proc.sh` (from `gate`, `commit`, `actrace`, `mutant`, `preflight`, `acrun`); `quiet` | – (the project's commands) | outside the harness |
+| evidence builder | `lenses` (`node`, through `proc.run`) | – (`build-evidence-packets.mjs`) | outside the harness |
+| gate and check commands | `proc` (`proc.sh` from `gate`, `commit`, `actrace`, `mutant`, `preflight`, `acrun`; `proc.run` from `quiet`) | – (the project's commands) | outside the harness |
 
 ### Outside services and tools
 

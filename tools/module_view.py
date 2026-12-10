@@ -139,7 +139,7 @@ EXCEPTIONS: list[tuple[str, str, int | None]] = []
 OUTSIDE_ALLOWED = {"proc"}
 # Modules that still start one themselves: (module, the #50 PR that moves them). It only shrinks:
 # the check fails when a listed module no longer starts one.
-OUTSIDE_EXCEPTIONS: list[tuple[str, int]] = [("cycle", 3), ("lenses", 3), ("quiet", 3)]
+OUTSIDE_EXCEPTIONS: list[tuple[str, int]] = []
 # Who may import a module by name at run time, an import neither check can see.
 DYNAMIC_ALLOWED = {"verbs"}
 
