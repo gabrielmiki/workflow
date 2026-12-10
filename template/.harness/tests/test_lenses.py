@@ -21,18 +21,18 @@ from support import BIN
 from test_review import PROOF, ReviewCase, quiet
 
 from core.records import config
-import configcmd
-import canary
-import lenses
+from commands.many import configcmd
+from commands.review import canary
+from commands.review import lenses
 from core.rules import pause
-import review
-import retro
-import signalcmd
+from commands.review import review
+from commands.run import retro
+from commands.run import signalcmd
 from core.records import signals
 from core.records import state
 
 NODE = shutil.which("node")
-TEMPLATE = Path(review.__file__).resolve().parents[2]
+TEMPLATE = Path(review.__file__).resolve().parents[4]
 SKILL = TEMPLATE / ".claude" / "skills" / "pr-review"
 CANARY = TEMPLATE / ".harness" / "review" / "canary"
 
@@ -111,7 +111,7 @@ class LensCase(ReviewCase):
 
     def setUp(self):
         super().setUp()
-        source = Path(review.__file__).resolve().parents[1] / "review"
+        source = Path(review.__file__).resolve().parents[3] / "review"
         for name in ("lens-prompt.md", "lens-schema.json", "organiser-prompt.md", "organiser-schema.json",
                      "arbiter-prompt.md", "arbiter-schema.json"):
             self.write(f".harness/review/{name}", (source / name).read_text())

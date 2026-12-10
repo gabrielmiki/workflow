@@ -5,7 +5,7 @@ import json
 from support import GitRepoCase
 
 from core.records import state
-import actrace as trace
+from commands.gates import actrace as trace
 
 PASS = "raise SystemExit(0)\n"
 FAIL = "raise SystemExit(1)\n"

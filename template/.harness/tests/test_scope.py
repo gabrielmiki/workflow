@@ -19,7 +19,7 @@ class Classify(RepoCase):
         cases = {
             "AGENTS.md": (scope.FOUNDATION, "AGENTS.md"),
             "docs/adr/0001-x.md": (scope.FOUNDATION, "docs/adr/**"),  # inside the scope, still denied
-            ".harness/bin/guard.py": scope.HARNESS,
+            ".harness/bin/commands/hooks/guard.py": scope.HARNESS,
             "scripts/check.sh": (scope.HARNESS, "scripts/check.sh"),
             "work/handoffs/core/T-1-x.md": (scope.EVIDENCE, "work/handoffs/**"),
             "src/app/a.py": (scope.IN_SCOPE, "src/app/**"),

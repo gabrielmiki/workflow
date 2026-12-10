@@ -8,11 +8,11 @@ from pathlib import Path
 
 from support import RepoCase
 
-import guard
+from commands.hooks import guard
 from core.tools import globs
 from core.rules import scope
 from core.records import state
-import status as status_mod
+from commands.review import status as status_mod
 
 
 class Globs(unittest.TestCase):
@@ -75,7 +75,7 @@ class Unarmed(GuardCase):
                 self.assertIn("foundation", msg)
 
     def test_harness_files_are_editable_outside_a_run(self):
-        self.assertEqual(self.decide(self.write_call(".harness/bin/guard.py"), None)[0], 0)
+        self.assertEqual(self.decide(self.write_call(".harness/bin/commands/hooks/guard.py"), None)[0], 0)
 
     def test_missing_file_path_outside_a_run_does_not_block(self):
         self.assertEqual(self.decide({"tool_name": "Write", "tool_input": {}}, None)[0], 0)
@@ -114,7 +114,7 @@ class Armed(GuardCase):
 
     def test_harness_and_foundation_paths_are_blocked(self):
         st = self.arm()
-        for path in [".harness/bin/guard.py", ".harness/config.toml", ".harness/run/state/T-1.json",
+        for path in [".harness/bin/commands/hooks/guard.py", ".harness/config.toml", ".harness/run/state/T-1.json",
                      ".claude/settings.json", ".claude/commands/ticket-run.md", "work/signals/signals.jsonl",
                      ".github/workflows/ci.yml", "scripts/check.sh", "AGENTS.md", "docs/adr/0002.md"]:
             with self.subTest(path=path):

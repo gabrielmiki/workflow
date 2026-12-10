@@ -6,8 +6,8 @@
 
 The edges come from the code (``ast``), never from memory. A module's layer and group are the
 folders it sits in (``bin/core/records/state.py``: Core, Records; ADR-0006); ``LAYERS`` and
-``GROUPS`` name those folders, in order. ``ROOT`` places the modules at the root of ``bin/``: ``h``,
-and those not moved into their folders yet. The rest is kept by hand: ``DESCRIPTIONS``, and
+``GROUPS`` name those folders, in order. ``ROOT`` places the modules at the root of ``bin/``: only ``h``,
+the Entry layer. The rest is kept by hand: ``DESCRIPTIONS``, and
 ``EXCEPTIONS``, the imports that break the rule today. The rule: a module imports from the layer
 directly below its own, or from its own layer without closing a cycle; a module of the Rules group
 imports only other rules and ``PURE_ALLOWED``; inside its layer, a module of a group named in
@@ -54,17 +54,11 @@ GROUPS: list[tuple[str, str, str]] = [
     ("L1", "Hooks", "hooks"),
 ]
 
-# The modules at the root of bin/: (layer key, group title or None, modules). `h` stays here; the
-# others are the ones not moved into their group's folder yet (ADR-0006, #78, #79). It only shrinks:
-# the check fails when a listed module sits in a folder.
+# The modules at the root of bin/: (layer key, group title or None, modules). Only `h`, the Entry
+# layer, sits there (ADR-0006); every other module lives in its group's folder, and the check fails
+# when a listed module sits in a folder.
 ROOT: list[tuple[str, str | None, list[str]]] = [
     ("L2", None, ["h"]),
-    ("L1", "Dispatch", ["verbs"]),
-    ("L1", "Many tickets", ["fleet", "cycle", "configcmd"]),
-    ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd"]),
-    ("L1", "Review and close", ["review", "lenses", "canary", "verdict", "audit", "status", "ask"]),
-    ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
-    ("L1", "Hooks", ["guard", "context"]),
 ]
 
 # A layer or group with its modules, as `places` derives it: (key, title, modules).

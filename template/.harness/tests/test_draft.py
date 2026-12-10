@@ -9,9 +9,9 @@ from support import RepoCase
 from core.rules import scope
 from core.records import signals
 from core.records import state
-import statecmd
-import status as status_mod
-import verdict
+from commands.run import statecmd
+from commands.review import status as status_mod
+from commands.review import verdict
 
 TEMPLATE = Path(__file__).resolve().parents[2]
 HANDOFF = "work/handoffs/core/T-1-x.md"

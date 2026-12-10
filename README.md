@@ -104,7 +104,7 @@ What makes it hold:
 |---|---|
 | `install.py` | installs `template/` into a repo |
 | `template/` | what gets installed. Its README explains each folder |
-| `template/.harness/` | the agent-neutral machinery: `bin/` (scripts), `review/`, `schemas/`, `tests/`, and the two project-fact places, `config.toml` and `checklists/` |
+| `template/.harness/` | the agent-neutral machinery: `bin/` (scripts: `h`, and the `commands/` and `core/` packages with one folder per group, ADR-0006), `review/`, `schemas/`, `tests/`, and the two project-fact places, `config.toml` and `checklists/` |
 | `template/.claude/` | Claude Code bindings: commands, read-only reviewer agents, skills, hooks |
 | `template/work/` | what the loop produces, tracked: tickets, handoffs, retros, signals |
 | `ci/` | the CI workflow `install.py` adds |

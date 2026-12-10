@@ -8,8 +8,8 @@ from support import BIN, RepoCase
 
 from core.records import signals
 from core.records import state
-import statecmd
-import status as status_mod
+from commands.run import statecmd
+from commands.review import status as status_mod
 
 REASON = "AC-01 needs the shared helper that the spec could not have foreseen"
 

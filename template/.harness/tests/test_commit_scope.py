@@ -4,10 +4,10 @@ import json
 
 from support import GitRepoCase
 
-import commit
+from commands.gates import commit
 from core.tools import proc
 from core.records import runs
-import scopecheck
+from commands.gates import scopecheck
 from core.records import signals
 from core.records import state
 

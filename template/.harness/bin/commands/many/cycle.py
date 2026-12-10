@@ -29,12 +29,12 @@ import os
 import shlex
 import sys
 
-import configcmd
-import preflight
+from commands.many import configcmd
+from commands.run import preflight
 from core.ports import sessions
 from core.records import signals
 from core.records import state as state_mod
-import status as status_mod
+from commands.review import status as status_mod
 
 REFUSED_MODES = frozenset({"bypassPermissions"})
 

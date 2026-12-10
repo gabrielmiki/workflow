@@ -7,14 +7,14 @@ import stat
 from support import GitRepoCase, RepoCase
 
 from core.records import config
-import configcmd
-import cycle
-import gate
-import preflight
+from commands.many import configcmd
+from commands.many import cycle
+from commands.gates import gate
+from commands.run import preflight
 from core.records import signals
 from core.records import state
-import status as status_mod
-import ticket
+from commands.review import status as status_mod
+from commands.run import ticket
 
 GOOD = """+++
 id           = "T-1"

@@ -41,7 +41,7 @@ from core.tools import globs
 from core.tools import proc
 from core.rules import production
 from core.records import runs
-import scopecheck
+from commands.gates import scopecheck
 from core.records import signals
 from core.records import state as state_mod
 
@@ -53,7 +53,7 @@ SELFTEST_ENV = "HARNESS_SELFTEST"
 
 def selftest_command() -> str:
     """The harness's own tests, run by the same interpreter and entry point as this gate."""
-    return proc.quote([sys.executable, Path(__file__).resolve().parent / "h", "selftest", "-q"])
+    return proc.quote([sys.executable, Path(__file__).resolve().parents[2] / "h", "selftest", "-q"])
 
 
 def _selftest_on(section: dict) -> bool:

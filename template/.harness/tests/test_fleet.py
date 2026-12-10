@@ -20,14 +20,14 @@ from support import GitRepoCase
 
 from core.tools import clock
 from core.records import config
-import fleet
-import gate
-import quiet as quiet_cmd
+from commands.many import fleet
+from commands.gates import gate
+from commands.gates import quiet as quiet_cmd
 from core.ports import sessions
-import signalcmd
+from commands.run import signalcmd
 from core.records import signals
 from core.records import state
-import status as status_mod
+from commands.review import status as status_mod
 
 FAKE_TMUX = r'''#!/usr/bin/env python3
 import json, os, sys

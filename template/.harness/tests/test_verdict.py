@@ -9,14 +9,14 @@ import sys
 from support import GitRepoCase, RepoCase
 
 from core.tools import clock
-import configcmd
+from commands.many import configcmd
 from core.records import handoff as handoff_mod
-import preflight
-import render
+from commands.run import preflight
+from commands.run import render
 from core.ports import sessions
 from core.records import signals
 from core.records import state
-import verdict
+from commands.review import verdict
 
 HANDOFF = "# T-1\n\n## Consumer Summary\n- x\n\n## Post-mortem\n- lessons\n"
 V1 = {"verdict": "PASS", "findings": []}
@@ -206,7 +206,7 @@ class SettingsAndPreflight(GitRepoCase):
                    '[review.arbiter]\nenabled = true\ncommand = "rev-xyz --arbiter"\n')
         self.commit_all()
         from core.records import config
-        import review
+        from commands.review import review
 
         cfg = config.load(self.root)
         self.assertEqual(review.executables(cfg), [("node-xyz", "the evidence builder"),
@@ -221,7 +221,7 @@ class SettingsAndPreflight(GitRepoCase):
                    + '\n[review]\nmode = "single"\ncommand = "rev-xyz exec -"\nnode = "node-xyz"\n')
         self.commit_all()
         from core.records import config
-        import review
+        from commands.review import review
 
         self.assertEqual(review.executables(config.load(self.root)), [("rev-xyz", "the review")])
 

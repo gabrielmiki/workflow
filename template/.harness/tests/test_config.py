@@ -3,7 +3,7 @@ import textwrap
 from support import CONFIG, RepoCase
 
 from core.records import config
-import configcmd
+from commands.many import configcmd
 from core.tools import globs
 from core.rules import scope
 

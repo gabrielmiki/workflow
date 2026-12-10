@@ -43,7 +43,7 @@ import json
 import re
 import sys
 
-import actrace
+from commands.gates import actrace
 from core.tools import clock
 from core.rules import gates
 from core.tools import proc
