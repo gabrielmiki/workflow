@@ -18,9 +18,9 @@ import json
 import sys
 from pathlib import Path
 
-import clock
-import pause
-import signals
+from core.tools import clock
+from core.rules import pause
+from core.records import signals
 
 THIN_RECORDS, THIN_TICKETS = 30, 3
 

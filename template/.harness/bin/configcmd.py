@@ -11,13 +11,13 @@ from __future__ import annotations
 import json
 import sys
 
-import acrun
+from core.tools import acrun
 import actrace
-import config
+from core.records import config
 import fleet
 import review
-import scan
-import tracker
+from core.tools import scan
+from core.ports import tracker
 
 
 def section_errors(cfg) -> list[str]:

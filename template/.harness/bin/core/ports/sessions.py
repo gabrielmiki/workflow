@@ -26,7 +26,7 @@ import shutil
 import time
 from pathlib import Path
 
-import proc
+from core.tools import proc
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 #: Claude Code's workspace-trust dialog, as a worker's pane shows it before anything else.

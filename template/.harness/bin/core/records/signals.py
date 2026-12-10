@@ -25,7 +25,7 @@ import sys
 import uuid
 from pathlib import Path
 
-import clock
+from core.tools import clock
 
 VALID_TYPES = frozenset(
     {

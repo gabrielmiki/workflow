@@ -11,8 +11,8 @@ from support import GitRepoCase
 
 import audit
 import retro
-import signals
-import state
+from core.records import signals
+from core.records import state
 import status as status_mod
 import verdict
 

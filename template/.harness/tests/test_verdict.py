@@ -8,14 +8,14 @@ import sys
 
 from support import GitRepoCase, RepoCase
 
-import clock
+from core.tools import clock
 import configcmd
-import handoff as handoff_mod
+from core.records import handoff as handoff_mod
 import preflight
 import render
-import sessions
-import signals
-import state
+from core.ports import sessions
+from core.records import signals
+from core.records import state
 import verdict
 
 HANDOFF = "# T-1\n\n## Consumer Summary\n- x\n\n## Post-mortem\n- lessons\n"
@@ -182,7 +182,7 @@ class SettingsAndPreflight(GitRepoCase):
         self.assertTrue(run_preflight(self.cfg)[0])
         self.write(".harness/config.toml", self.config_text.replace('checks = ["true"]', 'checks = ["true", "false", "exit 3"]'))
         self.commit_all()
-        import config
+        from core.records import config
 
         ok, lines = run_preflight(config.load(self.root))
         self.assertFalse(ok)
@@ -192,7 +192,7 @@ class SettingsAndPreflight(GitRepoCase):
         self.write(".harness/config.toml", self.config_text
                    + '\n[worktree]\ntool = "no-such-tool-xyz"\n[review]\ncommand = "no-such-cli-xyz exec -"\n')
         self.commit_all()
-        import config
+        from core.records import config
 
         ok, lines = run_preflight(config.load(self.root))
         self.assertTrue(ok)
@@ -205,7 +205,7 @@ class SettingsAndPreflight(GitRepoCase):
                    'node = "node-xyz"\norganiser_command = "org-xyz -"\n'
                    '[review.arbiter]\nenabled = true\ncommand = "rev-xyz --arbiter"\n')
         self.commit_all()
-        import config
+        from core.records import config
         import review
 
         cfg = config.load(self.root)
@@ -220,7 +220,7 @@ class SettingsAndPreflight(GitRepoCase):
         self.write(".harness/config.toml", self.config_text
                    + '\n[review]\nmode = "single"\ncommand = "rev-xyz exec -"\nnode = "node-xyz"\n')
         self.commit_all()
-        import config
+        from core.records import config
         import review
 
         self.assertEqual(review.executables(config.load(self.root)), [("rev-xyz", "the review")])

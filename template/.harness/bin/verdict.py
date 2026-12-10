@@ -48,8 +48,8 @@ import sys
 import time
 from pathlib import Path
 
-import clock
-import handoff as handoff_mod
+from core.tools import clock
+from core.records import handoff as handoff_mod
 
 DEFAULT_AGENTS = ("tdd-reviewer", "architecture-reviewer", "security-reviewer", "runtime-evaluator")
 VERDICT_KEYS = frozenset(
@@ -263,7 +263,7 @@ def append_to_handoff(handoff: Path, obj: dict, agent: str) -> str:
 
 def file_verdict(cfg, ticket: str, agent: str, obj: dict, via: str = "file") -> dict:
     """Record ``obj`` in state and the handoff. Idempotent on content."""
-    import state as state_mod
+    from core.records import state as state_mod
 
     if not is_verdict(obj):
         raise VerdictError(f"not a verdict: a JSON object needs one of {sorted(VERDICT_KEYS)}")
@@ -278,7 +278,7 @@ def file_verdict(cfg, ticket: str, agent: str, obj: dict, via: str = "file") -> 
 
 
 def missing(cfg, ticket: str, agents: list[str], phase: str | None = None) -> tuple[str, list[str]]:
-    import state as state_mod
+    from core.records import state as state_mod
 
     st = state_mod.read(cfg, ticket)
     if st is None:
@@ -308,7 +308,7 @@ class _HookLog:
 
 def _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id="") -> None:
     try:
-        import signals
+        from core.records import signals
 
         signals.emit(cfg, "hook_noop", ticket or "-", phase="subagent-stop",
                      detail={"reason": reason, "agent_type": agent_type or "", "agent_id": agent_id or ""},
@@ -319,7 +319,7 @@ def _noop_signal(cfg, ticket, reason, agent_type, agent_id, session_id="") -> No
 
 def _verdict_signal(cfg, ticket, phase, agent_type, agent_id, verdict, extra=None, session_id="") -> None:
     try:
-        import signals
+        from core.records import signals
 
         detail = {"agent_type": agent_type, "agent_id": agent_id or "", "verdict": verdict, **(extra or {})}
         signals.emit(cfg, "agent_verdict", ticket, phase=phase, detail=detail, session_id=session_id or None)
@@ -329,7 +329,7 @@ def _verdict_signal(cfg, ticket, phase, agent_type, agent_id, verdict, extra=Non
 
 def hook(cfg, raw: str) -> str:
     """One SubagentStop firing. Returns the outcome (for tests); never raises."""
-    import state as state_mod
+    from core.records import state as state_mod
 
     log = _HookLog(cfg)
     try:
@@ -373,7 +373,7 @@ def hook(cfg, raw: str) -> str:
     log(f"filed {agent_type} {result['hash']} -> state; handoff: {result['handoff']}")
     if result["state"]:
         extra = {"hash": result["hash"]}
-        import proofs  # the hook loads only what it uses
+        from core.rules import proofs  # the hook loads only what it uses
 
         if agent_type == proofs.EVALUATOR:
             extra.update(proofs.summarize_verdict(obj))
@@ -388,7 +388,7 @@ def hook_main(stdin=None) -> int:
     except Exception:
         raw = ""
     try:
-        import config
+        from core.records import config
 
         payload = try_load(raw) or {}
         start = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())

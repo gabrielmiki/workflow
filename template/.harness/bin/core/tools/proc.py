@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import clock
+from core.tools import clock
 
 #: Kept per failing check in a signal: enough to name the error, not a log dump.
 DETAIL_CHARS = 300

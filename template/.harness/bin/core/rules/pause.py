@@ -14,7 +14,7 @@ The rules, pure: review, proofs, fleet and the retro summary read pauses only th
 
 from __future__ import annotations
 
-import clock
+from core.tools import clock
 
 TYPE = "human_pause"
 #: A recorded question keeps its head and its tail: the options are at the end.

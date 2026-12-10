@@ -2,10 +2,10 @@ import textwrap
 
 from support import CONFIG, RepoCase
 
-import config
+from core.records import config
 import configcmd
-import globs
-import scope
+from core.tools import globs
+from core.rules import scope
 
 
 class ConfigLoad(RepoCase):

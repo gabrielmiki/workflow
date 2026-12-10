@@ -18,8 +18,8 @@ from __future__ import annotations
 import datetime
 import re
 
-import clock
-import proofs
+from core.tools import clock
+from core.rules import proofs
 
 G0 = "G0"
 G0_SCOPE = "G0-scope"

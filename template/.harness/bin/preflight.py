@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import shutil
 
-import config
-import globs
-import handoff
-import proc
+from core.records import config
+from core.tools import globs
+from core.records import handoff
+from core.tools import proc
 import review
-import sessions
-import state as state_mod
+from core.ports import sessions
+from core.records import state as state_mod
 
 REQUIRED_TOOLS = ("git", "python3")
 

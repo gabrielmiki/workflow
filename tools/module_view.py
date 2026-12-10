@@ -59,10 +59,6 @@ GROUPS: list[tuple[str, str, str]] = [
 # the check fails when a listed module sits in a folder.
 ROOT: list[tuple[str, str | None, list[str]]] = [
     ("L2", None, ["h"]),
-    ("L0", "Records", ["state", "signals", "handoff", "runs", "config"]),
-    ("L0", "Rules", ["scope", "receipt", "proofs", "pause", "gates", "production"]),
-    ("L0", "Ports", ["forge", "tracker", "sessions"]),
-    ("L0", "Tools", ["clock", "globs", "proc", "scan", "acrun"]),
     ("L1", "Dispatch", ["verbs"]),
     ("L1", "Many tickets", ["fleet", "cycle", "configcmd"]),
     ("L1", "Run a ticket", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd"]),

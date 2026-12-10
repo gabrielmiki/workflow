@@ -14,7 +14,7 @@ from test_ticket_gate_cycle import G0B_CONFIG, GOOD
 import commit
 import gate
 import scopecheck
-import state
+from core.records import state
 import status as status_mod
 import ticket
 import actrace as trace

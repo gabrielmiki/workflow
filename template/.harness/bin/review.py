@@ -60,17 +60,17 @@ import tempfile
 from pathlib import Path
 
 import ask as ask_mod
-import clock
-import config
-import forge as forge_mod
-import handoff as handoff_mod
+from core.tools import clock
+from core.records import config
+from core.ports import forge as forge_mod
+from core.records import handoff as handoff_mod
 import lenses as lenses_mod
-import pause as pause_mod
-import proc
-import receipt as receipt_mod
-import scan
-import signals
-import state as state_mod
+from core.rules import pause as pause_mod
+from core.tools import proc
+from core.rules import receipt as receipt_mod
+from core.tools import scan
+from core.records import signals
+from core.records import state as state_mod
 import status as status_mod
 
 EXIT_OK, EXIT_MISSED, EXIT_USAGE, EXIT_BLOCKED, EXIT_NEEDS_USER = 0, 1, 2, 3, 4

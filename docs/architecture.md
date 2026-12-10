@@ -57,19 +57,19 @@ flowchart TB
     direction TB
     subgraph L0_0["Records"]
       direction LR
-      state; signals; handoff; runs; config
+      config; handoff; runs; signals; state
     end
     subgraph L0_1["Rules · pure"]
       direction LR
-      scope; receipt; proofs; pause; gates; production
+      gates; pause; production; proofs; receipt; scope
     end
     subgraph L0_2["Ports"]
       direction LR
-      forge; tracker; sessions
+      forge; sessions; tracker
     end
     subgraph L0_3["Tools"]
       direction LR
-      clock; globs; proc; scan; acrun
+      acrun; clock; globs; proc; scan
     end
   end
   L2 --> L1
@@ -121,31 +121,31 @@ flowchart TB
   subgraph L0["Core"]
     direction TB
     subgraph L0_0["Records"]
-      state
-      signals
+      config
       handoff
       runs
-      config
+      signals
+      state
     end
     subgraph L0_1["Rules · pure"]
-      scope
-      receipt
-      proofs
-      pause
       gates
+      pause
       production
+      proofs
+      receipt
+      scope
     end
     subgraph L0_2["Ports"]
       forge
-      tracker
       sessions
+      tracker
     end
     subgraph L0_3["Tools"]
+      acrun
       clock[["clock · used by 7: gates, pause, proc, proofs, runs, signals, state"]]
       globs[["globs · used by 4: config, production, scope, state"]]
       proc
       scan
-      acrun
     end
   end
   acrun --> proc

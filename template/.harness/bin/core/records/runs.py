@@ -13,8 +13,8 @@ import os
 import re
 from pathlib import Path
 
-import clock
-import proc
+from core.tools import clock
+from core.tools import proc
 
 #: What :func:`report` prints of a run: the failure lines (capped) and the last lines.
 MAX_CAUSE_LINES = 30

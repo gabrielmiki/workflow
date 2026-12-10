@@ -20,7 +20,7 @@ import re
 import shlex
 from pathlib import Path
 
-import proc
+from core.tools import proc
 
 TAIL_LINES = 8
 

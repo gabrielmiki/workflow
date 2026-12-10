@@ -6,8 +6,8 @@ import sys
 
 from support import BIN, RepoCase
 
-import signals
-import state
+from core.records import signals
+from core.records import state
 import statecmd
 import status as status_mod
 

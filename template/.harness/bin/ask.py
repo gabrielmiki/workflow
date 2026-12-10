@@ -10,12 +10,12 @@ The record is a ``human_pause`` signal, detail ``{class, question, asked_at}`` p
 
 from __future__ import annotations
 
-import clock
-import forge as forge_mod
-import pause
-import scan
-import signals
-import state as state_mod
+from core.tools import clock
+from core.ports import forge as forge_mod
+from core.rules import pause
+from core.tools import scan
+from core.records import signals
+from core.records import state as state_mod
 
 #: Pause classes the arbiter never sees: they are the human's by definition.
 HUMAN_ONLY_CLASSES = frozenset({"merge", "foundation", "compliance", "adr"})

@@ -15,11 +15,11 @@ from __future__ import annotations
 import argparse
 import json
 
-import gates
-import proc
-import scope
-import signals
-import state as state_mod
+from core.rules import gates
+from core.tools import proc
+from core.rules import scope
+from core.records import signals
+from core.records import state as state_mod
 
 
 def changed_files(cfg, base: str) -> list[str]:

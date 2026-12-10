@@ -1,6 +1,6 @@
 from support import RepoCase
 
-import acrun
+from core.tools import acrun
 
 
 class Case(RepoCase):

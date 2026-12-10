@@ -4,7 +4,7 @@ import json
 
 from support import GitRepoCase
 
-import state
+from core.records import state
 import actrace as trace
 
 PASS = "raise SystemExit(0)\n"

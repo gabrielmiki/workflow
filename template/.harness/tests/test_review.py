@@ -8,11 +8,11 @@ from pathlib import Path
 
 from support import GitRepoCase
 
-import forge as forge_mod
+from core.ports import forge as forge_mod
 import lenses
 import review
-import signals
-import state
+from core.records import signals
+from core.records import state
 import status as status_mod
 
 FAKE_REVIEWER = r'''import json, os, re, sys
@@ -256,7 +256,7 @@ class FakeGitHub:
         self.reviews, self.comments = [], []
 
     def view(self, pr):
-        import proc
+        from core.tools import proc
 
         sha = proc.git(self.cfg.root, "rev-parse", "HEAD")[1].strip()
         base = proc.git(self.cfg.root, "rev-parse", "main")[1].strip()
@@ -267,7 +267,7 @@ class FakeGitHub:
                 "baseRefOid": base, "headRefOid": sha}
 
     def diff(self, pr, view):
-        import proc
+        from core.tools import proc
 
         return proc.git(self.cfg.root, "diff", f"{view['baseRefOid']}...{view['headRefOid']}")[1]
 
@@ -372,7 +372,7 @@ class Helpers(ReviewCase):
 
     def test_always_escalate_must_be_schema_categories(self):
         self.write(".harness/config.toml", self.config_text.replace('"isolation"]', '"tenant_isolation"]'))
-        import config
+        from core.records import config
 
         with self.assertRaises(config.ConfigError):
             review.settings(config.load(self.root))

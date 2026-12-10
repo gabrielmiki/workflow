@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 from support import RepoCase
 
-import clock
-import gates
-import state
+from core.tools import clock
+from core.rules import gates
+from core.records import state
 
 
 class Ledger(RepoCase):

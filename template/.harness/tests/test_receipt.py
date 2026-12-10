@@ -2,7 +2,7 @@ import unittest
 
 import support  # noqa: F401  (puts bin/ on the path)
 
-import receipt
+from core.rules import receipt
 
 PUBLISHED = {"outcome": "published", "pr": 7, "reviewed_sha": "a" * 40, "findings": []}
 DISPOSED = {**PUBLISHED, "dispositions": [], "final_head": "b" * 40, "disposed_head": "b" * 40}

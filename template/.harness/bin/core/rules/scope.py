@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-import globs as globs_mod
+from core.tools import globs as globs_mod
 
 #: ``in_review`` is the PR-review correction batch: still the ticket's code and scope.
 ARMED_STATUSES = frozenset({"in_progress", "in_review"})

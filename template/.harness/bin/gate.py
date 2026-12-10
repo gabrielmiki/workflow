@@ -36,14 +36,14 @@ import os
 import sys
 from pathlib import Path
 
-import gates
-import globs
-import proc
-import production
-import runs
+from core.rules import gates
+from core.tools import globs
+from core.tools import proc
+from core.rules import production
+from core.records import runs
 import scopecheck
-import signals
-import state as state_mod
+from core.records import signals
+from core.records import state as state_mod
 
 SCOPES = ("g0b", "full", "security", "prepare")
 RECORD = {"g0b": gates.G0B, "full": gates.G2, "security": gates.SECURITY, "prepare": gates.G1_PREPARE}

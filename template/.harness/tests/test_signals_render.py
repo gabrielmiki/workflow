@@ -12,7 +12,7 @@ from support import BIN, RepoCase
 import render
 import retro
 import signalcmd
-import signals
+from core.records import signals
 
 
 class Signals(RepoCase):

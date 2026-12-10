@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-import proc
+from core.tools import proc
 
 
 class TrackerError(ValueError):

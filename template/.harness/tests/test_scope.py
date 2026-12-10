@@ -2,8 +2,8 @@ import unittest
 
 from support import RepoCase
 
-import config
-import scope
+from core.records import config
+from core.rules import scope
 
 
 class Classify(RepoCase):

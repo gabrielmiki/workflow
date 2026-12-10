@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-import scope
+from core.rules import scope
 
 #: Root of Claude Code's per-session scratchpads: <base>/<project>/<session_id>/scratchpad.
 #: An armed run may write only into its own session's scratchpad. Tests rebind this.
@@ -262,7 +262,7 @@ def load_state(cfg) -> dict | None:
 def _emit_block(cfg, state: dict, payload: dict, path: str, reason: str) -> None:
     """Record the block as a signal. Best effort: telemetry never breaks the guard."""
     try:
-        import signals
+        from core.records import signals
 
         signals.emit(
             cfg,
@@ -302,7 +302,7 @@ def _broken_config(payload: dict, start: Path, exc: Exception) -> tuple[int, str
 
 
 def main(stdin=None) -> int:
-    import config
+    from core.records import config
 
     try:
         payload = json.loads((stdin or sys.stdin).read() or "{}")
