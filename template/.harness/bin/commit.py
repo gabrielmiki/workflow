@@ -39,6 +39,7 @@ import actrace
 import gate
 import globs
 import proc
+import runs
 import scope
 import signals
 import state as state_mod
@@ -105,7 +106,7 @@ def run_ac_tests(cfg, st: dict, ac: str) -> int | None:
         print(f"h commit: REFUSED: {ac} has no tagged test that runs; finish RED first (/ac-red)",
               file=sys.stderr)
         return 2
-    print(proc.report(cfg, f"tests {ac}", result["run_exit"], result.get("run_output", result["run_tail"])))
+    print(runs.report(cfg, f"tests {ac}", result["run_exit"], result.get("run_output", result["run_tail"])))
     if result["ok"]:
         return None
     attempt = state_mod.bump(cfg, ticket, "ac_iterations", key=ac)["counters"]["ac_iterations"][ac]

@@ -36,6 +36,7 @@ import gate
 import gates
 import globs
 import proc
+import runs
 import scope
 import state as state_mod
 
@@ -192,7 +193,7 @@ def main(cfg, argv: list[str]) -> int:
         output = result.pop("run_output", None)
         if output is not None and result.get("run_exit") is not None:
             # The full run goes to a log; the JSON keeps the failure lines and the tail.
-            summary = proc.report(cfg, result["gate"], result["run_exit"], output)
+            summary = runs.report(cfg, result["gate"], result["run_exit"], output)
             result["run_log"] = summary.splitlines()[0].split("full log: ")[-1]
             result["run_tail"] = "\n".join(summary.splitlines()[1:])
     except (TraceError, state_mod.StateError, ValueError) as exc:

@@ -40,6 +40,7 @@ import gates
 import globs
 import proc
 import production
+import runs
 import scopecheck
 import signals
 import state as state_mod
@@ -188,7 +189,7 @@ GATE_RUN_MINUTES = 10
 
 
 def record_slow_run(cfg, run) -> None:
-    """A finished ``proc.running`` of :data:`GATE_RUN_MINUTES` or more under an armed ticket
+    """A finished ``runs.running`` of :data:`GATE_RUN_MINUTES` or more under an armed ticket
     leaves a ``gate_run`` signal. Telemetry: it never changes a run's outcome and never raises."""
     if run.minutes is None or run.minutes < GATE_RUN_MINUTES:
         return
@@ -206,18 +207,18 @@ def run_checks(cfg, ticket: str, phase: str | None, checks, *, marker: str, sour
                check_prefix: str = "", extra: dict | None = None) -> list[str]:
     """Run each ``(name, command, cause)`` from the repo root and return the red names, in order.
 
-    Every check runs, even after a red one. Each runs under a ``proc.running`` marker named
+    Every check runs, even after a red one. Each runs under a ``runs.running`` marker named
     ``<marker>:<name>`` (the fleet reads it; a slow one leaves a ``gate_run``), prints
-    ``proc.report``, and a red one emits a
+    ``runs.report``, and a red one emits a
     ``gate_failure`` ``{check: <check_prefix><name>, rc, cause, detail, **extra}`` as ``source``.
     """
     red = []
     for name, command, cause in checks:
-        with proc.running(cfg, f"{marker}:{name}") as run:
+        with runs.running(cfg, f"{marker}:{name}") as run:
             rc, out = proc.sh(command, cfg.root)
             run.rc = rc
         record_slow_run(cfg, run)
-        print(proc.report(cfg, name, rc, out, command))
+        print(runs.report(cfg, name, rc, out, command))
         if rc != 0:
             red.append(name)
             detail = {"check": f"{check_prefix}{name}", "rc": rc, "cause": cause,
@@ -231,7 +232,7 @@ def _run_scanners(cfg, checks) -> list[str]:
     (its tail), never summarised and never a ``gate_failure``."""
     red = []
     for name, command, _ in checks:
-        with proc.running(cfg, f"security:{name}") as run:
+        with runs.running(cfg, f"security:{name}") as run:
             rc, out = proc.sh(command, cfg.root)
             run.rc = rc
         record_slow_run(cfg, run)

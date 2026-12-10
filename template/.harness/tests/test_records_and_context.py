@@ -9,10 +9,10 @@ from support import GitRepoCase, RepoCase
 
 import commit
 import context
-import proc
 import quiet
 import render
 import retro
+import runs
 import signalcmd
 import signals
 import state
@@ -178,7 +178,7 @@ class Quiet(RepoCase):
         self.assertIn("rc=4", out)
         self.assertIn("ERROR src/x.py - boom", out)
         self.assertNotIn("line 10\n", out)
-        logs = list(proc.log_dir(self.cfg).glob("*-suite.log"))
+        logs = list(runs.log_dir(self.cfg).glob("*-suite.log"))
         self.assertEqual(len(logs), 1)
         self.assertIn("line 10\n", logs[0].read_text())
 

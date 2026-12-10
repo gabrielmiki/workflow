@@ -79,6 +79,7 @@ import forge as forge_mod
 import handoff as handoff_mod
 import pause as pause_mod
 import proc
+import runs
 import scan
 import scope
 import sessions
@@ -278,7 +279,7 @@ def _running_gate(cfg, worker: dict) -> dict | None:
     A worker inside a long gate in a background shell shows an idle prompt and writes no
     transcript line: without this it reads as silent.
     """
-    alive = proc.runs(cfg, worker["slot"])
+    alive = runs.alive(cfg, worker["slot"])
     return {"name": alive[0]["name"], "minutes": _minutes(alive[0]["started"], clock.now())} if alive else None
 
 

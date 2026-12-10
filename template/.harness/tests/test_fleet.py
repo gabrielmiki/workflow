@@ -698,19 +698,19 @@ class FourthRunFixes(FleetCase):
         self.marker(slot, 5, pid=2 ** 22 + 12345)  # no such process
         self.assertEqual(self.event()["event"], "silent")
 
-    def test_runs_reads_back_the_marker_a_running_command_writes(self):
-        with fleet.proc.running(self.cfg, "full:full"):
-            (run,) = fleet.proc.runs(self.cfg)
+    def test_alive_reads_back_the_marker_a_running_command_writes(self):
+        with fleet.runs.running(self.cfg, "full:full"):
+            (run,) = fleet.runs.alive(self.cfg)
             self.assertEqual(run["name"], "full:full")
-            self.assertEqual(fleet.proc.runs(self.cfg, root=self.root), [run])
-        self.assertEqual(fleet.proc.runs(self.cfg), [])
+            self.assertEqual(fleet.runs.alive(self.cfg, root=self.root), [run])
+        self.assertEqual(fleet.runs.alive(self.cfg), [])
 
     def test_a_run_hands_back_its_minutes_and_records_nothing(self):
         state.init(self.cfg, "T-9", "core", ["src/app/**"], ["AC-01"])
-        with fleet.proc.running(self.cfg, "full:full") as run:
-            self.assertEqual(len(list(fleet.proc.running_dir(self.cfg).glob("*.json"))), 1)
+        with fleet.runs.running(self.cfg, "full:full") as run:
+            self.assertEqual(len(list(fleet.runs._dir(self.cfg).glob("*.json"))), 1)
             run.rc = 0
-        self.assertEqual(list(fleet.proc.running_dir(self.cfg).glob("*.json")), [])
+        self.assertEqual(list(fleet.runs._dir(self.cfg).glob("*.json")), [])
         self.assertEqual(run.minutes, 0)
         self.assertEqual([r for r in signals.load(self.cfg) if r["type"] == "gate_run"], [])
 

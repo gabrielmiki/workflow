@@ -455,7 +455,7 @@ this view to the module view.
 | drafts | `work/drafts/` (`[fleet] drafts`) | fleet workers, in their slot; `fleet retire` moves them to the main checkout | `fleet`, the human, the lead |
 | ticket state and receipt | `.harness/run/state/<ID>.json` | `state` (single writer) | most commands; the guard and context hooks |
 | active ticket | `.harness/run/active` | `state` | `config`, `state`, `guard` |
-| run records and logs | `.harness/run/running/`, `.harness/run/logs/` | `proc` (until #51) | `proc.runs` (for `fleet`, in each slot), the human |
+| run records and logs | `.harness/run/running/`, `.harness/run/logs/` | `runs` | `runs.alive` (for `fleet`, in each slot), the human |
 | fleet records | `.harness/run/fleet/` | `fleet` | `fleet` |
 | config | `.harness/config.toml` | the human | `config`, read by every `h` call and the hooks |
 | Claude Code settings | `.claude/settings.json` | `render` (`h render`) | Claude Code: hooks and permissions |

@@ -44,7 +44,7 @@ No import skips a layer, and no module is exempt.
   - **Core:** Records imports Records, Rules and Tools; Rules imports only rules, `clock` and
     `globs` (below); Ports and Tools import only Tools; so nothing in Core imports a port.
     `gates` and `production` stay in Records, where their code is, until they become pure rules
-    (#53, #52); `proc` also keeps the run records until #51.
+    (#53, #52).
   - **Commands:** Dispatch (`verbs`) may import any group; then Many tickets, Run a ticket,
     Review and close, Gates, each importing only itself and the groups after it; Hooks imports
     only hooks. `verbs` reaches `cycle` for config validation until #56 moves it out.
@@ -96,7 +96,7 @@ flowchart TB
     direction TB
     subgraph records["Records"]
       direction LR
-      state; signals; handoff; ledger["gates"]; production; config
+      state; signals; handoff; runs; ledger["gates"]; production; config
     end
     subgraph rules["Rules · pure"]
       direction LR
