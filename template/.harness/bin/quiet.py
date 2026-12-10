@@ -23,11 +23,11 @@ import subprocess
 import sys
 
 import gate
-import proc
+import runs
 
 
 def run(cfg, label: str, command: list[str]) -> int:
-    with proc.running(cfg, label) as run:
+    with runs.running(cfg, label) as run:
         try:
             done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 — the caller's argv
             rc, output = done.returncode, (done.stdout or "") + (done.stderr or "")
@@ -35,7 +35,7 @@ def run(cfg, label: str, command: list[str]) -> int:
             rc, output = 127, f"h quiet: cannot run {command[0]!r}: {exc}\n"
         run.rc = rc
     gate.record_slow_run(cfg, run)
-    print(proc.report(cfg, label, rc, output))
+    print(runs.report(cfg, label, rc, output))
     return rc
 
 

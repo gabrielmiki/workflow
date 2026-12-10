@@ -31,7 +31,7 @@ OUT = REPO / "docs" / "architecture.md"
 # Lowest layer first: (key, title, modules). Each module sits where its code is today.
 LAYERS: list[tuple[str, str, list[str]]] = [
     ("L0", "Core", ["scope", "receipt", "proofs", "pause",
-                    "state", "signals", "handoff", "gates", "production", "config",
+                    "state", "signals", "handoff", "runs", "gates", "production", "config",
                     "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
     ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
                         "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
@@ -44,7 +44,7 @@ LAYERS: list[tuple[str, str, list[str]]] = [
 # groups, every module is in exactly one. Each sits where its code is today: `gates` and
 # `production` move to Rules with #53 and #52.
 GROUPS: list[tuple[str, str, list[str]]] = [
-    ("L0", "Records", ["state", "signals", "handoff", "gates", "production", "config"]),
+    ("L0", "Records", ["state", "signals", "handoff", "runs", "gates", "production", "config"]),
     ("L0", "Rules", ["scope", "receipt", "proofs", "pause"]),
     ("L0", "Ports", ["forge", "tracker", "sessions"]),
     ("L0", "Tools", ["clock", "globs", "proc", "scan", "acrun"]),
@@ -116,16 +116,15 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
               "held, what a pause answer means.",
               "It can be tested without a disk. Checked: it imports only other rules, `clock` and "
               "`globs`."),
-    "Records": ("The harness's files: ticket state, the signal log, the handoff, the config. Each "
-                "has one writer. `gates` and `production` own no file and move to Rules (#53, #52).",
+    "Records": ("The harness's files: ticket state, the signal log, the handoff, the run markers "
+                "and logs, the config. Each has one writer. `gates` and `production` own no file and move to Rules (#53, #52).",
                 "It reads or writes one harness file and decides nothing beyond that file's format. "
                 "Checked: it imports only Records, Rules and Tools."),
     "Ports": ("The three places a project can swap: where PRs live (`forge`), where tickets are "
               "mirrored (`tracker`), the agent sessions (`sessions`).",
               "Projects differ in the outside program behind it. Checked: it imports only Tools."),
     "Tools": ("Time, path globs, shell and git, the secret scan, the AC runner.",
-              "Every group may use it. Checked: it imports only other tools. (`proc` also keeps "
-              "the run records until #51.)"),
+              "Every group may use it. Checked: it imports only other tools."),
 }
 
 # The imports that break the rule today: (importer, imported, the ADR-0005 move that removes it,

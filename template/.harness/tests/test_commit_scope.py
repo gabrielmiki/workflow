@@ -6,6 +6,7 @@ from support import GitRepoCase
 
 import commit
 import proc
+import runs
 import scopecheck
 import signals
 import state
@@ -114,14 +115,14 @@ class Gates(CommitCase):
         real = proc.sh
 
         def sh(command, cwd, *args, **kwargs):
-            seen.append([r["name"] for r in proc.runs(self.cfg)])
+            seen.append([r["name"] for r in runs.alive(self.cfg)])
             return real(command, cwd, *args, **kwargs)
 
         self.write("src/app/a.py", "ok\n")
         with mock.patch.object(proc, "sh", side_effect=sh):
             self.commit("T-1", "-m", "x", "--", "src/app/a.py")
         self.assertIn(["commit:light[0]"], seen)
-        self.assertEqual(proc.runs(self.cfg), [])
+        self.assertEqual(runs.alive(self.cfg), [])
 
     def test_every_check_runs_even_after_a_red_one(self):
         self.write("src/app/a.py", "BAD\n")
