@@ -107,7 +107,7 @@ class LocalReview(ReviewCase):
         self.assertNotIsInstance(caught.exception, state.StateError)
 
     def test_failures_block_and_never_mean_no_findings(self):
-        for ctrl, fragment in [({"exit": 3}, "reviewer exited 3"),
+        for ctrl, fragment in [({"exit": 3}, "session exited 3"),
                                ({"complete": False}, "incomplete review"),
                                ({"sha": "0" * 40}, "is not the PR head"),
                                ({"findings": [finding("F-01"), finding("F-01")]}, "duplicate finding ids"),
@@ -378,7 +378,7 @@ class Helpers(ReviewCase):
             review.settings(config.load(self.root))
 
     def test_prompt_has_no_unfilled_placeholders(self):
-        prompt = lenses._render_prompt(self.cfg, 7, "b" * 40, "c" * 40)
+        prompt = lenses._render_prompt(self.cfg, pr=7, base="b" * 40, head="c" * 40)
         self.assertFalse(re.findall(r"\{[a-z_]+\}", prompt))
         self.assertIn("toy", prompt)
 

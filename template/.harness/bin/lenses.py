@@ -6,8 +6,8 @@
   :func:`run_lenses` runs only the six lens sessions and returns their raw results, for the
   canary to score: what the canary measures is what a review runs.
 * **Sessions.** :func:`checkout` gives a clean, detached worktree at exactly the PR head;
-  :func:`run_session` runs one session (lens, organiser, single reviewer or arbiter) in it, with the prompt on stdin and without
-  credentials, and accepts its output only once ``validate`` finds no problem (the review's
+  :func:`run_session` runs one session (lens, organiser, single reviewer or arbiter) in it, with the
+  prompt on stdin and without credentials, and accepts its output only once ``validate`` finds no problem (the review's
   single pass, each lens, the organiser and the arbiter all run through it). :func:`check` is the
   schema check every output passes.
 * **Lenses.** :func:`run_lenses` writes the inputs, builds the evidence packets from this
@@ -178,15 +178,15 @@ def _reviewer_env() -> dict[str, str]:
 
 
 def run_session(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, validate,
-                 schema_name: str = "review-schema.json", extra: dict | None = None,
-                 command: str | None = None, out_dir: Path | None = None, tag: str = "review") -> dict:
-    """One reviewer session: ``command`` (default ``conf["command"]``) with the prompt on stdin,
-    in ``cwd``, without credentials. Up to ``attempts`` tries; every failure is named.
-    ``conf`` is ``[review]`` (``review.settings``); ``validate(data, head_sha)`` lists the problems
-    of one output."""
+                schema_name: str = "review-schema.json", extra: dict | None = None,
+                command: str | None = None, out_dir: Path | None = None, tag: str = "review") -> dict:
+    """One session (a lens, the organiser, the single reviewer or the arbiter): ``command``
+    (default ``conf["command"]``) with the prompt on stdin, in ``cwd``, without credentials. Up to
+    ``attempts`` tries; every failure is named. ``conf`` is ``[review]`` (``review.settings``);
+    ``validate(data, head_sha)`` lists the problems of one output."""
     template = command if command is not None else conf.get("command")
     if not template:
-        raise BlockedError(f"{tag}: the reviewer command is not configured: the review cannot run")
+        raise BlockedError(f"{tag}: the session command is not configured: the review cannot run")
     out_dir = out_dir or cwd.parent
     errors: list[str] = []
     for attempt in range(1, int(conf["attempts"]) + 1):
@@ -199,12 +199,12 @@ def run_session(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, valid
             errors.append(f"attempt {attempt}: timed out after {conf['timeout']}s")
             continue
         if res.rc != 0:
-            errors.append(f"attempt {attempt}: reviewer exited {res.rc}{_stderr_tail(cfg, res.stderr)}")
+            errors.append(f"attempt {attempt}: session exited {res.rc}{_stderr_tail(cfg, res.stderr)}")
             continue
         raw = out.read_text(encoding="utf-8") if "{output}" in template and out.is_file() else (
             res.stdout if "{output}" not in template else None)
         if raw is None:
-            errors.append(f"attempt {attempt}: reviewer wrote no output")
+            errors.append(f"attempt {attempt}: session wrote no output")
             continue
         try:
             data = json.loads(raw)
@@ -216,7 +216,7 @@ def run_session(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, valid
             errors.append(f"attempt {attempt}: invalid output ({'; '.join(problems[:3])})")
             continue
         return data
-    raise BlockedError(f"{tag}: reviewer unavailable or untrustworthy: " + " | ".join(errors))
+    raise BlockedError(f"{tag}: session unavailable or untrustworthy: " + " | ".join(errors))
 
 
 def _stderr_tail(cfg, stderr: str | None) -> str:
@@ -312,15 +312,15 @@ def _lens_validator(cfg, lens: str, packet_nonce: str | None):
     return validate
 
 
-def _run_lens(cfg, conf: dict, lens: str, worktree: Path, evidence: Path, nonce: str,
+def _run_lens(cfg, conf: dict, lens: str, worktree: Path, evidence: Path, nonce: str, *,
               pr: int, base: str, head: str) -> dict:
     text = (review_dir(cfg) / "lens-prompt.md").read_text(encoding="utf-8")
     prompt = proc.fill(text, lens=lens, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head,
                        evidence_root=str(evidence), skill_dir=str(skill_dir(cfg)),
                        min_confidence=str(conf["min_confidence"]))
     return run_session(cfg, worktree, prompt, head, conf=conf, schema_name="lens-schema.json",
-                        validate=_lens_validator(cfg, lens, nonce), extra={"evidence": proc.quote([evidence])},
-                        out_dir=evidence.parent, tag=f"lens {lens}")
+                       validate=_lens_validator(cfg, lens, nonce), extra={"evidence": proc.quote([evidence])},
+                       out_dir=evidence.parent, tag=f"lens {lens}")
 
 
 def run_lenses(cfg, conf: dict, lens_conf: dict, worktree: Path, diff: str, *, base: str, head: str, pr: int,
@@ -338,7 +338,8 @@ def run_lenses(cfg, conf: dict, lens_conf: dict, worktree: Path, diff: str, *, b
     results: dict[str, dict] = {}
     errors: list[str] = []
     with ThreadPoolExecutor(max_workers=conf["lens_workers"]) as pool:
-        futures = {pool.submit(_run_lens, cfg, conf, lens, worktree, evidence, nonces[lens], pr, base, head): lens
+        futures = {pool.submit(_run_lens, cfg, conf, lens, worktree, evidence, nonces[lens],
+                               pr=pr, base=base, head=head): lens
                    for lens in LENSES}
         for future in as_completed(futures):
             try:
@@ -387,7 +388,7 @@ def _organiser_validator(cfg, raw_ids: list[str]):
     return validate
 
 
-def _organise(cfg, conf: dict, raw: list[dict], pr: int, head: str) -> dict:
+def _organise(cfg, conf: dict, raw: list[dict], *, pr: int, head: str) -> dict:
     """Group duplicates and name topics, from the findings alone, in an empty directory."""
     if not raw:
         return {"summary": "None of the six lenses reported a finding.", "groups": []}
@@ -400,9 +401,9 @@ def _organise(cfg, conf: dict, raw: list[dict], pr: int, head: str) -> dict:
         empty = Path(tmp) / "empty"
         empty.mkdir()
         return run_session(cfg, empty, prompt, head, conf=conf, schema_name="organiser-schema.json",
-                            validate=_organiser_validator(cfg, [f["raw_id"] for f in raw]),
-                            command=conf["organiser_command"] or conf.get("command"),
-                            out_dir=Path(tmp), tag="organiser")
+                           validate=_organiser_validator(cfg, [f["raw_id"] for f in raw]),
+                           command=conf["organiser_command"] or conf.get("command"),
+                           out_dir=Path(tmp), tag="organiser")
 
 
 def _compose(raw: list[dict], groups: list[dict], escalate: set[str]) -> list[dict]:
@@ -432,7 +433,7 @@ def _compose(raw: list[dict], groups: list[dict], escalate: set[str]) -> list[di
 # ── the review: one call ───────────────────────────────────────────────────────────
 
 
-def _render_prompt(cfg, pr: int, base: str, head: str) -> str:
+def _render_prompt(cfg, *, pr: int, base: str, head: str) -> str:
     text = (review_dir(cfg) / "reviewer-prompt.md").read_text(encoding="utf-8")
     return proc.fill(text, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head)
 
@@ -456,8 +457,8 @@ def _validate_single(cfg, data, head_sha: str) -> list[str]:
 def _single(cfg, conf: dict, worktree: Path, diff: str, *, base: str, head: str, pr: int, ac_text: str,
             refuse) -> dict:
     _write_inputs(cfg, worktree, diff, ac_text)
-    data = run_session(cfg, worktree, _render_prompt(cfg, pr, base, head), head, conf=conf,
-                        validate=lambda out, sha: _validate_single(cfg, out, sha))
+    data = run_session(cfg, worktree, _render_prompt(cfg, pr=pr, base=base, head=head), head, conf=conf,
+                       validate=lambda out, sha: _validate_single(cfg, out, sha))
     refuse("reviewer output", data)
     escalate = set(conf["always_escalate"])
     return {"summary": data["summary"],
@@ -469,7 +470,7 @@ def _six(cfg, conf: dict, lens_conf: dict, worktree: Path, diff: str, *, base: s
     results = run_lenses(cfg, conf, lens_conf, worktree, diff, base=base, head=head, pr=pr, ac_text=ac_text)
     raw, meta = _raw_findings(results, conf["min_confidence"])
     refuse("lens output", raw)
-    organised = _organise(cfg, conf, raw, pr, head)
+    organised = _organise(cfg, conf, raw, pr=pr, head=head)
     refuse("organiser output", organised)
     return {"summary": organised["summary"], "lenses": meta, "min_confidence": conf["min_confidence"],
             "findings": _compose(raw, organised["groups"], set(conf["always_escalate"]))}

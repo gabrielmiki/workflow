@@ -355,8 +355,8 @@ def _workers(cfg, conf: dict | None = None) -> sessions.Workers:
     return sessions.Workers(sessions.agent(conf["claude"]), conf["session"])
 
 
-def _start(cfg, conf: dict, ticket: str, slot, model: str, effort: str, permission_mode: str,
-           prompt: str, resume: bool = False) -> str:
+def _start(cfg, conf: dict, ticket: str, slot, prompt: str, *, model: str, effort: str,
+           permission_mode: str, resume: bool = False) -> str:
     """Start the worker's window, with the same model, effort, mode and rules at spawn and relaunch;
     its window id. Raises ``FleetError`` when the terminal cannot open it."""
     rules = WORKER_RULES.format(ticket=ticket, slot=slot, branch=cfg.default_branch, drafts=conf["drafts"])
@@ -405,7 +405,8 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
     model = conf["model"] if model is None else model
     effort = conf["effort"] if effort is None else effort
     try:
-        window = _start(cfg, conf, ticket, slot, model, effort, permission_mode, f"/ticket-run {ticket}")
+        window = _start(cfg, conf, ticket, slot, f"/ticket-run {ticket}", model=model, effort=effort,
+                        permission_mode=permission_mode)
     except FleetError:
         _give_back(cfg, slot, lease_id)
         raise
@@ -790,8 +791,9 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
         raise FleetError(f"{ticket} died after a relaunch already: report it to the human as blocked, with both "
                          "phases. Another start only on the human's word: h fleet relaunch --force")
     message = RELAUNCH.format(ticket=ticket)
-    window = _start(cfg, conf, ticket, slot, worker.get("model", ""), worker.get("effort", ""),
-                    worker.get("permission_mode", conf["permission_mode"]), message, resume=not fresh)
+    window = _start(cfg, conf, ticket, slot, message, model=worker.get("model", ""),
+                    effort=worker.get("effort", ""),
+                    permission_mode=worker.get("permission_mode", conf["permission_mode"]), resume=not fresh)
     worker.update(window=window, state="active", relaunches=worker.get("relaunches", 0) + 1,
                   silent_at=None, silent_count=0)
     _save(cfg, registry)
