@@ -430,7 +430,7 @@ this view to the module view.
 | context hook | Claude Code, PreCompact, SessionStart (compact) and PostToolUse (Bash) | shim → `context` | Commands · Hooks |
 | headless cycle agent | `cycle` → `sessions.ClaudeCode.run_headless` | runs "Run a ticket" | outside the harness |
 | fleet worker | `fleet` → `sessions.Workers` (tmux) | runs "Run a ticket" in a slot | outside the harness |
-| reviewer, lens, organiser and arbiter sessions | `lenses.run_reviewer`, for `review` and `canary` | – (the `[review]` commands) | outside the harness |
+| reviewer, lens, organiser and arbiter sessions | `lenses.run_session`, for `review` and `canary` | – (the `[review]` commands) | outside the harness |
 | evidence builder | `lenses` (`node`, through `proc.run`) | – (`build-evidence-packets.mjs`) | outside the harness |
 | gate and check commands | `proc` (`proc.sh` from `gate`, `commit`, `actrace`, `mutant`, `preflight`, `acrun`; `proc.run` from `quiet`) | – (the project's commands) | outside the harness |
 

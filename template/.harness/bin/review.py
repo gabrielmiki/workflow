@@ -105,17 +105,6 @@ class ReviewError(Exception):
     prints it and exits 2 (usage). The state's own refusals stay ``state.StateError``."""
 
 
-def schema(cfg) -> dict:
-    return lenses_mod.schema_file(cfg, "review-schema.json")
-
-
-def categories(cfg, mode: str = "single") -> list[str]:
-    if mode == "lenses":
-        finding = lenses_mod.schema_file(cfg, "lens-schema.json")["properties"]["findings"]["items"]
-        return finding["properties"]["category"]["enum"]
-    return schema(cfg)["properties"]["findings"]["items"]["properties"]["category"]["enum"]
-
-
 def _review_raw(cfg) -> dict:
     return cfg.raw.get("review") or {}
 
@@ -137,7 +126,7 @@ def settings(cfg) -> dict:
         raise config.ConfigError("review.min_confidence must be an integer 0..100")
     if not isinstance(raw["lens_workers"], int) or not 1 <= raw["lens_workers"] <= len(lenses_mod.LENSES):
         raise config.ConfigError(f"review.lens_workers must be an integer 1..{len(lenses_mod.LENSES)}")
-    unknown = sorted(set(raw["always_escalate"]) - set(categories(cfg, raw["mode"])))
+    unknown = sorted(set(raw["always_escalate"]) - set(lenses_mod.categories(cfg, raw["mode"])))
     if unknown:
         raise config.ConfigError(f"review.always_escalate has categories the schema lacks: {unknown}")
     return raw
@@ -625,9 +614,9 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
                        escalate_categories=", ".join(settings(cfg)["always_escalate"]))
     prompt = prompt.replace("{question}", question)
     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
-        answer = lenses_mod.run_reviewer(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
-                                         validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
-                                         tag="arbiter")
+        answer = lenses_mod.run_session(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
+                                        validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
+                                        tag="arbiter")
     refuse_leaks(cfg, "arbiter output", answer, publishing=False)
     return answer
 

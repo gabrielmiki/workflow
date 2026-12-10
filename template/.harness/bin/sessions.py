@@ -246,8 +246,9 @@ class Workers:
             raise StartError(f"tmux could not open a window: {out.strip()[-300:]}")
         return out.strip().splitlines()[-1]
 
-    def alive(self) -> set[str]:
-        """The window ids of the workers still running (any tmux window, in fact)."""
+    def windows(self) -> set[str]:
+        """The ids of the tmux windows open in the session. A worker whose window is gone has stopped;
+        an open window says nothing more."""
         return _windows()
 
     def send(self, window: str, text: str) -> bool:

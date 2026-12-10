@@ -579,7 +579,7 @@ def watch_pass(cfg, registry: dict, silent_minutes: int) -> dict | None:
         if found is None:
             found = _trust_prompt(cfg, worker, records)
         if found is None:
-            windows = _workers(cfg).alive() if windows is None else windows
+            windows = _workers(cfg).windows() if windows is None else windows
             if worker["window"] not in windows:
                 worker["state"] = "dead"
                 found = {"event": "dead", "detail": {"window": worker["window"]}}
@@ -650,7 +650,7 @@ def watch(cfg, interval: int, silent_minutes: int, once: bool) -> dict:
 
 
 def status(cfg) -> dict:
-    windows = _workers(cfg).alive()
+    windows = _workers(cfg).windows()
     rows = []
     for ticket, worker in sorted(load(cfg)["workers"].items()):
         if worker["state"] == "retired":
@@ -740,7 +740,7 @@ def inspect(cfg, ticket: str, lines: int) -> dict:
     question = _open_question(cfg, records, ticket)
     history = state.get("phase_history") or []
     workers = _workers(cfg)
-    alive = worker["window"] in workers.alive()
+    alive = worker["window"] in workers.windows()
     rc, out = proc.git(slot, "status", "--porcelain", "--branch", timeout=_SLOT_TIMEOUT)
     porcelain = out.splitlines() if rc == 0 else []
     rc_ahead, ahead = proc.git(slot, "log", "--oneline", "@{upstream}..HEAD", timeout=_SLOT_TIMEOUT)
@@ -777,7 +777,7 @@ def relaunch(cfg, ticket: str, fresh: bool, force: bool = False) -> dict:
     conf = settings(cfg)
     registry = load(cfg)
     worker = _worker(registry, ticket)
-    if worker["window"] in _workers(cfg, conf).alive():
+    if worker["window"] in _workers(cfg, conf).windows():
         raise FleetError(f"{ticket}'s window is alive: a live agent still owns the slot. Use `tell`, or "
                          "`interrupt` first; relaunch is for a dead window only")
     current = (_state(cfg, worker) or {}).get("status")
