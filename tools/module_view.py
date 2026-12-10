@@ -103,10 +103,11 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                          "It judges a finished change or moves a ticket's status. Checked: it "
                          "imports only Review and close and Gates."),
     "Many tickets": ("Runs that drive several tickets or sessions; the only modules that know "
-                     "workers, slots and the lead session; and `configcmd`, which checks every config section, "
-                     "the fleet's among them.",
-                     "It coordinates more than one ticket or session. Checked: it imports any "
-                     "group but Dispatch and Hooks."),
+                     "workers, slots and the lead session; and `configcmd`, which checks every "
+                     "config section, the fleet's among them.",
+                     "It coordinates more than one ticket or session, or checks the config of "
+                     "every group (`configcmd`). Checked: it imports any group but Dispatch and "
+                     "Hooks."),
     "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks. "
               "Each hook's shim in `.claude/hooks/` imports its module directly, not through `h`; "
               "`verdict` (SubagentStop) is a hook too but sits in Review and close.",
