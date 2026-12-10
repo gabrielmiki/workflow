@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import shlex
@@ -105,3 +106,27 @@ class WorkersStart(unittest.TestCase):
 
     def test_attach_names_the_session(self):
         self.assertEqual(self.workers.attach, "tmux attach -t toy-fleet")
+
+
+class WorkersAnswers(unittest.TestCase):
+    """What fleet asks ``Workers`` instead of the agent: last write, trust, name."""
+
+    def test_last_wrote_trusted_and_label_without_the_agent(self):
+        projects = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, projects, True)
+        workers = sessions.Workers(sessions.agent(), "toy-fleet")
+        self.assertFalse(hasattr(workers, "agent"))
+        self.assertEqual(workers.label, "Claude Code")
+        with mock.patch.object(sessions, "PROJECTS_DIR", projects):
+            self.assertIsNone(workers.last_wrote("/repo/slot"))
+            folder = projects / "-repo-slot"
+            folder.mkdir()
+            for name, at in (("a.jsonl", 1_000_000), ("b.jsonl", 2_000_000)):
+                (folder / name).write_text("{}\n")
+                os.utime(folder / name, (at, at))
+            self.assertEqual(workers.last_wrote("/repo/slot"),
+                             datetime.datetime.fromtimestamp(2_000_000, datetime.UTC))
+        with mock.patch.object(sessions.ClaudeCode, "trusted", return_value=False) as trusted:
+            self.assertIs(workers.trusted("/repo/slot"), False)
+        trusted.assert_called_once_with(Path("/repo/slot"))
+

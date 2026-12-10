@@ -257,14 +257,14 @@ def _state(cfg, worker: dict) -> dict | None:
 
 def _activity(cfg, worker: dict) -> datetime.datetime:
     """When the worker last wrote a signal or a transcript line."""
-    slot = Path(worker["slot"])
-    paths = [_slot_store(cfg, worker)]
-    paths += _workers(cfg).agent.transcripts(slot)
-    times = [p.stat().st_mtime for p in paths if p.is_file()]
-    spawned = clock.parse(worker["spawned_at"])
-    if not times:
-        return spawned
-    return max(datetime.datetime.fromtimestamp(max(times), datetime.UTC), spawned)
+    store = _slot_store(cfg, worker)
+    times = [clock.parse(worker["spawned_at"])]
+    if store.is_file():
+        times.append(datetime.datetime.fromtimestamp(store.stat().st_mtime, datetime.UTC))
+    wrote = _workers(cfg).last_wrote(Path(worker["slot"]))
+    if wrote:
+        times.append(wrote)
+    return max(times)
 
 
 def _running_gate(cfg, worker: dict) -> dict | None:
@@ -398,9 +398,8 @@ def spawn(cfg, ticket: str, model: str | None = None, effort: str | None = None,
         _give_back(cfg, slot, lease_id)
         raise
     workers = _workers(cfg, conf)
-    agent = workers.agent
-    if agent.trusted(slot) is False:
-        warnings.append(f"{slot} is not under a folder {agent.label} trusts: the window will open on the trust "
+    if workers.trusted(slot) is False:
+        warnings.append(f"{slot} is not under a folder {workers.label} trusts: the window will open on the trust "
                         "dialog (a `trust` event); the human accepts it with "
                         f"`{workers.attach}`")
     model = conf["model"] if model is None else model
