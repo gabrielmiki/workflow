@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Build the module view of the harness from its own imports, and check its layers (ADR-0005).
+"""Build the module view of the harness from its own imports, and check its layers (ADR-0005, ADR-0006).
 
     python3 tools/module_view.py            # rewrite docs/architecture.md
     python3 tools/module_view.py --check    # exit 1 if the layer rule is broken or the file is stale
 
-The edges come from the code (``ast``), never from memory. The rest is kept by hand: ``LAYERS``,
-the layer of each module; ``GROUPS``, its group inside the layer; ``DESCRIPTIONS``; and
+The edges come from the code (``ast``), never from memory. A module's layer and group are the
+folders it sits in (``bin/core/records/state.py``: Core, Records; ADR-0006); ``LAYERS`` and
+``GROUPS`` name those folders, in order. ``ROOT`` places the modules at the root of ``bin/``: ``h``,
+and those not moved into their folders yet. The rest is kept by hand: ``DESCRIPTIONS``, and
 ``EXCEPTIONS``, the imports that break the rule today. The rule: a module imports from the layer
 directly below its own, or from its own layer without closing a cycle; a module of the Rules group
 imports only other rules and ``PURE_ALLOWED``; inside its layer, a module of a group named in
-``GROUP_IMPORTS`` imports only the groups listed there.
+``GROUP_IMPORTS`` imports only the groups listed there; every import is absolute.
 
 The check fails on an import that breaks the rule and is not an exception, on an exception that
-no longer breaks it (so the list only shrinks), on a module with no layer or, in a layer that has
-groups, no group, and on a listed module that does not exist.
+no longer breaks it (so the list only shrinks), on a module outside a known layer and group folder
+and not in ``ROOT``, on a ``ROOT`` entry that does not exist or already sits in a folder, on a
+package ``__init__.py`` that is not empty or missing, and on two modules with one name.
 """
 
 from __future__ import annotations
@@ -29,21 +32,33 @@ REPO = Path(__file__).resolve().parent.parent
 BIN = REPO / "template" / ".harness" / "bin"
 OUT = REPO / "docs" / "architecture.md"
 
-# Lowest layer first: (key, title, modules). Each module sits where its code is today.
-LAYERS: list[tuple[str, str, list[str]]] = [
-    ("L0", "Core", ["scope", "receipt", "proofs", "pause",
-                    "state", "signals", "handoff", "runs", "gates", "production", "config",
-                    "clock", "proc", "scan", "acrun", "forge", "tracker", "sessions", "globs"]),
-    ("L1", "Commands", ["ticket", "preflight", "retro", "render", "statecmd", "signalcmd", "verbs",
-                        "actrace", "scopecheck", "gate", "commit", "mutant", "quiet",
-                        "review", "lenses", "canary", "verdict", "audit", "status", "ask",
-                        "fleet", "cycle", "configcmd", "guard", "context"]),
-    ("L2", "Entry", ["h"]),
+# Lowest layer first: (key, title, its package under bin/, or None for a layer at bin/'s root).
+LAYERS: list[tuple[str, str, str | None]] = [
+    ("L0", "Core", "core"),
+    ("L1", "Commands", "commands"),
+    ("L2", "Entry", None),
 ]
 
-# The groups inside a layer: (layer key, title, modules), drawn in this order. In a layer that has
-# groups, every module is in exactly one. Each sits where its code is today.
-GROUPS: list[tuple[str, str, list[str]]] = [
+# The groups inside a layer: (layer key, title, its package inside the layer's), drawn in this order.
+# In a layer that has groups, every module is in exactly one.
+GROUPS: list[tuple[str, str, str]] = [
+    ("L0", "Records", "records"),
+    ("L0", "Rules", "rules"),
+    ("L0", "Ports", "ports"),
+    ("L0", "Tools", "tools"),
+    ("L1", "Dispatch", "dispatch"),
+    ("L1", "Many tickets", "many"),
+    ("L1", "Run a ticket", "run"),
+    ("L1", "Review and close", "review"),
+    ("L1", "Gates", "gates"),
+    ("L1", "Hooks", "hooks"),
+]
+
+# The modules at the root of bin/: (layer key, group title or None, modules). `h` stays here; the
+# others are the ones not moved into their group's folder yet (ADR-0006, #78, #79). It only shrinks:
+# the check fails when a listed module sits in a folder.
+ROOT: list[tuple[str, str | None, list[str]]] = [
+    ("L2", None, ["h"]),
     ("L0", "Records", ["state", "signals", "handoff", "runs", "config"]),
     ("L0", "Rules", ["scope", "receipt", "proofs", "pause", "gates", "production"]),
     ("L0", "Ports", ["forge", "tracker", "sessions"]),
@@ -55,6 +70,9 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ("L1", "Gates", ["actrace", "scopecheck", "gate", "commit", "mutant", "quiet"]),
     ("L1", "Hooks", ["guard", "context"]),
 ]
+
+# A layer or group with its modules, as `places` derives it: (key, title, modules).
+Placed = list[tuple[str, str, list[str]]]
 
 # The group whose modules must stay pure, and what they may import besides each other.
 PURE_GROUP = "Rules"
@@ -162,21 +180,65 @@ class Module:
     lazy: set[str] = field(default_factory=set)  # imported inside a function only
     spawns: set[str] = field(default_factory=set)   # what starts an outside program (SPAWN_*)
     dynamic: set[str] = field(default_factory=set)  # importlib or __import__
+    folder: tuple[str, ...] = ()                    # its folders under bin/; () at the root
+    relative: bool = False                          # it has a relative import
 
 
-def modules() -> dict[str, Module]:
-    files = sorted(BIN.glob("*.py")) + [BIN / "h"]
-    names = {f.stem if f.suffix else f.name for f in files}
+def files(root: Path) -> list[Path]:
+    """The module files under ``root``: ``h`` and every ``.py`` but a package's ``__init__.py``."""
+    found = [f for f in root.rglob("*.py") if f.name != "__init__.py" and "__pycache__" not in f.parts]
+    return sorted(found + [f for f in [root / "h"] if f.exists()])
+
+
+def dotted(root: Path, f: Path) -> str:
+    """The name ``f`` is imported by: ``core.records.state`` for ``core/records/state.py``."""
+    return ".".join(f.relative_to(root).with_suffix("").parts)
+
+
+def modules(root: Path | None = None) -> dict[str, Module]:
+    """Every module under ``root`` (``bin/``), by its own name: the last part of its dotted name."""
+    root = BIN if root is None else root
+    fs = files(root)
+    names = {dotted(root, f): f.stem for f in fs}
     found: dict[str, Module] = {}
-    for f in files:
-        mod = scan(f.stem if f.suffix else f.name, f.read_text(), names, str(f))
+    for f in fs:
+        mod = scan(f.stem, f.read_text(), names, str(f))
+        mod.folder = f.relative_to(root).parent.parts
         found[mod.name] = mod
     return found
 
 
-def scan(name: str, source: str, names: set[str], filename: str = "<source>") -> Module:
-    """One module: its summary, its imports of the harness's own ``names``, and what in it starts
-    an outside program or imports by name at run time."""
+def layout_errors(root: Path | None = None) -> list[str]:
+    """What the tree breaks of ADR-0006: two modules with one name, a package without its
+    ``__init__.py``, or an ``__init__.py`` that is not empty."""
+    root = BIN if root is None else root
+    errs, seen = [], {}
+    for f in files(root):
+        rel = f.relative_to(root).as_posix()
+        if f.stem in seen:
+            errs.append(f"two modules are named {f.stem}: {seen[f.stem]} and {rel}")
+        seen.setdefault(f.stem, rel)
+    packages: set[Path] = set()
+    for f in files(root):
+        rel = f.parent.relative_to(root)
+        while rel != Path("."):
+            packages.add(rel)
+            rel = rel.parent
+    for d in sorted(packages):
+        init = root / d / "__init__.py"
+        rel = (d / "__init__.py").as_posix()
+        if not init.exists():
+            errs.append(f"{rel} is missing: each package has one, empty")
+        elif init.read_text().strip():
+            errs.append(f"{rel} is not empty: a package holds no code (ADR-0006)")
+    return errs
+
+
+def scan(name: str, source: str, names: set[str] | dict[str, str], filename: str = "<source>") -> Module:
+    """One module: its summary, its imports of the harness's own modules, and what in it starts an
+    outside program or imports by name at run time. ``names`` maps each dotted name a module is
+    imported by to that module's own name (a set: each name is both)."""
+    names = dict(names) if isinstance(names, dict) else {n: n for n in names}
     tree = ast.parse(source, filename)
     doc = (ast.get_docstring(tree) or "").strip()
     mod = Module(name, " ".join(doc.split("\n\n")[0].split()))
@@ -189,10 +251,14 @@ def scan(name: str, source: str, names: set[str], filename: str = "<source>") ->
             mod.spawns.add(f"os.{node.attr}")
         elif isinstance(node, ast.Name) and node.id == "__import__":
             mod.dynamic.add("__import__")
+        if isinstance(node, ast.ImportFrom) and node.level > 0:
+            mod.relative = True
+            continue
         if isinstance(node, ast.Import):
-            targets = [a.name.split(".")[0] for a in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            targets = [node.module.split(".")[0]]
+            targets = [names.get(a.name, a.name.split(".")[0]) for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            own = [names[f"{node.module}.{a.name}"] for a in node.names if f"{node.module}.{a.name}" in names]
+            targets = own or [names.get(node.module, node.module.split(".")[0])]
             if node.module == "os":
                 mod.spawns |= {f"os.{a.name}" for a in node.names if SPAWN_OS.match(a.name)}
             if node.module == "concurrent.futures":
@@ -200,7 +266,7 @@ def scan(name: str, source: str, names: set[str], filename: str = "<source>") ->
         else:
             continue
         for t in targets:
-            if t in names and t != mod.name:
+            if t in names.values() and t != mod.name:
                 (mod.lazy if id(node) in nested else mod.top).add(t)
             elif t in SPAWN_MODULES:
                 mod.spawns.add(t)
@@ -210,14 +276,52 @@ def scan(name: str, source: str, names: set[str], filename: str = "<source>") ->
         for node in tree.body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) \
                     and any(isinstance(t, ast.Name) and t.id == DISPATCH_TABLE[1] for t in node.targets):
-                mod.lazy |= {v.value for v in node.value.values
-                             if isinstance(v, ast.Constant) and v.value in names and v.value != name}
+                mod.lazy |= {names[v.value] for v in node.value.values
+                             if isinstance(v, ast.Constant) and v.value in names and names[v.value] != name}
     mod.lazy -= mod.top
     return mod
 
 
-def layer_of(layers: list[tuple[str, str, list[str]]] | None = None) -> dict[str, int]:
-    return {m: i for i, (_, _, ms) in enumerate(layers or LAYERS) for m in ms}
+def places(mods: dict[str, Module]) -> tuple[Placed, Placed, list[str]]:
+    """Each layer and group with its modules, read from the folders and ``ROOT``; and what in the
+    tree has no place."""
+    layer_dir = {d: k for k, _, d in LAYERS if d}
+    group_dir = {(k, d): t for k, t, d in GROUPS}
+    root = {m: (k, g) for k, g, ms in ROOT for m in ms}
+    where: dict[str, tuple[str, str | None]] = {}
+    errs = []
+    for m, (k, g) in root.items():
+        if m not in mods:
+            errs.append(f"ROOT lists {m}, which does not exist")
+        elif mods[m].folder:
+            errs.append(f"ROOT lists {m}, which sits in {'/'.join(mods[m].folder)}/: delete it")
+        else:
+            where[m] = (k, g)
+    for m in sorted(mods):
+        folder = mods[m].folder
+        if not folder:
+            if m not in root:
+                errs.append(f"{m} sits at the root of bin/ but is not in ROOT: move it into its "
+                            "group's folder")
+            continue
+        k = layer_dir.get(folder[0])
+        g = group_dir.get((k, folder[1])) if k and len(folder) == 2 else None
+        if g is None:
+            errs.append(f"{m} sits in {'/'.join(folder)}/, which is no layer and group folder")
+        else:
+            where[m] = (k, g)
+    layers = [(k, t, [m for m in where if where[m][0] == k]) for k, t, _ in LAYERS]
+    groups = [(k, t, [m for m in where if where[m] == (k, t)]) for k, t, _ in GROUPS]
+    return layers, groups, errs
+
+
+def placed(mods: dict[str, Module]) -> tuple[Placed, Placed]:
+    layers, groups, _ = places(mods)
+    return layers, groups
+
+
+def layer_of(layers: Placed) -> dict[str, int]:
+    return {m: i for i, (_, _, ms) in enumerate(layers) for m in ms}
 
 
 def components(graph: dict[str, set[str]]) -> list[list[str]]:
@@ -278,9 +382,13 @@ def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | No
           outside_exceptions: list[tuple[str, int]] | None = None) -> list[str]:
     """Every way the code breaks the layer rule, beyond the listed exceptions; empty when it keeps it."""
     outside_exceptions = OUTSIDE_EXCEPTIONS if outside_exceptions is None else outside_exceptions
-    layers = LAYERS if layers is None else layers
+    if layers is None:
+        layers, found, errs = places(mods)
+        if errs:
+            return errs
+        groups = found if groups is None else groups
+    groups = placed(mods)[1] if groups is None else groups
     exceptions = EXCEPTIONS if exceptions is None else exceptions
-    groups = GROUPS if groups is None else groups
     group_imports = GROUP_IMPORTS if group_imports is None else group_imports
     lay = layer_of(layers)
     errs = [f"module {m} has no layer in LAYERS" for m in sorted(set(mods) - set(lay))]
@@ -331,6 +439,8 @@ def check(mods: dict[str, Module], layers: list[tuple[str, str, list[str]]] | No
             errs.append(f"EXCEPTIONS lists {a} → {b}, but {a} no longer imports {b}: delete it")
         elif lay[a] - lay[b] == 1 or (lay[b] == lay[a] and not reaches(graph, b, a)):
             errs.append(f"EXCEPTIONS lists {a} → {b}, which no longer breaks the rule: delete it")
+    errs += [f"{m} has a relative import: imports are absolute (ADR-0006)"
+             for m, mod in sorted(mods.items()) if mod.relative]
     return errs + outside(mods, outside_exceptions)
 
 
@@ -349,13 +459,13 @@ def outside(mods: dict[str, Module], exceptions: list[tuple[str, int]]) -> list[
     return errs
 
 
-def ordered(mods: dict[str, Module]) -> list[str]:
+def ordered(mods: dict[str, Module], layers: Placed) -> list[str]:
     """Layer by layer, lowest first; inside a layer, a module after the ones it imports at module
     level (that graph has no cycle), else by name. Then every import that keeps to the layers sits
     below the matrix diagonal, and a mark above it is an upward or back import."""
-    lay = layer_of()
+    lay = layer_of(layers)
     out: list[str] = []
-    for i, (_, _, ms) in enumerate(LAYERS):
+    for i, (_, _, ms) in enumerate(layers):
         left = set(ms)
         while left:
             ready = sorted(m for m in left
@@ -392,19 +502,19 @@ def mermaid_links(links: list[tuple[str, str, int, int, bool]]) -> list[str]:
     return lines
 
 
-def group_of() -> dict[str, str]:
-    return {m: title for _, title, ms in GROUPS for m in ms}
+def group_of(groups: Placed) -> dict[str, str]:
+    return {m: title for _, title, ms in groups for m in ms}
 
 
-def overview(mods: dict[str, Module]) -> list[str]:
+def overview(mods: dict[str, Module], layers: Placed, groups: Placed) -> list[str]:
     """The layers, highest first, each a box with its groups stacked inside and its modules in
     them; one arrow per pair of layers that the code links. Red: it skips a layer or goes up."""
-    lay = layer_of()
+    lay = layer_of(layers)
     lines = ["```mermaid", "flowchart TB"]
     stack: list[str] = []
-    for i in reversed(range(len(LAYERS))):
-        k, title, ms = LAYERS[i]
-        mine = [(f"{k}_{n}", g, gms) for n, (gk, g, gms) in enumerate(GROUPS) if gk == k]
+    for i in reversed(range(len(layers))):
+        k, title, ms = layers[i]
+        mine = [(f"{k}_{n}", g, gms) for n, (gk, g, gms) in enumerate(groups) if gk == k]
         lines.append(f'  subgraph {k}["{title}"]')
         if mine:
             lines.append("    direction TB")
@@ -418,7 +528,7 @@ def overview(mods: dict[str, Module]) -> list[str]:
         lines.append("  end")
     pairs = sorted({(lay[m], lay[t]) for m, t, _ in edges(mods) if lay[m] != lay[t]},
                    key=lambda p: (-p[0], -p[1]))
-    lines += [f"  {LAYERS[a][0]} --> {LAYERS[b][0]}" for a, b in pairs]
+    lines += [f"  {layers[a][0]} --> {layers[b][0]}" for a, b in pairs]
     red = [n for n, (a, b) in enumerate(pairs) if b > a or a - b > 1]
     lines += stack
     if red:
@@ -426,28 +536,28 @@ def overview(mods: dict[str, Module]) -> list[str]:
     return lines + ["```"]
 
 
-def described(mods: dict[str, Module]) -> list[str]:
+def described(mods: dict[str, Module], layers: Placed, groups: Placed) -> list[str]:
     """One row per layer, highest first, and one per group under it; *Imports from* is read from
     the code: the layers a layer imports, the groups a group imports."""
-    lay, grp = layer_of(), group_of()
-    where = {m: grp.get(m, LAYERS[lay[m]][1]) for m in mods}
-    layer_of_key = {k: i for i, (k, _, _) in enumerate(LAYERS)}
+    lay, grp = layer_of(layers), group_of(groups)
+    where = {m: grp.get(m, layers[lay[m]][1]) for m in mods}
+    layer_of_key = {k: i for i, (k, _, _) in enumerate(layers)}
 
     def uses(members: set[str], by_layer: bool) -> str:
-        hit = {(LAYERS[lay[t]][1] if by_layer else where[t])
+        hit = {(layers[lay[t]][1] if by_layer else where[t])
                for m in members for t in mods[m].top | mods[m].lazy}
         rank = {t: (-i, n) for n, (i, t) in enumerate(
-            [(i, t) for i, (_, t, _) in enumerate(LAYERS)]
-            + [(layer_of_key[k], g) for k, g, _ in GROUPS])}
+            [(i, t) for i, (_, t, _) in enumerate(layers)]
+            + [(layer_of_key[k], g) for k, g, _ in groups])}
         return ", ".join(sorted(hit, key=rank.__getitem__)) or "–"
 
     lines = ["| Layer · group | Holds | A module belongs here when | Imports from (today) |",
              "|---|---|---|---|"]
-    for i in reversed(range(len(LAYERS))):
-        k, title, ms = LAYERS[i]
+    for i in reversed(range(len(layers))):
+        k, title, ms = layers[i]
         holds, when = DESCRIPTIONS.get(title, ("", ""))
         lines.append(f"| **{title}** | {holds} | {when} | {uses(set(ms), True)} |")
-        for gk, g, gms in GROUPS:
+        for gk, g, gms in groups:
             if gk == k:
                 holds, when = DESCRIPTIONS.get(g, ("", ""))
                 lines.append(f"| ↳ {g} | {holds} | {when} | {uses(set(gms), False)} |")
@@ -455,10 +565,11 @@ def described(mods: dict[str, Module]) -> list[str]:
 
 
 def render(mods: dict[str, Module]) -> str:
-    lay = layer_of()
-    grp = group_of()
-    key = {i: k for i, (k, _, _) in enumerate(LAYERS)}
-    short = {i: t for i, (_, t, _) in enumerate(LAYERS)}
+    layers, groups = placed(mods)
+    lay = layer_of(layers)
+    grp = group_of(groups)
+    key = {i: k for i, (k, _, _) in enumerate(layers)}
+    short = {i: t for i, (_, t, _) in enumerate(layers)}
     listed = {(a, b) for a, b, _ in EXCEPTIONS}
     all_edges = edges(mods)
     importers: dict[str, set[str]] = {m: set() for m in mods}
@@ -490,11 +601,11 @@ def render(mods: dict[str, Module]) -> str:
         "## Layers",
         "",
     ]
-    lines += overview(mods)
+    lines += overview(mods, layers, groups)
     lines += ["", "An arrow means the upper layer imports from the lower one. Red: it skips a layer or",
               "goes up, which only a known exception may do. Groups are for reading; the rule does",
               "not see them.", ""]
-    lines += described(mods)
+    lines += described(mods, layers, groups)
     lines += ["", "## Each layer", "",
               "Each layer's modules sit in their groups. Arrows inside the box are imports between the",
               "layer's own modules, except those into a hub (`clock`, `globs`): a hub is a note naming",
@@ -504,7 +615,7 @@ def render(mods: dict[str, Module]) -> str:
               "fast). Dotted: all of them are inside a function. Red: the arrow skips a layer or points",
               "up, or, inside a layer, it is a known exception.", ""]
 
-    for i, (k, title, ms) in enumerate(LAYERS):
+    for i, (k, title, ms) in enumerate(layers):
         if len(ms) < 2:
             continue
         inner = [(m, t, top) for m, t, top in all_edges if lay[m] == i and lay[t] == i]
@@ -520,7 +631,7 @@ def render(mods: dict[str, Module]) -> str:
         out = [(i, lay[t], top) for m, t, top in all_edges if lay[m] == i and lay[t] != i]
         lines += [f"### {short[i]}", "", "```mermaid", "flowchart TB",
                   f'  subgraph {k}["{short[i]}"]']
-        mine = [(g, gms) for gk, g, gms in GROUPS if gk == k]
+        mine = [(g, gms) for gk, g, gms in groups if gk == k]
         if mine:
             lines.append("    direction TB")
             for n, (g, gms) in enumerate(mine):
@@ -529,7 +640,7 @@ def render(mods: dict[str, Module]) -> str:
                 lines += [f"      {node(m)}" for m in gms]
                 lines.append("    end")
         else:
-            lines += [f"    {node(m)}" for m in ordered(mods) if m in ms]
+            lines += [f"    {node(m)}" for m in ordered(mods, layers) if m in ms]
         lines.append("  end")
         targets = sorted({b for _, b, _ in out})
         lines += [f'  {key[b]}(["{short[b]}"])' for b in targets]
@@ -542,7 +653,7 @@ def render(mods: dict[str, Module]) -> str:
             lines.append(f"  linkStyle {','.join(map(str, red))} stroke:#d33,stroke-width:2px")
         lines += ["```", ""]
 
-    order = ordered(mods)
+    order = ordered(mods, layers)
     pos = {m: n for n, m in enumerate(order, 1)}
     lines += ["## Import matrix", "",
               "Row imports column: `●` at module level, `○` inside a function only. Rows and columns",
@@ -619,7 +730,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args(argv)
     mods = modules()
-    errs = check(mods)
+    errs = layout_errors() + check(mods)
     if errs:
         print("\n".join(f"module_view: {e}" for e in errs), file=sys.stderr)
         return 1
