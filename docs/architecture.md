@@ -92,7 +92,7 @@ not see them.
 |---|---|---|---|
 | **Entry** | `h`: sets up the module path and hands the verb to Commands. The hooks enter by their own shims in `.claude/hooks/`, each importing its module directly. | It is the one command line people, skills and the permission rule call. | Commands |
 | **Commands** | One module per `h` verb or hook, each doing one job, in groups that each import only the groups below them. | A person, a skill or a hook asks for it by name. | Commands, Core |
-| ↳ Dispatch | `verbs`: the table from each `h` verb to the command that runs it, and config loading. | It routes a verb to the command that runs it. Checked: it may import any Commands group. | Many tickets, Run a ticket, Review and close, Hooks, Records |
+| ↳ Dispatch | `verbs`: the table from each `h` verb to the command that runs it, and config loading. | It routes a verb to the command that runs it. Checked: it may import any Commands group. | Many tickets, Run a ticket, Review and close, Gates, Hooks, Records |
 | ↳ Many tickets | Runs that drive several tickets or sessions; the only modules that know workers, slots and the lead session; and `configcmd`, which checks every config section, the fleet's among them. | It coordinates more than one ticket or session. Checked: it imports any group but Dispatch and Hooks. | Many tickets, Run a ticket, Review and close, Gates, Records, Rules, Ports, Tools |
 | ↳ Run a ticket | Setting a ticket up and keeping its records: the ticket file and its tracker mirror, preflight, the state and signal command lines, the retro summary, the generated settings. | It starts, records or inspects one ticket's run, outside the gates and the review. Checked: it imports only Run a ticket and Review and close. | Review and close, Records, Rules, Ports, Tools |
 | ↳ Review and close | The cross-family review and its canary, reviewer verdicts, the audit of a run's claims, status changes, and asking the human. | It judges a finished change or moves a ticket's status. Checked: it imports only Review and close and Gates. | Review and close, Gates, Records, Rules, Ports, Tools |
@@ -226,15 +226,26 @@ flowchart TB
   review --> lenses
   review --> status
   status --> audit
+  verbs -.-> actrace
+  verbs -.-> audit
   verbs -.-> canary
+  verbs -.-> commit
   verbs -.-> configcmd
+  verbs -.-> cycle
+  verbs -.-> fleet
+  verbs -.-> gate
   verbs -.-> guard
+  verbs -.-> mutant
   verbs -.-> preflight
+  verbs -.-> quiet
   verbs -.-> render
   verbs -.-> retro
+  verbs -.-> review
+  verbs -.-> scopecheck
   verbs -.-> signalcmd
   verbs -.-> statecmd
   verbs -.-> status
+  verbs -.-> ticket
   verbs -.-> verdict
   L1 -->|"109 + 7 in fn"| L0
 ```
@@ -290,7 +301,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 40 | `preflight` | 1 |   | ● | ● | ● |   | ● |   |   |   |   |   |   |   |   |   | ● |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   | ╲ |   |   |   |   |   |
 | 41 | `cycle` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   | ● | ● | ╲ |   |   |   |   |
 | 42 | `ticket` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |
-| 43 | `verbs` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ○ |   |   | ○ | ○ |   |   |   |   |   |   | ○ | ○ | ○ |   | ○ | ○ | ○ |   |   | ╲ | ○ |   |
+| 43 | `verbs` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ○ | ○ |   | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ╲ | ○ |   |
 | 44 | `verdict` | 1 | ● |   | ○ | ● |   |   |   |   |   | ○ |   |   |   |   |   |   | ○ | ○ |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |
 | 45 | `h` | 2 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |
 
@@ -319,28 +330,28 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `tracker` | Core · Ports | Where tickets are mirrored, per ``[tracker] kind``: ``local``/``none`` (the ticket file is the record) · ``github`` (``gh``) · ``linear-mcp`` (no CLI: the block is printed for the MCP). | proc | configcmd, fleet, ticket |
 | `ask` | Commands · Review and close | Asking the human: record a human pause (GLOSSARY), with the arbiter's advice or why there is none. | clock, forge, pause, scan, signals, state | review |
 | `context` | Commands · Hooks | Context hooks: compaction made safe and countable, context size measured. | handoff, receipt, signals, state, config\* | – |
-| `fleet` | Commands · Many tickets | The fleet: several ``/ticket-run`` workers under one lead session (``/fleet``). | clock, config, forge, handoff, pause, proc, runs, scan, scope, sessions, signals, state, tracker | configcmd |
+| `fleet` | Commands · Many tickets | The fleet: several ``/ticket-run`` workers under one lead session (``/fleet``). | clock, config, forge, handoff, pause, proc, runs, scan, scope, sessions, signals, state, tracker | configcmd, verbs |
 | `guard` | Commands · Hooks | Path policy for write tools, plus the one Bash check. The PreToolUse hook is a shim over ``main``. | scope, config\*, signals\* | verbs |
 | `lenses` | Commands · Review and close | The review's sessions, one call per caller: ``review`` for ``h review``, ``run_lenses`` for the canary. | config, forge, proc, scan | canary, review |
-| `mutant` | Commands · Gates | ``h mutant``: show that a pin can fail. Apply a saved break in a throwaway worktree, run the test. | acrun, gates, globs, handoff, proc, state | – |
+| `mutant` | Commands · Gates | ``h mutant``: show that a pin can fail. Apply a saved break in a throwaway worktree, run the test. | acrun, gates, globs, handoff, proc, state | verbs |
 | `render` | Commands · Run a ticket | Generate ``.claude/settings.json`` from ``config.toml`` so the two never drift. | – | verbs |
 | `retro` | Commands · Run a ticket | ``h signal summary``: the counts and pairings ``/harness-retro`` reads first, as JSON. | clock, pause, signals | verbs |
-| `scopecheck` | Commands · Gates | Gate G0-scope: every file the branch changes must be inside the ticket's scope. | gates, proc, scope, signals, state | gate |
-| `gate` | Commands · Gates | The configured gates that are not G0: G0b (other tests of every touched area), G2 (the full local gate) and the security scanners that feed security-reviewer. | gates, globs, proc, production, runs, scopecheck, signals, state | actrace, commit, quiet |
-| `actrace` | Commands · Gates | Gate G0: mechanical AC→test traceability, the loop's cheapest stop condition. | acrun, gate, gates, globs, proc, runs, scope, state | audit, commit, configcmd |
-| `audit` | Commands · Review and close | ``h audit``: check a ticket run's claims against what the harness itself recorded. | actrace, clock, gates, proc, production, proofs, scope, signals, state | status |
-| `commit` | Commands · Gates | The only commit path of an armed run: run every check, commit only if all are green. | actrace, gate, globs, proc, runs, scope, signals, state | – |
-| `quiet` | Commands · Gates | ``h quiet``: run a noisy command, keep its full log on disk, print only what a decision needs. | gate, proc, runs | – |
+| `scopecheck` | Commands · Gates | Gate G0-scope: every file the branch changes must be inside the ticket's scope. | gates, proc, scope, signals, state | gate, verbs |
+| `gate` | Commands · Gates | The configured gates that are not G0: G0b (other tests of every touched area), G2 (the full local gate) and the security scanners that feed security-reviewer. | gates, globs, proc, production, runs, scopecheck, signals, state | actrace, commit, quiet, verbs |
+| `actrace` | Commands · Gates | Gate G0: mechanical AC→test traceability, the loop's cheapest stop condition. | acrun, gate, gates, globs, proc, runs, scope, state | audit, commit, configcmd, verbs |
+| `audit` | Commands · Review and close | ``h audit``: check a ticket run's claims against what the harness itself recorded. | actrace, clock, gates, proc, production, proofs, scope, signals, state | status, verbs |
+| `commit` | Commands · Gates | The only commit path of an armed run: run every check, commit only if all are green. | actrace, gate, globs, proc, runs, scope, signals, state | verbs |
+| `quiet` | Commands · Gates | ``h quiet``: run a noisy command, keep its full log on disk, print only what a decision needs. | gate, proc, runs | verbs |
 | `signalcmd` | Commands · Run a ticket | ``h signal emit\|resolve\|tail``: the command line of the signal store (ADR-0005, move 3). | signals | verbs |
 | `statecmd` | Commands · Run a ticket | ``h state …``: the command line of the ticket state (ADR-0005, move 2). | signals, state | verbs |
 | `status` | Commands · Review and close | ``h state set-status``: move a ticket's status once the target's preconditions hold (ADR-0003). | audit, receipt, signals, state | cycle, review, verbs |
-| `review` | Commands · Review and close | Cross-family PR review for ``/ticket-pr-review``: the mechanical part, so judgement is never trusted for what a script can do. | ask, clock, config, forge, handoff, lenses, pause, proc, receipt, scan, signals, state, status | canary, configcmd, preflight |
+| `review` | Commands · Review and close | Cross-family PR review for ``/ticket-pr-review``: the mechanical part, so judgement is never trusted for what a script can do. | ask, clock, config, forge, handoff, lenses, pause, proc, receipt, scan, signals, state, status | canary, configcmd, preflight, verbs |
 | `canary` | Commands · Review and close | The canary: do the lenses report a defect that is there? | lenses, proc, review, signals, state | verbs |
 | `configcmd` | Commands · Many tickets | ``h config``: is the config valid? ``h config show`` prints it as JSON. | acrun, actrace, config, fleet, review, scan, tracker | cycle, verbs |
 | `preflight` | Commands · Run a ticket | Refuse to start a run when the environment is wrong, before any tokens are spent. | config, globs, handoff, proc, review, sessions, state | cycle, verbs |
-| `cycle` | Commands · Many tickets | The unattended wrapper around ``/ticket-run``. Deliberately thin. | configcmd, preflight, sessions, signals, state, status | – |
-| `ticket` | Commands · Run a ticket | Tickets: read one, validate the format in code, mirror the approved spec to the tracker. | config, tracker | – |
-| `verbs` | Commands · Dispatch | The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4). | config, canary\*, configcmd\*, guard\*, preflight\*, render\*, retro\*, signalcmd\*, statecmd\*, status\*, verdict\* | h |
+| `cycle` | Commands · Many tickets | The unattended wrapper around ``/ticket-run``. Deliberately thin. | configcmd, preflight, sessions, signals, state, status | verbs |
+| `ticket` | Commands · Run a ticket | Tickets: read one, validate the format in code, mirror the approved spec to the tracker. | config, tracker | verbs |
+| `verbs` | Commands · Dispatch | The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4). | config, actrace\*, audit\*, canary\*, commit\*, configcmd\*, cycle\*, fleet\*, gate\*, guard\*, mutant\*, preflight\*, quiet\*, render\*, retro\*, review\*, scopecheck\*, signalcmd\*, statecmd\*, status\*, ticket\*, verdict\* | h |
 | `verdict` | Commands · Review and close | Review-agent verdicts: filed by the SubagentStop hook, required by the gates. | clock, handoff, config\*, proofs\*, signals\*, state\* | verbs |
 | `h` | Entry | The harness entry point: ``python3 .harness/bin/h <verb> …``. One entry point, one permission rule. | verbs | – |
 

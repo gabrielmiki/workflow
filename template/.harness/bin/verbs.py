@@ -1,9 +1,9 @@
 """The verb table behind ``h``: which module runs each ``h <verb>`` (ADR-0005, move 4).
 
 ``h`` (Entry) only sets up ``sys.path`` and calls :func:`main`; this module (Commands) loads the
-config, runs ``h selftest`` itself and hands every other verb to its command
-module. ``guard`` and ``subagent-stop`` are dispatched before any config is loaded, so the
-PreToolUse hook still decides when the config is broken.
+config, runs ``h selftest`` itself and hands every other verb to its command module through one
+table, :data:`COMMANDS`. ``guard`` and ``subagent-stop`` are dispatched before any config is
+loaded, so the PreToolUse hook still decides when the config is broken.
 """
 
 from __future__ import annotations
@@ -23,6 +23,20 @@ Verbs: config · state · signal · guard · render · selftest
        review (cross-family PR review) · quiet (run a noisy command, log it, print the decision lines)
        mutant (show that a pin fails on a saved broken variant) · audit (check the run's gate claims)
        fleet (parallel /ticket-run workers under one lead session)"""
+
+
+#: ``h <verb>`` → the command module whose ``main(cfg, rest)`` runs it. A two-word key is a
+#: sub-verb run by another module, which gets the arguments after the sub-verb.
+#: ``tools/module_view.py`` reads this table as imports, so the group order checks it.
+COMMANDS = {
+    "config": "configcmd",
+    "state": "statecmd", "state set-status": "status",
+    "signal": "signalcmd", "signal summary": "retro",
+    "review": "review", "review canary": "canary",
+    "render": "render", "trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
+    "verdict": "verdict", "ticket": "ticket", "gate": "gate", "cycle": "cycle",
+    "quiet": "quiet", "mutant": "mutant", "audit": "audit", "fleet": "fleet",
+}
 
 
 def _cfg():
@@ -56,45 +70,19 @@ def main(argv: list[str]) -> int:
         suite = unittest.defaultTestLoader.discover(str(root), top_level_dir=str(root))
         result = unittest.TextTestRunner(verbosity=1 if "-q" in rest else 2).run(suite)
         return 0 if result.wasSuccessful() else 1
-    if verb == "state":
-        if rest[:1] == ["set-status"]:
-            import status
-
-            return status.main(_cfg(), rest[1:])
-        import statecmd
-
-        return statecmd.main(_cfg(), rest)
-    if verb == "signal":
-        if rest[:1] == ["summary"]:
-            import retro
-
-            return retro.main(_cfg(), rest[1:])
-        import signalcmd
-
-        return signalcmd.main(_cfg(), rest)
-    if verb == "review" and rest[:1] == ["canary"]:
-        import canary
-
-        return canary.main(_cfg(), rest[1:])
-    if verb == "preflight":
+    if verb == "preflight":  # its config errors come from configcmd, which preflight may not import
         import configcmd
         import preflight
 
         cfg = _cfg()
         return preflight.main(cfg, rest, configcmd.section_errors(cfg))
-    if verb == "render":
-        import render
-
-        return render.main(_cfg(), rest)
-    modules = {"config": "configcmd", "trace": "actrace", "commit": "commit", "scopecheck": "scopecheck",
-               "verdict": "verdict",
-               "ticket": "ticket", "gate": "gate", "cycle": "cycle",
-               "review": "review", "quiet": "quiet", "mutant": "mutant", "audit": "audit",
-               "fleet": "fleet"}
-    if verb in modules:
+    sub = f"{verb} {rest[0]}" if rest else None
+    key = sub if sub in COMMANDS else verb
+    if key in COMMANDS:
         import importlib
 
-        return importlib.import_module(modules[verb]).main(_cfg(), rest)
+        args = rest[1:] if key == sub else rest
+        return importlib.import_module(COMMANDS[key]).main(_cfg(), args)
 
     print(f"h: unknown verb {verb!r}\n\n{USAGE}", file=sys.stderr)
     return 2
