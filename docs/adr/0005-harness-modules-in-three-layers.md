@@ -46,8 +46,8 @@ No import skips a layer, and no module is exempt.
     `gates` and `production` stay in Records, where their code is, until they become pure rules
     (#53, #52).
     *Amended (#50):* only `proc` starts an outside program. A port names the program and its
-    arguments; `proc` runs it. Checked by `module_view` (`OUTSIDE_ALLOWED`), with a list of the
-    modules not moved yet that may only shrink (`OUTSIDE_EXCEPTIONS`); only `verbs` imports a
+    arguments; `proc` runs it. Checked by `module_view` (`OUTSIDE_ALLOWED`); the list of
+    modules not moved yet (`OUTSIDE_EXCEPTIONS`) is empty and stays so; only `verbs` imports a
     module by name at run time, the one import the checks cannot see.
   - **Commands:** Dispatch (`verbs`) may import any group; then Many tickets, Run a ticket,
     Review and close, Gates, each importing only itself and the groups after it; Hooks imports

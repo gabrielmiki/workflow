@@ -19,20 +19,17 @@ from the current directory, with no shell; for a compound command pass
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 
 import gate
+import proc
 import runs
 
 
 def run(cfg, label: str, command: list[str]) -> int:
     with runs.running(cfg, label) as run:
-        try:
-            done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 — the caller's argv
-            rc, output = done.returncode, (done.stdout or "") + (done.stderr or "")
-        except OSError as exc:
-            rc, output = 127, f"h quiet: cannot run {command[0]!r}: {exc}\n"
+        res = proc.run(command)  # the caller's argv, no shell
+        rc, output = res.rc, (f"h quiet: {res.stderr}\n" if res.missing else res.out)
         run.rc = rc
     gate.record_slow_run(cfg, run)
     print(runs.report(cfg, label, rc, output))

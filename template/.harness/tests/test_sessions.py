@@ -2,6 +2,7 @@ import json
 import os
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +22,19 @@ class ClaudeCodeCommands(unittest.TestCase):
             self.agent.headless("/ticket-run T-1", permission_mode="acceptEdits", max_turns=9, settings_path="/s.json"),
             ["claude", "-p", "/ticket-run T-1", "--permission-mode", "acceptEdits", "--max-turns", "9",
              "--settings", "/s.json"])
+
+    def test_run_headless_runs_the_session_with_stdin_closed_and_returns_its_rc(self):
+        script = self.root / "agent.py"
+        script.write_text("import json, os, sys\n"
+                          "json.dump({'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'cwd': os.getcwd()},"
+                          " open('seen.json', 'w'))\nsys.exit(7)\n")
+        agent = sessions.agent(shlex.join([sys.executable, str(script)]))
+        res = agent.run_headless("/ticket-run T-1", cwd=self.root, timeout=60, permission_mode="m",
+                                 max_turns=2, settings_path="s.json")
+        self.assertEqual((res.rc, res.timed_out, res.missing), (7, False, False))
+        seen = json.loads((self.root / "seen.json").read_text())
+        self.assertEqual(seen["argv"][:2], ["-p", "/ticket-run T-1"])
+        self.assertEqual((seen["stdin"], Path(seen["cwd"]).resolve()), ("", self.root.resolve()))
 
     def test_a_command_with_its_own_arguments_keeps_them(self):
         agent = sessions.agent("env X=1 claude")
