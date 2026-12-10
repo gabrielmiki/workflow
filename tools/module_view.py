@@ -80,8 +80,9 @@ HUBS = {"clock", "globs"}
 
 # What each layer and group holds, and when a module belongs there (ADR-0005).
 DESCRIPTIONS: dict[str, tuple[str, str]] = {
-    "Entry": ("`h`: sets up the module path and hands the verb to Commands.",
-              "It is the one command line the hooks and the permission rule call."),
+    "Entry": ("`h`: sets up the module path and hands the verb to Commands. The hooks enter by "
+              "their own shims in `.claude/hooks/`, each importing its module directly.",
+              "It is the one command line people, skills and the permission rule call."),
     "Commands": ("One module per `h` verb or hook, each doing one job, in groups that each import "
                  "only the groups below them.",
                  "A person, a skill or a hook asks for it by name."),
@@ -106,7 +107,9 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                      "the fleet's among them.",
                      "It coordinates more than one ticket or session. Checked: it imports any "
                      "group but Dispatch and Hooks."),
-    "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks.",
+    "Hooks": ("What Claude Code's hooks run: the write guard, and the compaction and context hooks. "
+              "Each hook's shim in `.claude/hooks/` imports its module directly, not through `h`; "
+              "`verdict` (SubagentStop) is a hook too but sits in Review and close.",
               "A hook calls it, and it must stay cheap to import. Checked: it imports only other "
               "hooks."),
     "Core": ("What the commands work with, in four groups: each imports only the groups below "
