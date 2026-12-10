@@ -1,0 +1,6 @@
+# >>> harness (install.py)
+# Signals PRs only append: a local merge keeps both sides (GitHub's update button does not).
+work/signals/signals.jsonl merge=union
+# A follow-up for another ticket is appended to its comments file, never written into it.
+work/tickets/comments/*.md merge=union
+# <<< harness

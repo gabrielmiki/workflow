@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ticket-pr-review v2: one lens's output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "lens",
+    "reviewed_sha",
+    "complete",
+    "incomplete_reason",
+    "packet_nonce",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1"
+      ]
+    },
+    "lens": {
+      "type": "string",
+      "enum": [
+        "security",
+        "requirements",
+        "architecture",
+        "test-coverage",
+        "regression",
+        "performance"
+      ]
+    },
+    "reviewed_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "false if the lens could not review its whole packet. false = blocked, never 'no findings'."
+    },
+    "incomplete_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
+    },
+    "packet_nonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "Read receipt: the 32-hex value on the LAST line of your packet (`packet-nonce: ...`), copied exactly."
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "category",
+          "rule_id",
+          "file",
+          "line",
+          "title",
+          "evidence",
+          "confidence",
+          "confirmed_by"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "major",
+              "minor"
+            ],
+            "description": "blocking = must not merge as is; major = a real defect; minor = safe to defer."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "correctness",
+              "security",
+              "isolation",
+              "critical_path",
+              "data_loss",
+              "test_gap",
+              "scope",
+              "reliability",
+              "performance",
+              "maintainability"
+            ],
+            "description": "Categories listed in the project's review.always_escalate always go to the human."
+          },
+          "rule_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "confirmed_by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

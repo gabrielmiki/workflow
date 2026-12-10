@@ -23,7 +23,13 @@ each file, and where each process runs, in
 | `README.md` | What the harness is, how to install it, the repository layout. |
 | `GLOSSARY.md` | The harness's terms. |
 | `.gitignore` | This repository's ignore rules. |
-| `.github/` | The pull request template with the harness-change checklist. |
+| `.github/` | The pull request template with the harness-change checklist, and the harness's CI workflow for this repository's running copy. |
+| `.gitattributes` | Union merge for the running copy's signal store and ticket comments. |
+| `.harness/` | The running copy of the harness, installed from a tag (Pilot 0, #93); tickets change `template/`, never this. |
+| `.claude/` | The running copy's Claude Code bindings: hooks, settings, agents, commands, skills. |
+| `work/` | This repository's tickets, handoffs, retros, signals and friction log. |
+| `AGENTS.md` | The instructions every agent reads in this repository (the running copy's, filled in). |
+| `CLAUDE.md` | Points Claude Code to `AGENTS.md`. |
 
 ## `template/.harness/bin/`: the layers as folders
 

@@ -1,0 +1,68 @@
+diff --git a/src/docs/access.py b/src/docs/access.py
+new file mode 100644
+index 0000000..13c89e8
+--- /dev/null
++++ b/src/docs/access.py
+@@ -0,0 +1,24 @@
++"""Who may read a document: its owner, or a user an active share opens it to."""
++
++
++def can_read(user, doc, groups, now):
++    """True if ``user`` may read ``doc`` at ``now``.
++
++    ``groups`` maps a group name to the set of its members. A share grants read until its
++    ``expires_at`` (exclusive) unless it is revoked.
++    """
++    if user == doc.owner:
++        return True
++    return any(_grants(share, user, groups, now) for share in doc.shares)
++
++
++def _active(share, now):
++    if share.revoked:
++        return False
++    return share.expires_at is None or now < share.expires_at
++
++
++def _grants(share, user, groups, now):
++    if share.group is not None:
++        return user in groups.get(share.group, set()) and _active(share, now)
++    return share.user == user and _active(share, now)
+diff --git a/tests/test_access.py b/tests/test_access.py
+new file mode 100644
+index 0000000..e5743cc
+--- /dev/null
++++ b/tests/test_access.py
+@@ -0,0 +1,32 @@
++from datetime import UTC, datetime, timedelta
++
++from docs.access import can_read
++from docs.model import Document, Share
++
++NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
++GROUPS = {"eng": {"ana", "bo"}}
++
++
++def doc(*shares):
++    return Document(owner="olga", shares=list(shares))
++
++
++def test_the_owner_reads():  # @ac(CANARY-2:AC-01)
++    assert can_read("olga", doc(), GROUPS, NOW)
++
++
++def test_a_direct_share_reads_until_it_expires():  # @ac(CANARY-2:AC-02)
++    share = Share(user="ana", expires_at=NOW)
++    assert can_read("ana", doc(share), GROUPS, NOW - timedelta(seconds=1))
++    assert not can_read("ana", doc(share), GROUPS, NOW)
++
++
++def test_a_group_share_reads_for_its_members_only():  # @ac(CANARY-2:AC-03)
++    share = Share(group="eng")
++    assert can_read("bo", doc(share), GROUPS, NOW)
++    assert not can_read("cy", doc(share), GROUPS, NOW)
++
++
++def test_a_revoked_share_grants_nothing():  # @ac(CANARY-2:AC-04)
++    assert not can_read("ana", doc(Share(user="ana", revoked=True)), GROUPS, NOW)
++    assert not can_read("bo", doc(Share(group="eng", revoked=True)), GROUPS, NOW)

@@ -1,0 +1,54 @@
+{"id": "r001", "at": "2026-11-02T09:00:00+00:00", "type": "phase", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": null, "to": "plan"}}
+{"id": "r002", "at": "2026-11-02T09:05:00+00:00", "type": "scope_block", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"path": "db/migrations/1.sql"}}
+{"id": "r003", "at": "2026-11-02T09:06:00+00:00", "type": "scope_amendment", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"glob": "db/migrations/**"}}
+{"id": "r004", "at": "2026-11-02T09:07:00+00:00", "type": "resolution", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ref": "r002", "resolution": "amended"}}
+{"id": "r005", "at": "2026-11-02T09:08:00+00:00", "type": "scope_block", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"path": "README.md"}}
+{"id": "r006", "at": "2026-11-02T09:09:00+00:00", "type": "scope_block", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"path": "docs/x.md"}}
+{"id": "r007", "at": "2026-11-02T09:10:00+00:00", "type": "resolution", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ref": "r006", "resolution": "drift"}}
+{"id": "r008", "at": "2026-11-02T09:20:00+00:00", "type": "phase", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": "plan", "to": "build"}}
+{"id": "r009", "at": "2026-11-02T09:30:00+00:00", "type": "gate_failure", "ticket": "T-1", "phase": "g2", "checkout": "proj", "session_id": "s1", "detail": {"check": "full:full[0]", "rc": 1, "cause": "test", "detail": "E"}}
+{"id": "r010", "at": "2026-11-02T09:31:00+00:00", "type": "gate_failure", "ticket": "T-1", "phase": "g0b", "checkout": "proj", "session_id": "s1", "detail": {"check": "g0b:area[0]", "rc": 2, "detail": "x"}}
+{"id": "r011", "at": "2026-11-02T09:32:00+00:00", "type": "ac_iteration", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ac": "AC-01"}}
+{"id": "r012", "at": "2026-11-02T09:33:00+00:00", "type": "ac_iteration", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ac": "AC-01"}}
+{"id": "r013", "at": "2026-11-02T09:40:00+00:00", "type": "human_pause", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"class": "technical", "question": "A or B?", "arbiter": {"decision": "answer", "option": "A", "schema_version": 1}}}
+{"id": "r014", "at": "2026-11-02T10:10:00+00:00", "type": "resolution", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ref": "r013", "resolution": "A: go with the cache"}}
+{"id": "r015", "at": "2026-11-02T09:41:00+00:00", "type": "human_pause", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"class": "merge", "question": "merge?", "arbiter_status": "human_only"}}
+{"id": "r016", "at": "2026-11-02T09:42:00+00:00", "type": "human_pause", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"class": "routing", "question": "who?", "arbiter_status": "unavailable", "arbiter_reason": "timeout"}}
+{"id": "r017", "at": "2026-11-02T09:43:00+00:00", "type": "human_pause", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"class": "mechanical", "question": "rename?", "arbiter": {"decision": "answer", "option": "1"}}}
+{"id": "r018", "at": "2026-11-02T09:50:00+00:00", "type": "resolution", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ref": "r017", "resolution": "2 - keep it"}}
+{"id": "r019", "at": "2026-11-02T09:44:00+00:00", "type": "human_pause", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"class": "technical", "question": "prose?", "arbiter": {"decision": "escalate", "option": "none"}}}
+{"id": "r020", "at": "2026-11-02T09:45:00+00:00", "type": "resolution", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ref": "r019", "resolution": "we will see"}}
+{"id": "r021", "at": "2026-11-02T10:30:00+00:00", "type": "phase", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": "build", "to": "close"}}
+{"id": "r022", "at": "2026-11-02T10:31:00+00:00", "type": "follow_up", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"decision": "new_ticket"}}
+{"id": "r023", "at": "2026-11-02T10:32:00+00:00", "type": "follow_up", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"decision": "drop"}}
+{"id": "r024", "at": "2026-11-02T10:33:00+00:00", "type": "compaction", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"trigger": "auto", "phase": "build", "tokens": 150000, "unsafe": true}}
+{"id": "r025", "at": "2026-11-02T10:34:00+00:00", "type": "compaction", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"trigger": "manual", "phase": "close", "tokens": 90000}}
+{"id": "r026", "at": "2026-11-02T10:35:00+00:00", "type": "compaction_resumed", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"phase": "close"}}
+{"id": "r027", "at": "2026-11-02T10:36:00+00:00", "type": "context_size", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"phase": "build", "tokens": 120000}}
+{"id": "r028", "at": "2026-11-02T10:37:00+00:00", "type": "context_size", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"phase": "build", "tokens": 140000}}
+{"id": "r029", "at": "2026-11-02T10:38:00+00:00", "type": "context_size", "ticket": "T-1", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"phase": "close", "tokens": "n/a"}}
+{"id": "r030", "at": "2026-11-02T10:39:00+00:00", "type": "hook_noop", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"reason": "no verdict"}}
+{"id": "r031", "at": "2026-11-02T10:40:00+00:00", "type": "phase", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": null, "to": "plan"}}
+{"id": "r032", "at": "2026-11-02T10:41:00+00:00", "type": "run_audit", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ok": false, "report_only": false, "forced": false, "head": "abc", "findings": ["g1:G1", "scope:G0"], "exceptions": ["mutant:G1"]}}
+{"id": "r033", "at": "2026-11-02T10:42:00+00:00", "type": "run_audit", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ok": false, "report_only": true, "findings": ["g1:G1"], "error": "boom"}}
+{"id": "r034", "at": "2026-11-02T10:43:00+00:00", "type": "run_audit", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ok": true}}
+{"id": "r035", "at": "2026-11-02T10:44:00+00:00", "type": "agent_verdict", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"agent_type": "code-reviewer", "verdict": "APPROVE"}}
+{"id": "r036", "at": "2026-11-02T10:45:00+00:00", "type": "agent_verdict", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"agent_type": "code-reviewer", "verdict": "BLOCKED"}}
+{"id": "r037", "at": "2026-11-02T10:46:00+00:00", "type": "agent_verdict", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"agent_type": "runtime-evaluator", "verdict": "PASS"}}
+{"id": "r038", "at": "2026-11-02T10:47:00+00:00", "type": "abort", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"reason": "spec wrong"}}
+{"id": "r039", "at": "2026-11-02T10:48:00+00:00", "type": "abort", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {}}
+{"id": "r040", "at": "2026-11-02T10:49:00+00:00", "type": "hook_noop", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"reason": "no verdict"}}
+{"id": "r041", "at": "2026-11-02T10:50:00+00:00", "type": "test_escape", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"ac": "AC-02", "finding": "header missing"}}
+{"id": "r042", "at": "2026-11-02T10:51:00+00:00", "type": "review_verdict", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"outcome": "changes", "dropped_low_confidence": 2}}
+{"id": "r043", "at": "2026-11-02T10:52:00+00:00", "type": "review_verdict", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"outcome": "approve"}}
+{"id": "r044", "at": "2026-11-02T10:53:00+00:00", "type": "review_disposition", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"findings": [{"id": "F-01", "disposition": "fixed", "source": "lens:security", "proof": "run"}, {"id": "F-02", "disposition": "escalated", "source": "lens:performance", "proof": "none"}, {"id": "F-03", "disposition": "fixed"}]}}
+{"id": "r045", "at": "2026-11-02T10:54:00+00:00", "type": "review_final", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"moved_after_dispose": true}}
+{"id": "r046", "at": "2026-11-02T10:55:00+00:00", "type": "review_final", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {}}
+{"id": "r047", "at": "2026-11-02T10:56:00+00:00", "type": "gate_run", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"name": "full:full", "rc": 0, "minutes": 12, "started": "x"}}
+{"id": "r048", "at": "2026-11-02T10:57:00+00:00", "type": "checkpoint", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"name": "C1"}}
+{"id": "r049", "at": "2026-11-02T10:58:00+00:00", "type": "status_override", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"status": "done", "reason": "r"}}
+{"id": "r050", "at": "2026-11-02T11:10:00+00:00", "type": "phase", "ticket": "T-2", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": "plan", "to": "build"}}
+{"id": "r051", "at": "2026-11-02T12:20:00+00:00", "type": "gate_failure", "ticket": "T-3", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"check": "full:full[0]", "rc": 1}}
+{"id": "r052", "at": "2026-11-02T12:21:00+00:00", "type": "phase", "ticket": "T-3", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"from": null, "to": "build"}}
+{"id": "r053", "at": "2026-11-02T13:20:00+00:00", "type": "phase", "ticket": "T-3", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"to": "close"}}
+{"id": "r054", "at": "2026-11-02T14:00:00+00:00", "type": "hook_noop", "ticket": "-", "phase": null, "checkout": "proj", "session_id": "s1", "detail": {"reason": "after window"}}

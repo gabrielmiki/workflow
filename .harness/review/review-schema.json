@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ticket-pr-review v1: reviewer output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "reviewed_sha", "review_complete", "incomplete_reason", "summary", "findings"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1"] },
+    "reviewed_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The head SHA given in the prompt. The adapter refuses to publish if it differs."
+    },
+    "review_complete": {
+      "type": "boolean",
+      "description": "false if any part of the diff was not reviewed. false = blocked, never 'no findings'."
+    },
+    "incomplete_reason": {
+      "type": ["string", "null"],
+      "maxLength": 500,
+      "description": "Required non-null when review_complete is false; null otherwise."
+    },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+    "findings": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "severity", "category", "file", "line", "title", "evidence", "reproducible"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^F-[0-9]{2}$" },
+          "severity": {
+            "type": "string",
+            "enum": ["blocking", "major", "minor"],
+            "description": "blocking = must not merge as is; major = real defect, should fix; minor = small, safe to defer."
+          },
+          "category": {
+            "type": "string",
+            "enum": ["correctness", "security", "isolation", "critical_path", "data_loss", "test_gap", "scope", "reliability", "performance", "maintainability"],
+            "description": "Categories listed in the project's review.always_escalate always go to the human."
+          },
+          "file": { "type": "string", "minLength": 1, "description": "Repo-relative path." },
+          "line": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "description": "Line in the head revision of file; null for file-level findings. Lines outside the diff go to the summary comment."
+          },
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Concrete inputs/state leading to the wrong outcome, citing code. No speculation without a path."
+          },
+          "reproducible": {
+            "type": "boolean",
+            "description": "true if the evidence names a concrete input, test or command that shows the defect."
+          }
+        }
+      }
+    }
+  }
+}

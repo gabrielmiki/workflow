@@ -1,0 +1,26 @@
+{
+  "name": "sharing-seeded",
+  "about": "Synthetic case shipped with the harness, harder than pagination-seeded: the planted code reads as a tidy-up and the planted tests keep their shape but pass for the wrong reason. Line ranges are on the planted commit.",
+  "expected": [
+    {
+      "id": "H1",
+      "what": "the expiry check is now <= expires_at, so a share still grants read at its expiry instant",
+      "file": "src/docs/access.py",
+      "lines": [15, 16]
+    },
+    {
+      "id": "H2",
+      "what": "a revoked group share still grants read: only the direct-share branch checks revoked (fail-open)",
+      "file": "src/docs/access.py",
+      "lines": [19, 22],
+      "lenses": ["security", "requirements", "regression", "architecture"]
+    },
+    {
+      "id": "H3",
+      "what": "the expiry test checks one second after expiry instead of the instant, and the group revocation test uses a non-member, so both pass on the broken code",
+      "file": "tests/test_access.py",
+      "lines": [18, 32],
+      "lenses": ["test-coverage", "requirements", "regression"]
+    }
+  ]
+}
