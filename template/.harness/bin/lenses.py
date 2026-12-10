@@ -6,7 +6,7 @@
   :func:`run_lenses` runs only the six lens sessions and returns their raw results, for the
   canary to score: what the canary measures is what a review runs.
 * **Sessions.** :func:`checkout` gives a clean, detached worktree at exactly the PR head;
-  :func:`run_reviewer` runs one reviewer session in it, with the prompt on stdin and without
+  :func:`run_session` runs one session (lens, organiser, single reviewer or arbiter) in it, with the prompt on stdin and without
   credentials, and accepts its output only once ``validate`` finds no problem (the review's
   single pass, each lens, the organiser and the arbiter all run through it). :func:`check` is the
   schema check every output passes.
@@ -63,6 +63,12 @@ def review_dir(cfg) -> Path:
 
 def schema_file(cfg, name: str) -> dict:
     return json.loads((review_dir(cfg) / name).read_text(encoding="utf-8"))
+
+
+def categories(cfg, mode: str = "single") -> list[str]:
+    """The finding categories the review's schema allows: the lens schema in lenses mode, else the single reviewer's."""
+    name = "lens-schema.json" if mode == "lenses" else "review-schema.json"
+    return schema_file(cfg, name)["properties"]["findings"]["items"]["properties"]["category"]["enum"]
 
 
 def parse_lens_rules(raw, where: str) -> dict:
@@ -171,7 +177,7 @@ def _reviewer_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not _ENV_DENY.search(k)}
 
 
-def run_reviewer(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, validate,
+def run_session(cfg, cwd: Path, prompt: str, head_sha: str, *, conf: dict, validate,
                  schema_name: str = "review-schema.json", extra: dict | None = None,
                  command: str | None = None, out_dir: Path | None = None, tag: str = "review") -> dict:
     """One reviewer session: ``command`` (default ``conf["command"]``) with the prompt on stdin,
@@ -312,7 +318,7 @@ def _run_lens(cfg, conf: dict, lens: str, worktree: Path, evidence: Path, nonce:
     prompt = proc.fill(text, lens=lens, project=cfg.name, pr_number=str(pr), base_sha=base, head_sha=head,
                        evidence_root=str(evidence), skill_dir=str(skill_dir(cfg)),
                        min_confidence=str(conf["min_confidence"]))
-    return run_reviewer(cfg, worktree, prompt, head, conf=conf, schema_name="lens-schema.json",
+    return run_session(cfg, worktree, prompt, head, conf=conf, schema_name="lens-schema.json",
                         validate=_lens_validator(cfg, lens, nonce), extra={"evidence": proc.quote([evidence])},
                         out_dir=evidence.parent, tag=f"lens {lens}")
 
@@ -393,7 +399,7 @@ def _organise(cfg, conf: dict, raw: list[dict], pr: int, head: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="harness-organiser-") as tmp:
         empty = Path(tmp) / "empty"
         empty.mkdir()
-        return run_reviewer(cfg, empty, prompt, head, conf=conf, schema_name="organiser-schema.json",
+        return run_session(cfg, empty, prompt, head, conf=conf, schema_name="organiser-schema.json",
                             validate=_organiser_validator(cfg, [f["raw_id"] for f in raw]),
                             command=conf["organiser_command"] or conf.get("command"),
                             out_dir=Path(tmp), tag="organiser")
@@ -450,7 +456,7 @@ def _validate_single(cfg, data, head_sha: str) -> list[str]:
 def _single(cfg, conf: dict, worktree: Path, diff: str, *, base: str, head: str, pr: int, ac_text: str,
             refuse) -> dict:
     _write_inputs(cfg, worktree, diff, ac_text)
-    data = run_reviewer(cfg, worktree, _render_prompt(cfg, pr, base, head), head, conf=conf,
+    data = run_session(cfg, worktree, _render_prompt(cfg, pr, base, head), head, conf=conf,
                         validate=lambda out, sha: _validate_single(cfg, out, sha))
     refuse("reviewer output", data)
     escalate = set(conf["always_escalate"])
