@@ -142,8 +142,11 @@ OUTSIDE_ALLOWED = {"proc"}
 # Modules that still start one themselves: (module, the #50 PR that moves them). It only shrinks:
 # the check fails when a listed module no longer starts one.
 OUTSIDE_EXCEPTIONS: list[tuple[str, int]] = []
-# Who may import a module by name at run time, an import neither check can see.
+# Who may import a module by name at run time, an import neither check can see, except `verbs`'
+# `COMMANDS` table, which `scan` reads.
 DYNAMIC_ALLOWED = {"verbs"}
+# The dispatch table read as imports: (module, the module-level dict whose values name modules).
+DISPATCH_TABLE = ("verbs", "COMMANDS")
 
 # What starts an outside program: these modules, and these names in `os`.
 SPAWN_MODULES = {"subprocess", "pty", "multiprocessing"}
@@ -202,6 +205,12 @@ def scan(name: str, source: str, names: set[str], filename: str = "<source>") ->
                 mod.spawns.add(t)
             elif t == "importlib":
                 mod.dynamic.add(t)
+    if name == DISPATCH_TABLE[0]:
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) \
+                    and any(isinstance(t, ast.Name) and t.id == DISPATCH_TABLE[1] for t in node.targets):
+                mod.lazy |= {v.value for v in node.value.values
+                             if isinstance(v, ast.Constant) and v.value in names and v.value != name}
     mod.lazy -= mod.top
     return mod
 

@@ -186,6 +186,13 @@ class OutsideProgramCase(unittest.TestCase):
         self.assertEqual(self.outside(verbs="import importlib\n", gate="m = __import__('x')\n"),
                          ["gate imports at run time (__import__): only verbs may"])
 
+    def test_the_verbs_table_counts_as_imports(self):
+        src = 'COMMANDS = {"state": "statecmd", "state set-status": "status", "x": "nowhere"}\n'
+        mods = {name: module_view.scan(name, s, {"verbs", "statecmd", "status"})
+                for name, s in {"verbs": src, "other": src}.items()}
+        self.assertEqual(mods["verbs"].lazy, {"statecmd", "status"})
+        self.assertEqual(mods["other"].lazy, set())
+
     def test_the_real_list_names_only_modules_that_start_one(self):
         mods = module_view.modules()
         for m, pr in module_view.OUTSIDE_EXCEPTIONS:
