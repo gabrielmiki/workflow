@@ -755,10 +755,10 @@ class FourthRunFixes(FleetCase):
         self.write(".harness/config.toml", self.config_text.replace('include = [".env.test"]',
                                                                     'tool = "treehouse"\ninclude = [".env.test"]'))
         cfg = config.load(self.root)
-        real = fleet._run
-        fake = lambda argv, cwd=None: ((1, "error: failed to seed worktree 1") if argv[:2] == ["treehouse", "get"]  # noqa: E731
-                                       else real(argv, cwd))
-        with mock.patch.object(fleet, "_run", fake):
+        real = fleet.proc.run
+        seed_failed = fleet.proc.Run(1, "error: failed to seed worktree 1")
+        fake = lambda argv, **kw: seed_failed if argv[:2] == ["treehouse", "get"] else real(argv, **kw)  # noqa: E731
+        with mock.patch.object(fleet.proc, "run", fake):
             code, out = quiet(fleet.main, cfg, ["spawn", "T-1"])
         self.assertEqual(code, 2)
         self.assertIn("quarantined", out["error"])

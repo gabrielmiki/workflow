@@ -101,8 +101,8 @@ def read_input(path: Path | str) -> str:
     return sys.stdin.read() if str(path) == "-" else Path(path).read_text(encoding="utf-8")
 
 
-def git(cwd: Path, *args: str) -> tuple[int, str]:
-    r = run(["git", *args], cwd=cwd)
+def git(cwd: Path, *args: str, timeout: float | None = None) -> tuple[int, str]:
+    r = run(["git", *args], cwd=cwd, timeout=timeout)
     return r.rc, r.out
 
 

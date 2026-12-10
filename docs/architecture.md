@@ -235,7 +235,7 @@ flowchart TB
   verbs -.-> statecmd
   verbs -.-> status
   verbs -.-> verdict
-  L1 -->|"106 + 7 in fn"| L0
+  L1 -->|"107 + 7 in fn"| L0
 ```
 
 ## Import matrix
@@ -284,7 +284,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | 35 | `statecmd` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |   |
 | 36 | `status` | 1 |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ● | ● |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   | ╲ |   |   |   |   |   |   |   |   |
 | 37 | `review` | 1 | ● |   | ● | ● | ● | ● |   | ● |   |   | ● |   | ● |   |   | ● | ● |   |   | ● |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |   |
-| 38 | `canary` | 1 |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |
+| 38 | `canary` | 1 |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   | ● | ● |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   | ● | ╲ |   |   |   |   |   |   |
 | 39 | `preflight` | 1 |   | ● | ● | ● |   | ● |   |   |   |   |   |   |   |   | ● |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   | ╲ |   |   |   |   |   |
 | 40 | `cycle` | 1 |   |   |   |   |   |   | ● |   |   |   |   |   | ● |   | ● | ● | ● |   | ● |   |   | ● |   |   |   |   |   |   |   | ● |   |   |   |   |   | ● | ● |   | ● | ╲ |   |   |   |   |
 | 41 | `ticket` | 1 |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ● |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ╲ |   |   |   |
@@ -301,7 +301,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `config` | Core · Records | Load and validate ``.harness/config.toml``, the only project-specific machinery file. | globs | context, fleet, guard, lenses, preflight, review, ticket, verbs, verdict |
 | `handoff` | Core · Records | The handoff: the per-ticket document a human reads, and where its sections are. | – | context, fleet, mutant, preflight, review, state, verdict |
 | `pause` | Core · Rules | The human pause: a question only the human can answer, and later its answer (GLOSSARY). | clock | ask, fleet, proofs, retro, review |
-| `proc` | Core · Tools | Small shared tools: run an outside program, a configured shell command or git, fill placeholders, quote paths. | – | acrun, actrace, audit, commit, fleet, forge, gate, lenses, mutant, preflight, production, review, runs, scopecheck, sessions, tracker |
+| `proc` | Core · Tools | Small shared tools: run an outside program, a configured shell command or git, fill placeholders, quote paths. | – | acrun, actrace, audit, canary, commit, fleet, forge, gate, lenses, mutant, preflight, production, review, runs, scopecheck, sessions, tracker |
 | `acrun` | Core · Tools | The AC test runner: ``[ac] run`` and ``[mutant] run``, and when a run ran no test at all. | proc | actrace, cycle, mutant |
 | `forge` | Core · Ports | Where PRs live, behind one interface: ``GitHubForge`` (through ``gh``) and ``LocalForge`` (``[review] forge = "none"``: the local branch against the default branch, nothing posted). | proc | ask, fleet, lenses, review |
 | `production` | Core · Records | Production commits: the commits on a ticket's branch that can change what a gate measured. | clock, globs, proc | audit, gate |
@@ -333,7 +333,7 @@ an upward import or closes a cycle. The *L* column is the layer.
 | `statecmd` | Commands · Run a ticket | ``h state …``: the command line of the ticket state (ADR-0005, move 2). | signals, state | verbs |
 | `status` | Commands · Review and close | ``h state set-status``: move a ticket's status once the target's preconditions hold (ADR-0003). | audit, receipt, signals, state | cycle, review, verbs |
 | `review` | Commands · Review and close | Cross-family PR review for ``/ticket-pr-review``: the mechanical part, so judgement is never trusted for what a script can do. | ask, clock, config, forge, handoff, lenses, pause, proc, receipt, scan, signals, state, status | canary, cycle, preflight |
-| `canary` | Commands · Review and close | The canary: do the lenses report a defect that is there? | lenses, review, signals, state | verbs |
+| `canary` | Commands · Review and close | The canary: do the lenses report a defect that is there? | lenses, proc, review, signals, state | verbs |
 | `preflight` | Commands · Run a ticket | Refuse to start a run when the environment is wrong, before any tokens are spent. | config, globs, handoff, proc, review, sessions, state | cycle, verbs |
 | `cycle` | Commands · Many tickets | The unattended wrapper around ``/ticket-run``. Deliberately thin. | acrun, actrace, fleet, preflight, review, scan, sessions, signals, state, status, tracker | verbs |
 | `ticket` | Commands · Run a ticket | Tickets: read one, validate the format in code, mirror the approved spec to the tracker. | config, tracker | – |
@@ -352,8 +352,6 @@ in the tool; only `proc` may (#50). The check fails if a row is no longer needed
 
 | Module | Starts | Moved by |
 |---|---|---|
-| `canary` | `subprocess` | #50 PR 2 |
-| `fleet` | `subprocess` | #50 PR 2 |
 | `cycle` | `subprocess` | #50 PR 3 |
 | `lenses` | `subprocess` | #50 PR 3 |
 | `quiet` | `subprocess` | #50 PR 3 |
