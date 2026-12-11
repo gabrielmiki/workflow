@@ -1,0 +1,5 @@
+smoke: 1 task(s), 0 failed expectation(s)
+
+real	0m37.266s
+user	0m18.640s
+sys	0m4.759s

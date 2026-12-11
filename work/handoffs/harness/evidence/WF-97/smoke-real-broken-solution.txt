@@ -1,0 +1,4 @@
+$ python3 bench/smoke.py --tasks <copy of bench/tasks with solution/solve.sh emptied>
+plain-feature: oracle: reward 0.0, expected 1
+smoke: 1 task(s), 1 failed expectation(s)
+exit=1
