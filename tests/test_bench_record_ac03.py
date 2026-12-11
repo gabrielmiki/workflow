@@ -135,5 +135,34 @@ class LinkedSources(unittest.TestCase):
         self.assertIn("cannot be read", record["missing"]["pass"])
 
 
+
+class ReviewFindings(unittest.TestCase):
+    """Cross-family review of PR #123: inputs that made build raise or record a value compare refuses."""
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "root reads a 0o000 file anyway")
+    def test_an_unreadable_question_script_is_missing(self):  # F-03
+        root = tmpdir(self)
+        t = task(root)
+        os.chmod(t / "human.toml", 0o000)
+        self.addCleanup(os.chmod, t / "human.toml", 0o644)
+        record = build(self, trial(root), t)
+        assert_missing(self, record, ["expected_missed"])
+
+    def test_a_non_finite_number_is_missing(self):  # F-04
+        root = tmpdir(self)
+        text = json.dumps(RESULT).replace('"cost_usd": 0.5', '"cost_usd": 1e999')
+        self.assertIn("1e999", text)
+        record = build(self, trial(root, result=text), task(root))
+        assert_missing(self, record, ["cost_usd"])
+
+    def test_an_oversized_count_in_the_verifier_summary_is_missing(self):  # F-05
+        for stdout in ("\nRan " + "9" * 5000 + " tests in 0.1s\n\nOK\n",
+                       "\nRan 6 tests in 0.1s\n\nFAILED (failures=" + "9" * 5000 + ")\n"):
+            with self.subTest(stdout[:20]):
+                root = tmpdir(self)
+                record = build(self, trial(root, stdout=stdout), task(root))
+                assert_missing(self, record, ["tests_passed"])
+
+
 if __name__ == "__main__":
     unittest.main()
