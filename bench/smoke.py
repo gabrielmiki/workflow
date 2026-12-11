@@ -60,11 +60,16 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR):
     return Trial(reward, error, result_file.parent)
 
 
-LIST_AGENT = None
+LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported: it needs harbor
 
 
 def hidden_paths(task_dir, listing):
-    return []
+    """The paths of ``listing`` the agent must not see: ``/tests`` and anything under it, and any
+    path whose file name is one of the task's hidden test files (``test.sh`` excepted: Harbor
+    requires that name, and it is not the task's own)."""
+    names = {p.name for p in (Path(task_dir) / "tests").rglob("*") if p.is_file()} - {"test.sh"}
+    return [p for p in listing
+            if p == "/tests" or p.startswith("/tests/") or p.rsplit("/", 1)[-1] in names]
 
 
 def main(argv=None):
