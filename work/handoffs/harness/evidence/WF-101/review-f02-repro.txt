@@ -1,0 +1,8 @@
+F-02 reproduction (WF-101, head 94f234a). A quick run with the fake Harbor writing the OAuth token
+value as config.agent.model_name for the head side only:
+  plan = {"t1:model:<head sha>": {"reward": 1.0, "model": "<CLAUDE_CODE_OAUTH_TOKEN value>"}}
+  ab.main(argv) -> exit 2
+  stderr: ab: refused: fingerprints differ in model: [REDACTED] vs claude-sonnet-5-5
+  the token in stderr: False; in stdout: False
+Why: record.write redacts every line before records.jsonl is written (bench/record.py write), and
+ab compares the written records (compare.load), so the mismatch text carries [REDACTED].
