@@ -1,0 +1,169 @@
+"""The steps of one harness trial (WF-98, FR-91-02): install the harness at a ref, apply the task's
+config, write the ticket, then run the cycle or, in no-model mode, the preflight and the task's
+reference solution.
+
+Stdlib only; it never imports ``harbor``. ``env`` is anything with Harbor's environment methods
+``exec(command, cwd=, env=)``, ``upload_file(src, dst)`` and ``upload_dir(src, dst)``: the agent
+``bench/harbor_agents/harness.py`` passes Harbor's, the tests a recording fake. It drives the
+installed harness only through its command line, inside the container.
+
+The harness under test is never modified (NFR-91-04): it is exported with ``git archive`` and
+installed with its own ``install.py``. What a hands-off run needs lives in the benchmark:
+``fake_reviewer.py`` and the task's ``harness.toml``, uploaded to ``/opt/bench``, outside the
+project. The task configs are written against the config schema of v1.0-era refs; a ref with
+another schema fails at the ``install`` step, and the error carries the installer's output.
+
+``<logs_dir>/harness.json`` (the trial's ``agent/harness.json``) records ``ref``, ``commit`` (the
+host's resolved sha), ``harness_tree`` (the container's ``git rev-parse HEAD:.harness/bin`` after
+the install commit), ``mode``, ``preflight_exit`` (null in model mode) and ``cycle_exit`` (null in
+no-model mode). It is written once the install is committed, and again after the preflight or
+the cycle.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TICKET = "BENCH-1"
+APP = "/app"
+SRC = "/opt/harness-src"
+REVIEWER = ROOT / "bench" / "fake_reviewer.py"
+REVIEWER_TARGET = "/opt/bench/fake_reviewer.py"
+CONFIG_TARGET = "/opt/bench/harness.toml"
+SOLUTION_TARGET = "/solution"
+MODES = ("model", "no-model")
+PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
+GIT = "git -c user.name=bench -c user.email=bench@localhost"
+H = "python3 .harness/bin/h"
+
+
+class StepError(RuntimeError):
+    """A trial step failed or was refused; the message names the step, the ref or the model."""
+
+
+def resolve(ref: str, root: Path = ROOT) -> str:
+    """The commit ``ref`` names in ``root``; refused unless it holds ``install.py`` at its root.
+    Runs on the host, before anything reaches the container."""
+    if not ref or ref.startswith("-"):
+        raise StepError(f"ref {ref!r}: not a ref name")
+    p = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "--end-of-options",
+                        f"{ref}^{{commit}}"], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise StepError(f"ref {ref!r} does not exist")
+    sha = p.stdout.strip()
+    if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{sha}:install.py"],
+                      capture_output=True).returncode != 0:
+        raise StepError(f"ref {ref!r} has no install.py: not an installable harness")
+    return sha
+
+
+def ticket_text(instruction: str) -> str:
+    """The ticket ``BENCH-1`` built from the task's instruction, whose ``## Description`` is the
+    instruction itself. ``/ticket-normalize`` writes the real ACs; AC-01 here is a draft. An
+    instruction with a line starting ``## `` is refused: it would open a ticket section."""
+    lines = instruction.rstrip("\n").split("\n")
+    for line in lines:
+        if line.startswith("## "):
+            raise StepError(f"the instruction has a line that opens a ticket section: {line!r}")
+    title = next((ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("<!--")), TICKET)
+    front = "\n".join([
+        "+++",
+        f'id         = "{TICKET}"',
+        f"title      = {json.dumps(title.rstrip('.'))}",
+        'type       = "story"',
+        'area       = "app"',
+        'traces_to  = ["FR-01"]',
+        'complexity = "simple"',
+        "+++",
+    ])
+    return (f"{front}\n\n## Description\n" + "\n".join(lines) + "\n\n"
+            "## Scope\nIn: what the description asks for.\nOut: anything else.\n\n"
+            "## Acceptance criteria\n### AC-01: The change the description asks for\n"
+            "Given the project as it is\nWhen the change the description asks for is made\n"
+            "Then the behaviour the description gives holds\n")
+
+
+def cycle_command(model: str) -> tuple[str, dict[str, str]]:
+    """The cycle's command and environment. ``h cycle`` passes no model, so the pinned model
+    reaches Claude Code through ``ANTHROPIC_MODEL``."""
+    return f"{H} cycle {TICKET}", {"ANTHROPIC_MODEL": model, "PERMISSION_MODE": PERMISSION_MODE}
+
+
+def _export(commit: str, dest: Path, root: Path = ROOT) -> None:
+    archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit],
+                             capture_output=True, check=True)
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True)
+
+
+def _tail(result) -> str:
+    text = " ".join(((result.stderr or "") + " " + (result.stdout or "")).split())
+    return f": {text[-300:]}" if text else ""
+
+
+async def _step(env, name: str, command: str):
+    result = await env.exec(command, cwd=APP)
+    if result.return_code != 0:
+        raise StepError(f"{name}: exit {result.return_code}{_tail(result)}")
+    return result
+
+
+def _record(logs_dir: Path, record: dict) -> None:
+    logs_dir = Path(logs_dir)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    (logs_dir / "harness.json").write_text(json.dumps(record, indent=2) + "\n")
+
+
+async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
+              logs_dir: Path) -> dict:
+    """One trial's steps against ``env``; returns the final ``harness.json`` record. Raises
+    ``StepError`` naming what failed; nothing after it runs. In model mode the cycle's exit code
+    is recorded, never raised: a run that stops short is a result, not an infrastructure error."""
+    if mode not in MODES:
+        raise StepError(f"mode {mode!r}: expected one of {MODES}")
+    if mode == "model" and not model:
+        raise StepError("model mode needs a model (Harbor's -m); none was given")
+    text = ticket_text(instruction)
+    commit = resolve(ref)
+    task_dir = Path(task_dir)
+
+    with tempfile.TemporaryDirectory(prefix="bench-harness-") as tmp:
+        src = Path(tmp) / "src"
+        src.mkdir()
+        _export(commit, src)
+        await env.upload_dir(src, SRC)
+        await env.upload_file(REVIEWER, REVIEWER_TARGET)
+        await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
+
+        await _step(env, "start", f"git init -q -b main && {GIT} add -A && {GIT} commit -qm start")
+        await _step(env, "install", f"python3 {SRC}/install.py {APP} --ci none --config {CONFIG_TARGET}")
+        await _step(env, "render", f"{H} render")
+        done = await _step(env, "commit-install", f"{GIT} add -A && {GIT} commit -qm 'the harness, installed' "
+                                                  "&& git rev-parse HEAD:.harness/bin")
+        record = {"ref": ref, "commit": commit, "harness_tree": done.stdout.strip(), "mode": mode,
+                  "preflight_exit": None, "cycle_exit": None}
+        _record(logs_dir, record)
+
+        ticket = Path(tmp) / f"{TICKET}.md"
+        ticket.write_text(text)
+        await env.upload_file(ticket, f"{APP}/work/tickets/{TICKET}.md")
+        await _step(env, "ticket", f"{GIT} add work/tickets/{TICKET}.md && {GIT} commit -qm 'the ticket'")
+
+    if mode == "model":
+        command, run_env = cycle_command(model)
+        result = await env.exec(command, cwd=APP, env=run_env)
+        record["cycle_exit"] = result.return_code
+        _record(logs_dir, record)
+        return record
+
+    result = await env.exec(f"{H} cycle --preflight-only", cwd=APP)
+    record["preflight_exit"] = result.return_code
+    _record(logs_dir, record)
+    if result.return_code != 0:
+        raise StepError(f"preflight: exit {result.return_code}{_tail(result)}")
+    await env.upload_dir(task_dir / "solution", SOLUTION_TARGET)
+    await _step(env, "solve", f"bash {SOLUTION_TARGET}/solve.sh")
+    return record
