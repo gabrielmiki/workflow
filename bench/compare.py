@@ -20,6 +20,7 @@ from pathlib import Path
 ITERATIONS = 2000
 LEVEL = 0.95
 SEED = "WF-96"  # with the measure's name: the same records give the same report
+HIGHER_IS_BETTER = frozenset({"pass", "tests_passed", "completed"})  # every other measure: lower is better
 SHARED = ("model", "harbor_version", "machine")  # equal across both sets; harness_tree is what differs
 
 
@@ -87,10 +88,10 @@ def _bootstrap(pairs: list[tuple[list[float], list[float]]], measure: str) -> tu
     return draws[int(tail * ITERATIONS)], draws[int((1 - tail) * ITERATIONS) - 1]
 
 
-def _verdict(lo: float, hi: float, floor: float) -> str:
+def _verdict(lo: float, hi: float, floor: float, higher_is_better: bool) -> str:
     """Better or worse beyond the floor, no difference within it (inclusive), else inconclusive."""
     if lo > floor or hi < -floor:
-        return "better" if hi < -floor else "worse"
+        return "better" if (lo > floor) == higher_is_better else "worse"
     if -floor <= lo and hi <= floor:
         return "no difference"
     return "inconclusive"
@@ -106,7 +107,7 @@ def _row(a: list[dict], b: list[dict], measure: str, floor: float) -> Row:
         return Row(measure, None, None, "inconclusive", 0, missing)
     diff = _mean([_mean(y) - _mean(x) for x, y in pairs])
     lo, hi = _bootstrap(pairs, measure)
-    return Row(measure, diff, (lo, hi), _verdict(lo, hi, floor), n, missing)
+    return Row(measure, diff, (lo, hi), _verdict(lo, hi, floor, measure in HIGHER_IS_BETTER), n, missing)
 
 
 def _pass_rates(values: list[float] | None) -> tuple[float | None, int | str]:
