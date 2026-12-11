@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from bench_ab_support import ROOT, ab_mod, run, world
 
@@ -33,6 +34,29 @@ class StaysLocal(unittest.TestCase):
             after = set(results.iterdir()) if results.is_dir() else set()
             for p in after - before:
                 shutil.rmtree(p, ignore_errors=True)
+
+
+class CwdIndependent(unittest.TestCase):
+    def test_the_default_results_folder_ignores_the_cwd(self):
+        """@ac(WF-101:AC-08)"""
+        import os
+        import tempfile
+        ab_mod(self)
+        w = world(self, tasks=("t1",))
+        args = ["base", "head", "--level", "quick", "--tasks", str(w.suite), "--harbor", w.harbor,
+                "--docker", str(w.docker)]
+        old = os.getcwd()
+        with tempfile.TemporaryDirectory(prefix="wf101-cwd-") as cwd:
+            os.chdir(cwd)
+            try:
+                code, _, err = run(self, w, args)
+            finally:
+                os.chdir(old)
+            self.assertEqual(code, 0, err)
+            self.assertFalse((Path(cwd) / "bench").exists())
+        runs = list((w.repo / "bench" / "results").iterdir())
+        self.assertEqual(len(runs), 1)
+        self.assertTrue((runs[0] / "report.md").is_file())
 
 
 if __name__ == "__main__":
