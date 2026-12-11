@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import sys
 from dataclasses import dataclass, field
@@ -30,6 +31,10 @@ class FingerprintMismatch(Exception):
     def __init__(self, field_name: str, detail: str = ""):
         super().__init__(f"fingerprints differ in {field_name}: {detail}")
         self.field = field_name
+
+
+class InvalidMeasure(ValueError):
+    """A measure whose value is neither missing nor a finite number (or a bool)."""
 
 
 @dataclass(frozen=True)
@@ -63,8 +68,12 @@ def _values(records: list[dict], measure: str) -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     for r in sorted(records, key=lambda r: (r["task"], r["repeat"])):
         value = r["measures"].get(measure)
-        if value is not None:
-            out.setdefault(r["task"], []).append(float(value))
+        if value is None:
+            continue
+        if not isinstance(value, (bool, int, float)) or not math.isfinite(value):
+            raise InvalidMeasure(f"{measure} = {value!r} in {r['task']} repeat {r['repeat']}: "
+                                 "not a finite number")
+        out.setdefault(r["task"], []).append(float(value))
     return out
 
 
@@ -144,7 +153,8 @@ def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
 def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None = None) -> Comparison:
     """Per measure: the paired per-task difference B − A, its interval and its verdict.
 
-    Raises ``FingerprintMismatch`` when the two sets are not comparable (FR-91-12).
+    Raises ``FingerprintMismatch`` when the two sets are not comparable (FR-91-12), and
+    ``InvalidMeasure`` for a value that is neither missing nor a finite number.
     """
     _check_fingerprints(a, b)
     floors = noise_floor or {}
@@ -192,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         floor = json.loads(Path(args.noise_floor).read_text()) if args.noise_floor else None
         comparison = compare(_load(args.a), _load(args.b), floor)
-    except FingerprintMismatch as e:
+    except (FingerprintMismatch, InvalidMeasure) as e:
         print(f"compare: refused: {e}", file=sys.stderr)
         return 2
     Path(args.out).write_text(render(comparison))

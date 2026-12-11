@@ -44,6 +44,17 @@ class MissingMeasure(unittest.TestCase):
 
         self.assertEqual((r.diff, r.ci, r.verdict, r.n, r.missing), (None, None, "inconclusive", 0, 30))
 
+    def test_a_measure_that_is_not_a_finite_number_is_refused(self):
+        """@ac(WF-96:AC-05) review F-01: an invalid value is neither missing nor zero"""
+        for bad in ("NaN", float("nan"), float("inf"), "abc"):
+            with self.subTest(bad=bad):
+                b = record_set("B", cost_usd=lambda task, repeat: bad if (task, repeat) == ("t1", 1) else 1.0)
+
+                with self.assertRaises(compare.InvalidMeasure) as raised:
+                    compare.compare(record_set("A", cost_usd=1.0), b)
+
+                self.assertIn("cost_usd", str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
