@@ -49,8 +49,10 @@ REPO_TREE: list[tuple[str, str]] = [
                   "`AGENTS.md`, `CLAUDE.md`, `docs/adr/` and `work/`."),
     ("tools/", "This repository's own tools: `module_view.py` checks the layers and generates "
                "the module view and this file."),
-    ("tests/", "This repository's tests: the installer and `module_view`. The harness's own tests "
-               "are installed, in `template/.harness/tests/`."),
+    ("tests/", "This repository's tests: the installer, `module_view` and the benchmark. The "
+               "harness's own tests are installed, in `template/.harness/tests/`."),
+    ("bench/", "The benchmark of harness versions (ADR-0007, #91), outside the installed template: "
+               "`compare.py` turns two sets of trial records into a report."),
     ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
     ("examples/", "Filled configs for real stacks, optional extras, the friction log template; not installed."),
     ("docs/", "The architecture views (module, runtime, implementation, allocation), the ADRs, the "
