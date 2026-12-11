@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import errno
 import json
+import math
 import os
 import re
 import stat
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -78,7 +80,8 @@ def _get(data, *keys):
 
 
 def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    """A finite int or float, not a bool: compare refuses anything else (review F-04)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _read(path: Path):
@@ -164,11 +167,14 @@ def _tests_passed(trial: Path, m: _Measures) -> None:
     outcome = _OUTCOME.findall(text)
     if not ran or not outcome:
         return m.set("tests_passed", None, "the verifier's output has no unittest summary")
-    total = int(ran[-1])
+    try:  # a count past Python's integer-string limit raises ValueError (review F-05)
+        total = int(ran[-1])
+        counts = dict(_COUNT.findall(outcome[-1][1] or ""))
+        lost = sum(int(counts.get(k, 0)) for k in ("failures", "errors", "skipped"))
+    except ValueError:
+        return m.set("tests_passed", None, "the verifier's summary holds a count too large to read")
     if total == 0:
         return m.set("tests_passed", None, "the verifier ran 0 tests")
-    counts = dict(_COUNT.findall(outcome[-1][1] or ""))
-    lost = sum(int(counts.get(k, 0)) for k in ("failures", "errors", "skipped"))
     m.set("tests_passed", (total - lost) / total)
 
 
@@ -193,6 +199,8 @@ def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None
         script = simulated_human.load_script(Path(task_dir) / "human.toml")
     except simulated_human.ScriptError as exc:
         return m.set("expected_missed", None, f"the task's question script: {exc}")
+    except OSError as exc:  # it exists but cannot be read (review F-03)
+        return m.set("expected_missed", None, f"the task's question script cannot be read: {exc.strerror}")
     answers = human.get("answers")
     if not isinstance(answers, list):
         return m.set("expected_missed", None, "human.answers is not recorded")
@@ -327,7 +335,17 @@ def write(results_dir, trials, *, harbor_version, machine, environ) -> Path:
         lines = [json.dumps(build(trial, task_dir=task, repeat=repeat, harbor_version=harbor_version,
                                   machine=machine)) + "\n" for trial, task, repeat in trials]
         # Redacted before it is written: a scrub that fails later leaves no clear record behind.
-        path.write_bytes(scrub_mod.redact("".join(lines).encode(), secrets))
+        # A new file renamed over the name: a link or hard link already there is replaced, never
+        # written through (review F-01).
+        fd, tmp = tempfile.mkstemp(dir=results, prefix=".records-")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(scrub_mod.redact("".join(lines).encode(), secrets))
+                os.fchmod(f.fileno(), 0o644)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
     finally:
         scrub_mod.scrub(results, secrets)  # whatever happened above, nothing under results keeps a secret
     return path

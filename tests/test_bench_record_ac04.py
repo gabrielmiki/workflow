@@ -194,5 +194,33 @@ class HostileEntries(unittest.TestCase):
         self.assertNotIn(V, str(caught.exception))
 
 
+
+class RecordsFile(unittest.TestCase):
+    """Cross-family review F-01: records.jsonl is never written through a link."""
+
+    def _results(self):
+        results = tmpdir(self, "wf100-results-")
+        one = trial(results, name="t1")
+        return results, [(one, task(tmpdir(self)), 1)]
+
+    def test_a_planted_link_at_the_records_file_is_replaced(self):
+        results, trials = self._results()
+        victim = tmpdir(self) / "host.txt"
+        victim.write_text("host file\n")
+        os.symlink(victim, results / "records.jsonl")
+        write(self, results, trials, ENVIRON)
+        self.assertEqual(victim.read_text(), "host file\n")
+        self.assertTrue((results / "records.jsonl").is_file())
+        self.assertFalse((results / "records.jsonl").is_symlink())
+
+    def test_a_hard_link_at_the_records_file_is_not_written_through(self):
+        results, trials = self._results()
+        victim = tmpdir(self) / "host.txt"
+        victim.write_text("host file\n")
+        os.link(victim, results / "records.jsonl")
+        write(self, results, trials, ENVIRON)
+        self.assertEqual(victim.read_text(), "host file\n")
+
+
 if __name__ == "__main__":
     unittest.main()
