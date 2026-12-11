@@ -21,12 +21,15 @@ class BadRef(unittest.TestCase):
         first = _first_commit()
         self.assertNotEqual(host_git("cat-file", "-e", f"{first}:install.py").returncode, 0,
                             "precondition: the first commit has no install.py")
-        for ref in ("no-such-ref", f"--output={target}", first):
+        rows = (("no-such-ref", "does not exist"), (f"--output={target}", "not a ref name"),
+                (first, "has no install.py"))
+        for ref, why in rows:
             with self.subTest(ref=ref):
                 env = RecordingEnv()
                 _, err = run_steps(self, env, ref=ref)
                 self.assertIsNotNone(err)
                 self.assertIn(ref, str(err))
+                self.assertIn(why, str(err))
                 self.assertEqual(env.calls, [])
         self.assertFalse(target.exists(), "an option-like ref reached git on the host")
 
