@@ -26,6 +26,24 @@ class MissingMeasure(unittest.TestCase):
         self.assertEqual((r.diff, r.n, r.missing), (-100, 28, 2))
         self.assertIn("2 missing", report)
 
+    def test_a_task_with_no_value_on_one_side_is_dropped_and_counted(self):
+        """@ac(WF-96:AC-05) the Description's rule: the task is dropped, its trials count as missing"""
+        a = record_set("A", tokens=1000)
+        b = record_set("B", tokens=lambda task, repeat: OMIT if task == "t1" else 900)
+
+        r = row(self, compare.compare(a, b), "tokens")
+
+        self.assertEqual((r.diff, r.n, r.missing), (-100, 24, 6))
+
+    def test_a_measure_absent_on_one_side_is_inconclusive_with_no_numbers(self):
+        """@ac(WF-96:AC-05) no task has values on both sides: no difference is computed"""
+        a = record_set("A", tokens=1000, cost_usd=1.0)
+        b = record_set("B", cost_usd=1.0)
+
+        r = row(self, compare.compare(a, b), "tokens")
+
+        self.assertEqual((r.diff, r.ci, r.verdict, r.n, r.missing), (None, None, "inconclusive", 0, 30))
+
 
 if __name__ == "__main__":
     unittest.main()
