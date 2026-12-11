@@ -18,7 +18,9 @@ nothing here imports the harness.
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 from datetime import datetime
 from pathlib import Path
 
@@ -44,6 +46,7 @@ HUMAN_MEASURES = ("completed", "scripted", "persona", "expected_missed")
 MEASURES = ("pass", "tests_passed", "cost_usd", "tokens", "minutes", *HUMAN_MEASURES,
             *SIGNAL_MEASURES)
 RECORDS = "records.jsonl"
+MAX_READ = 64 * 1024 * 1024  # a trial file larger than this is not read
 
 
 class _Measures:
@@ -77,12 +80,32 @@ def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _read(path: Path):
+    """``(text, None)`` or ``(None, reason)``. The trial's folders are bind-mounted into the
+    container, so a file there may be a link the agent planted: it is opened without following
+    links or blocking, must be a regular file, and is read up to ``MAX_READ`` bytes."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None, f"no {path.name}"
+    except OSError:
+        return None, f"{path.name} is not a regular file"
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode):
+            return None, f"{path.name} is not a regular file"
+        if st.st_size > MAX_READ:
+            return None, f"{path.name} is larger than {MAX_READ} bytes"
+        return f.read(MAX_READ).decode("utf-8", errors="replace"), None
+
+
 def _json(path: Path):
     """``(object, None)`` or ``(None, reason)``."""
-    if not path.is_file():
-        return None, f"no {path.name}"
+    text, why = _read(path)
+    if text is None:
+        return None, why
     try:
-        value = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        value = json.loads(text)
     except (ValueError, RecursionError) as exc:  # JSONDecodeError, and a number or nesting too large
         return None, f"{path.name} is not JSON: {type(exc).__name__}"
     if not isinstance(value, dict):
@@ -131,10 +154,9 @@ _OUTCOME = re.compile(r"^(OK|FAILED)(?: \(([^)]*)\))?\s*$", re.M)
 
 
 def _tests_passed(trial: Path, m: _Measures) -> None:
-    path = trial / "verifier" / "test-stdout.txt"
-    if not path.is_file():
-        return m.set("tests_passed", None, "no verifier/test-stdout.txt")
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text, why = _read(trial / "verifier" / "test-stdout.txt")
+    if text is None:
+        return m.set("tests_passed", None, f"verifier/{why}")
     ran = _RAN.findall(text)
     outcome = _OUTCOME.findall(text)
     if not ran or not outcome:
@@ -171,7 +193,7 @@ def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None
     answers = human.get("answers")
     if not isinstance(answers, list):
         return m.set("expected_missed", None, "human.answers is not recorded")
-    asked = {row.get("entry") for row in answers if isinstance(row, dict)}
+    asked = {row["entry"] for row in answers if isinstance(row, dict) and isinstance(row.get("entry"), str)}
     m.set("expected_missed", sum(1 for e in script.entries if e.expected and e.id not in asked))
 
 
@@ -192,11 +214,11 @@ def _readable(record) -> bool:
 
 def _store(trial: Path):
     """``(records, counts, None)``, or ``(None, counts, reason)`` when the store cannot be read."""
-    path = trial / "agent" / "signals.jsonl"
-    if not path.is_file():
-        return None, None, "no signal store (agent/signals.jsonl)"
+    text, why = _read(trial / "agent" / "signals.jsonl")
+    if text is None:
+        return None, None, f"no readable signal store: agent/{why}"
     records, unreadable = [], 0
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         if not line.strip():
             continue
         try:

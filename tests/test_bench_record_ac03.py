@@ -1,6 +1,7 @@
 """WF-100 AC-03: unreadable measures are missing.  @ac(WF-100:AC-03)"""
 
 import copy
+import json
 import unittest
 
 from bench_record_support import (EXPECTED, GONE, HARNESS, RESULT, SIGNAL_MEASURES, assert_missing, build,
@@ -98,6 +99,28 @@ class MissingNeverZero(unittest.TestCase):
         self.assertNotIn("minutes_custom", record["measures"])
         self.assertNotIn("minutes_custom", record["missing"])
         self.assertEqual(record["measures"]["minutes_green"], 2.0)  # it ends where custom begins
+
+
+
+class LinkedSources(unittest.TestCase):
+    """G2 security re-review: a trial file the agent replaced with a link is never read through."""
+
+    def test_a_linked_source_is_missing(self):
+        outside = tmpdir(self)
+        for name, measures, target_text in (
+                ("verifier/test-stdout.txt", ["tests_passed"], "\nRan 6 tests in 0.1s\n\nOK\n"),
+                ("result.json", ["pass", "cost_usd", "tokens", "minutes"], json.dumps(RESULT)),
+                ("agent/signals.jsonl", SIGNAL_MEASURES, store_text([rec("gate_failure")]))):
+            with self.subTest(name):
+                root = tmpdir(self)
+                t = trial(root)
+                target = outside / name.replace("/", "_")
+                target.write_text(target_text)
+                (t / name).unlink()
+                (t / name).symlink_to(target)
+                record = build(self, t, task(root))
+                assert_missing(self, record, measures)
+                self.assertIn("not a regular file", record["missing"][measures[0]])
 
 
 if __name__ == "__main__":
