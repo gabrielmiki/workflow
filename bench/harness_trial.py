@@ -61,6 +61,20 @@ def resolve(ref: str, root: Path = ROOT) -> str:
     return sha
 
 
+def _toml_string(text: str) -> str:
+    """A TOML basic string: quotes, backslashes and control characters escaped, everything else
+    literal (JSON's surrogate escapes for characters outside the BMP are not valid TOML)."""
+    out = []
+    for ch in text:
+        if ch in '"\\':
+            out.append("\\" + ch)
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
 def ticket_text(instruction: str) -> str:
     """The ticket ``BENCH-1`` built from the task's instruction, whose ``## Description`` is the
     instruction itself. ``/ticket-normalize`` writes the real ACs; AC-01 here is a draft. An
@@ -73,7 +87,7 @@ def ticket_text(instruction: str) -> str:
     front = "\n".join([
         "+++",
         f'id         = "{TICKET}"',
-        f"title      = {json.dumps(title.rstrip('.'))}",
+        f"title      = {_toml_string(title.rstrip('.'))}",
         'type       = "story"',
         'area       = "app"',
         'traces_to  = ["FR-01"]',
