@@ -4,11 +4,14 @@ Each row of the AC's Examples is one subtest: a synthetic suite, a fake Harbor
 (tests/fake_harbor.py) told what to report, and the command's exit code and stdout.
 """
 
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from bench_smoke_support import make_suite, run_smoke, smoke
+from bench_smoke_support import FAKE_HARBOR, make_suite, run_smoke, smoke
 
 LIST = "bench.harbor_agents.list_files:ListFiles"  # the approved name, spelled out: AC-04 pins it
 CLEAN = ["/", "/app", "/app/wordfreq.py"]
@@ -20,6 +23,7 @@ ROWS = [
     ("oracle 0", (PF,), {f"{PF}:oracle": {"reward": 0.0}}, 1, PF, "oracle"),
     ("oracle errored", (PF,), {f"{PF}:oracle": {"reward": None, "exception": "boom"}}, 1, PF, "oracle"),
     ("oracle no verifier_result", (PF,), {f"{PF}:oracle": {"reward": None}}, 1, PF, "oracle"),
+    ("oracle writes no result.json", (PF,), {f"{PF}:oracle": {"no_result": True}}, 1, PF, "oracle"),
     ("oracle 1 with exception", (PF,), {f"{PF}:oracle": {"reward": 1.0, "exception": "boom"}}, 1, PF, "oracle"),
     ("nop 1", (PF,), {f"{PF}:nop": {"reward": 1.0}}, 1, PF, "nop"),
     ("nop errored", (PF,), {f"{PF}:nop": {"reward": None, "exception": "boom"}}, 1, PF, "nop"),
@@ -50,6 +54,48 @@ class SmokeExitCode(unittest.TestCase):
                                     p.stdout)
                 if task == "second":
                     self.assertFalse([ln for ln in lines if ln.startswith(f"{PF}:")], p.stdout)
+
+    def test_a_missing_result_is_named_and_the_later_checks_still_run(self):
+        """@ac(WF-97:AC-04) no result.json is an error line, not a crash that skips the rest"""
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = make_suite(Path(tmp) / "suite")
+            p = run_smoke(self, suite, {f"{PF}:oracle": {"no_result": True},
+                                        f"{PF}:nop": {"reward": 1.0}})
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
+            lines = p.stdout.splitlines()
+            self.assertTrue([ln for ln in lines if ln.startswith(f"{PF}: oracle: 0 trial result.json")], p.stdout)
+            self.assertTrue([ln for ln in lines if ln.startswith(f"{PF}: nop:")], p.stdout)
+
+    def test_a_missing_reward_says_so(self):
+        """@ac(WF-97:AC-04)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = make_suite(Path(tmp) / "suite")
+            p = run_smoke(self, suite, {f"{PF}:oracle": {"reward": None}})
+            self.assertIn(f"{PF}: oracle: no verifier reward", p.stdout.splitlines())
+
+    def test_a_reused_jobs_dir_reads_only_the_new_trial(self):
+        """@ac(WF-97:AC-04) a second run into the same --jobs-dir is judged on its own trials"""
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = make_suite(Path(tmp) / "suite")
+            self.assertEqual(run_smoke(self, suite, {}).returncode, 0)
+            p = run_smoke(self, suite, {f"{PF}:oracle": {"reward": 0.0}})
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+            self.assertTrue([ln for ln in p.stdout.splitlines()
+                             if ln.startswith(f"{PF}: oracle: reward 0.0")], p.stdout)
+
+    def test_a_hung_harbor_is_an_error_after_the_timeout(self):
+        """@ac(WF-97:AC-04) run_trial's timeout branch, in process with the timeout lowered"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            suite = make_suite(tmp / "suite")
+            plan = tmp / "plan.json"
+            plan.write_text(json.dumps({f"{PF}:oracle": {"sleep": 30}}))
+            with mock.patch.dict(os.environ, FAKE_HARBOR_PLAN=str(plan)), \
+                    mock.patch.object(smoke, "TRIAL_TIMEOUT", 1):
+                t = smoke.run_trial(suite / PF, "oracle", tmp / "jobs", FAKE_HARBOR)
+            self.assertIsNone(t.reward)
+            self.assertEqual(t.error, "harbor timed out after 1 s")
 
     def test_an_empty_suite_fails(self):
         """@ac(WF-97:AC-04)"""

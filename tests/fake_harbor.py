@@ -6,6 +6,7 @@ The outcome comes from the JSON file named by FAKE_HARBOR_PLAN: {"<task>:<agent>
   exception  a string put in exception_info, or null
   files      the listing written to agent/files.txt, or null (no file)
   no_result  true: write no result.json
+  sleep      seconds to sleep first (a hung Harbor)
 Defaults per agent: oracle reward 1, nop reward 0, any other agent a clean listing.
 The layout is the one recorded in work/handoffs/harness/evidence/WF-97/prototype-harbor-runs.md.
 """
@@ -14,6 +15,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -39,6 +41,7 @@ def main(argv):
     task = Path(a.task)
     plan = json.loads(Path(os.environ["FAKE_HARBOR_PLAN"]).read_text())
     outcome = plan.get(f"{task.name}:{a.agent}", default(a.agent))
+    time.sleep(outcome.get("sleep", 0))
 
     run_id = uuid.uuid4().hex[:7]  # a new job and trial folder per run, as real Harbor makes
     job = Path(a.jobs) / f"2026-01-01__00-00-00-{run_id}"
