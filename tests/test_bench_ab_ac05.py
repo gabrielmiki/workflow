@@ -196,6 +196,82 @@ class Channels(unittest.TestCase):
         for value in TOKENS.values():
             self.assertEqual(holding(run_dir, value), [])
 
+    def lingering(self, after=6, lock=False):
+        w = world(self, tasks=("t1",))
+        pidfile = w.tmp / "logs" / "child.pid"
+        knob = {"pidfile": str(pidfile), "after": after, "lock": lock}
+        (w.tmp / "logs" / "plan.json").write_text(json.dumps({"t1:model:" + rev_of(w, "base"): {"linger": knob}}))
+        return w, pidfile
+
+    def assert_group_dead(self, pidfile):
+        import os
+        import time
+        self.assertTrue(pidfile.is_file(), "the fake never lingered")
+        child = int(pidfile.read_text())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(child, 9)
+        self.fail("Harbor's process group outlived the trial")
+
+    def test_an_interrupt_during_a_trial_stops_harbor_and_leaves_no_credential(self):
+        """@ac(WF-101:AC-05)  Ctrl-C reaches only the command (Harbor has its own process group):
+        the trial is stopped and its folder removed as on a timeout."""
+        import _thread
+        import threading
+        import time
+        ab_mod(self)
+        from bench import smoke
+        w, pidfile = self.lingering()
+        start = time.monotonic()
+
+        def interrupt():  # once the fake is lingering, as a person pressing Ctrl-C
+            deadline = time.monotonic() + 30
+            while not pidfile.is_file() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            _thread.interrupt_main()
+
+        threading.Thread(target=interrupt, daemon=True).start()
+        with mock.patch.object(smoke, "TERM_GRACE", 1):
+            with self.assertRaises(KeyboardInterrupt):
+                run(self, w, argv(w))
+        self.assert_group_dead(pidfile)
+        time.sleep(max(0.0, start + 9 - time.monotonic()))  # past the escaped writer's 6 s
+        run_dir = the_run(self, w)
+        trial_jobs = run_dir / "jobs" / "01-a-t1-r1"  # what Harbor made inside it is gone
+        self.assertEqual(list(trial_jobs.iterdir()) if trial_jobs.exists() else [], [])
+        for value in TOKENS.values():
+            self.assertEqual(holding(run_dir, value), [])
+
+    def test_a_trial_folder_that_cannot_be_removed_is_named_loudly(self):
+        """@ac(WF-101:AC-05)  A removal that fails is never silent."""
+        import os
+        ab_mod(self)
+        from bench import smoke
+        w, pidfile = self.lingering(after=60, lock=True)
+
+        def unlock():
+            for top, dirs, _ in os.walk(w.tmp):
+                for d in dirs:
+                    try:
+                        os.chmod(os.path.join(top, d), 0o755)
+                    except OSError:
+                        pass
+        self.addCleanup(unlock)
+        with mock.patch.object(smoke, "TRIAL_TIMEOUT", 3), mock.patch.object(smoke, "TERM_GRACE", 1):
+            with self.assertRaises(Exception) as ctx:
+                run(self, w, argv(w))
+        chain, e = [], ctx.exception
+        while e is not None:
+            chain.append(str(e))
+            e = e.__context__
+        self.assertTrue(any("could not be removed" in s and "01-a-t1-r1" in s for s in chain), chain)
+        self.assert_group_dead(pidfile)
+
     def test_no_credential_in_the_run_folder_after_a_fingerprint_mismatch(self):
         """@ac(WF-101:AC-05)"""
         ab_mod(self)

@@ -22,10 +22,11 @@ WF-101 additions:
   FAKE_HARBOR_ECHO=1: every credential variable set in the environment is written into the
     trial's agent/echo.txt, printed to stderr and appended to the exception message, as a
     misbehaving agent could.
-  linger     {"pidfile": P, "after": S}: a Harbor that will not stop. It ignores SIGTERM, starts a
+  linger     {"pidfile": P, "after": S, "lock": bool}: a Harbor that will not stop. It ignores SIGTERM, starts a
              child in its own process group (its pid written to P) and one in a new session (as a
              container outlives Harbor) that writes every credential value into the trial's
-             agent/late.txt after S seconds, then sleeps.
+             agent/late.txt after S seconds, then sleeps. With lock, agent/locked/ holds a file
+             in a folder made read-only, so it cannot be removed.
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -84,6 +85,11 @@ def _linger(trial, knob):
     quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], **quiet)
     Path(knob["pidfile"]).write_text(str(child.pid))
+    if knob.get("lock"):  # a folder this user cannot empty, as a container's root-owned files
+        locked = trial / "agent" / "locked"
+        locked.mkdir()
+        (locked / "kept.txt").write_text("kept\n")
+        locked.chmod(0o555)
     values = "\n".join(os.environ[k] for k in VARS if os.environ.get(k))
     late = trial / "agent" / "late.txt"
     code = (f"import time\ntime.sleep({knob['after']})\n"

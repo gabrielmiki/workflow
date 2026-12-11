@@ -63,13 +63,12 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
         return Trial(None, f"harbor not runnable: {e}", None)
     try:
         stdout, stderr = proc.communicate(timeout=TRIAL_TIMEOUT)
-    except subprocess.TimeoutExpired:
+    except BaseException as exc:  # a timeout, an interrupt (Ctrl-C reaches only this process), …
         _stop(proc)
-        # Anything that escaped the group (a container with the trial's folders mounted) can
-        # still write: the trial's job folders go, so a late write lands outside the results.
-        for path in set(jobs_dir.iterdir()) - jobs_before:
-            shutil.rmtree(path, ignore_errors=True)
-        return Trial(None, f"harbor timed out after {TRIAL_TIMEOUT} s", None)
+        _remove_new(jobs_dir, jobs_before)
+        if isinstance(exc, subprocess.TimeoutExpired):
+            return Trial(None, f"harbor timed out after {TRIAL_TIMEOUT} s", None)
+        raise
     proc = subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
     found = sorted(set(jobs_dir.glob("*/*/result.json")) - before)
     if len(found) != 1:
@@ -108,6 +107,21 @@ def _stop(proc):
     for stream in (proc.stdout, proc.stderr):
         if stream:
             stream.close()
+
+
+def _remove_new(jobs_dir, before):
+    """Removes the job folders this trial created. Anything that escaped Harbor's process group (a
+    container with the trial's folders mounted) can still write: with the folders gone, a late
+    write lands outside the results. A folder that cannot be removed raises, naming it."""
+    failed = []
+    for path in sorted(set(Path(jobs_dir).iterdir()) - before):
+        record = lambda _f, p, _e: failed.append(p)  # noqa: E731
+        shutil.rmtree(path, **({"onexc": record} if sys.version_info >= (3, 12) else {"onerror": record}))
+        if path.exists() and str(path) not in failed:
+            failed.append(str(path))
+    if failed:
+        raise RuntimeError("a stopped trial's folders could not be removed; remove them by hand "
+                           "before sharing the results: " + ", ".join(map(str, failed)))
 
 
 LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported: it needs harbor
