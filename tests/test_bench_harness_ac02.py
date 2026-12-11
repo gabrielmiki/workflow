@@ -14,8 +14,10 @@ class CycleInvocation(unittest.TestCase):
         env = RecordingEnv()
         logs, err = run_steps(self, env, mode="model", model=MODEL)
         self.assertIsNone(err)
-        _, command, cwd, run_env = env.execs()[-1]
-        self.assertEqual(command, CYCLE)
+        # The simulated human runs after the cycle (WF-99), so the cycle is found by command.
+        cycles = [c for c in env.execs() if c[1] == CYCLE]
+        self.assertEqual(len(cycles), 1)
+        _, command, cwd, run_env = cycles[0]
         self.assertEqual(cwd, "/app")
         self.assertEqual(run_env.get("ANTHROPIC_MODEL"), MODEL)
         self.assertEqual(run_env.get("PERMISSION_MODE"), "acceptEdits")

@@ -127,8 +127,14 @@ def resume_command(message: str) -> str:
     return shlex.join(argv)
 
 
+#: What the installer reads from its checkout. Only these are exported: the rest of the
+#: repository holds the benchmark itself (the tasks' hidden tests, a task's hidden intent),
+#: which must never reach the container the agent works in.
+INSTALLER_PATHS = ("install.py", "template", "ci")
+
+
 def _export(commit: str, dest: Path, root: Path = ROOT) -> None:
-    archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit],
+    archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit, "--", *INSTALLER_PATHS],
                              capture_output=True, check=True, timeout=HOST_TIMEOUT)
     subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True, timeout=HOST_TIMEOUT)
 
