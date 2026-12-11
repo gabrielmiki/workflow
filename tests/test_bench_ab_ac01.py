@@ -61,6 +61,28 @@ class QuickRun(unittest.TestCase):
         for name in want:
             self.assertTrue(any((jobs / name).rglob("result.json")), name)
 
+    def test_the_machine_label_and_the_model_reach_the_header_records_and_argv(self):
+        """@ac(WF-101:AC-01)"""
+        ab_mod(self)
+        for how in ("flag", "env"):
+            with self.subTest(how):
+                w = world(self, tasks=("t1",))
+                extra = ["--model", "claude-opus-5-5"]
+                if how == "flag":
+                    extra += ["--machine", "lab-1"]
+                else:
+                    w.environ["BENCH_MACHINE"] = "lab-1"
+                code, _, err = run(self, w, argv(w, "base", "head", "quick", *extra))
+                self.assertEqual(code, 0, err)
+                run_dir = the_run(self, w)
+                for c in model_calls(w):
+                    self.assertEqual(opt(c, "-m"), "claude-opus-5-5")
+                for side in ("a", "b"):
+                    for rec in records(run_dir / side / "records.jsonl"):
+                        self.assertEqual(rec["fingerprint"]["machine"], "lab-1")
+                self.assertEqual((run_dir / "report.md").read_text(),
+                                 expected_report(w, run_dir, model="claude-opus-5-5", machine="lab-1"))
+
     def test_the_command_runs_as_a_script(self):
         """@ac(WF-101:AC-01)  `python3 bench/ab.py`, as the owner runs it, from any folder."""
         import subprocess
