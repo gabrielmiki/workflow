@@ -92,9 +92,6 @@ class NothingSurvives(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.lstat(self.channels["read-only"]).st_mode), 0o444)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 OAT = "sk-ant-oat01-" + "Qw3_eR6-tY9uI2oP5aS8dF1gH4jK7lZ0xC3vB6nM9"
 
@@ -152,3 +149,50 @@ class HardChannels(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 write(self, self.results, self.trials, ENVIRON)
         self.assertEqual(holding(self.results, V), [])
+
+
+
+class HostileEntries(unittest.TestCase):
+    """G2 security re-review: what the agent can leave in the mounted folders, and error text."""
+
+    def setUp(self):
+        self.results = tmpdir(self, "wf100-results-")
+        self.one = trial(self.results, name="t1")
+        self.trials = [(self.one, task(tmpdir(self)), 1)]
+
+    def test_a_named_pipe_does_not_hang_the_write(self):
+        import threading
+        os.mkfifo(self.one / "agent" / "pipe")
+        (self.one / "agent" / "claude.txt").write_text(f"saw {V}\n")
+        done = []
+        worker = threading.Thread(target=lambda: done.append(write(self, self.results, self.trials, ENVIRON)),
+                                  daemon=True)
+        worker.start()
+        worker.join(20)
+        self.assertFalse(worker.is_alive(), "write hung on a named pipe")
+        self.assertTrue(done)
+        self.assertEqual(holding(self.results, V), [])
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "root lists a 0o000 folder anyway")
+    def test_an_error_never_carries_a_secret_in_a_path(self):
+        locked = self.one / "agent" / f"dir-{V}"
+        locked.mkdir()
+        os.chmod(locked, 0o000)
+        self.addCleanup(os.chmod, locked, 0o755)
+        with self.assertRaises(OSError) as caught:
+            write(self, self.results, self.trials, ENVIRON)
+        self.assertNotIn(V, str(caught.exception))
+        self.assertNotIn(V, str(caught.exception.filename or ""))
+
+    def test_a_name_clash_never_carries_a_secret_in_its_text(self):
+        parent = self.one / "agent" / f"p-{V}"
+        parent.mkdir()
+        (parent / f"x{V}").write_text("a\n")
+        (parent / "x[REDACTED]").write_text("b\n")
+        with self.assertRaises(OSError) as caught:
+            write(self, self.results, self.trials, ENVIRON)
+        self.assertNotIn(V, str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

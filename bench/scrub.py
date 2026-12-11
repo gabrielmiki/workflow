@@ -85,8 +85,17 @@ def _replace(path: Path, data: bytes, mode: int) -> None:
 
 def scrub(folder, secrets: list[str]) -> list[Path]:
     """Remove every link under ``folder``, redact every regular file, then every name; returns the
-    paths changed (a renamed entry by its new name). Any ``OSError`` propagates."""
-    folder = Path(folder)
+    paths changed (a renamed entry by its new name). Anything that is neither a folder, a link nor
+    a regular file (a FIFO, a socket) is left alone, never opened. Any ``OSError`` propagates, its
+    text redacted (a path can hold a secret in a name not renamed yet) and without its filename."""
+    try:
+        return _scrub(Path(folder), secrets)
+    except OSError as exc:
+        raise OSError(exc.errno, redact(str(exc).encode(errors="surrogateescape"), secrets)
+                      .decode(errors="replace")) from None
+
+
+def _scrub(folder: Path, secrets: list[str]) -> list[Path]:
     for top, dirs, names in os.walk(folder, followlinks=False, onerror=_raise):
         for name in list(dirs) + names:
             path = Path(top) / name
@@ -98,15 +107,18 @@ def scrub(folder, secrets: list[str]) -> list[Path]:
     for top, _dirs, names in os.walk(folder, followlinks=False, onerror=_raise):
         for name in names:
             path = Path(top) / name
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            seen = os.lstat(path)
+            if not stat.S_ISREG(seen.st_mode):
+                continue  # a FIFO would block an open; a socket cannot be opened
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as f:
-                mode = os.fstat(f.fileno()).st_mode
-                if not stat.S_ISREG(mode):
-                    continue
+                st = os.fstat(f.fileno())
+                if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != (seen.st_dev, seen.st_ino):
+                    raise FileNotFoundError(f"an entry under {folder} changed during the scrub")
                 data = f.read()
             clean = redact(data, secrets)
             if clean != data:
-                _replace(path, clean, mode)
+                _replace(path, clean, st.st_mode)
                 changed.append(path)
     for top, dirs, names in os.walk(folder, topdown=False, followlinks=False, onerror=_raise):
         for name in dirs + names:
@@ -114,7 +126,7 @@ def scrub(folder, secrets: list[str]) -> list[Path]:
             if clean != name:
                 target = Path(top) / clean
                 if os.path.lexists(target):
-                    raise FileExistsError(f"cannot redact the name {Path(top) / '[…]'}: {target} exists")
+                    raise FileExistsError(f"cannot redact a name under {folder}: {clean} exists")
                 os.rename(Path(top) / name, target)
                 changed.append(target)
     return changed
