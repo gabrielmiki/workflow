@@ -13,6 +13,11 @@ installed with its own ``install.py``. What a hands-off run needs lives in the b
 project. The task configs are written against the config schema of v1.0-era refs; a ref with
 another schema fails at the ``install`` step, and the error carries the installer's output.
 
+Model mode reads the task's ``human.toml`` first (a bad one fails before anything runs), and
+after the cycle hands the run to the simulated human (``simulated_human.drive``): it answers each
+question and resumes the session with ``resume_command``; its persona runs ``persona_command``
+in ``/tmp``. Its result is ``harness.json``'s ``human``.
+
 ``<logs_dir>/harness.json`` (the trial's ``agent/harness.json``) records ``ref``, ``commit`` (the
 host's resolved sha), ``harness_tree`` (the container's ``git rev-parse HEAD:.harness/bin`` after
 the install commit), ``mode``, ``preflight_exit`` (null in model mode) and ``cycle_exit`` (null in
@@ -24,9 +29,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
+
+from bench import simulated_human
+from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
 
 ROOT = Path(__file__).resolve().parents[1]
 TICKET = "BENCH-1"
@@ -37,6 +46,7 @@ REVIEWER_TARGET = "/opt/bench/fake_reviewer.py"
 CONFIG_TARGET = "/opt/bench/harness.toml"
 SOLUTION_TARGET = "/solution"
 MODES = ("model", "no-model")
+MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
@@ -109,6 +119,14 @@ def cycle_command(model: str) -> tuple[str, dict[str, str]]:
     return f"{H} cycle {TICKET}", {"ANTHROPIC_MODEL": model, "PERMISSION_MODE": PERMISSION_MODE}
 
 
+def resume_command(message: str) -> str:
+    """The command that resumes the trial's Claude Code session in ``/app`` with ``message``:
+    the cycle's permission mode, the project's settings and the cycle's turn cap."""
+    argv = ["claude", "-p", "--permission-mode", PERMISSION_MODE, "--max-turns", str(MAX_TURNS),
+            "--settings", f"{APP}/.claude/settings.json", "--continue", message]
+    return shlex.join(argv)
+
+
 def _export(commit: str, dest: Path, root: Path = ROOT) -> None:
     archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit],
                              capture_output=True, check=True, timeout=HOST_TIMEOUT)
@@ -143,6 +161,12 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
     text = ticket_text(instruction)
+    script = None
+    if mode == "model":
+        try:
+            script = simulated_human.load_script(Path(task_dir) / "human.toml")
+        except simulated_human.ScriptError as exc:
+            raise StepError(str(exc)) from exc
     # The host's git calls run in a thread: Harbor runs concurrent trials on one event loop.
     commit = await asyncio.to_thread(resolve, ref)
     task_dir = Path(task_dir)
@@ -173,6 +197,18 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         command, run_env = cycle_command(model)
         result = await env.exec(command, cwd=APP, env=run_env)
         record["cycle_exit"] = result.return_code
+        _record(logs_dir, record)
+
+        async def persona(question: str, intent: str) -> str:
+            answer = await env.exec(persona_command(question, intent), cwd="/tmp")
+            if answer.return_code != 0:
+                raise RuntimeError(f"exit {answer.return_code}{_tail(answer)}")
+            return (answer.stdout or "").strip()
+
+        async def resume(message: str) -> int:
+            return (await env.exec(resume_command(message), cwd=APP, env=run_env)).return_code
+
+        record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume)
         _record(logs_dir, record)
         return record
 
