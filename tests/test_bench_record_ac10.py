@@ -32,3 +32,42 @@ class StoreCopy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlantedLinks(unittest.TestCase):
+    """The trial's logs folder is bind-mounted into the container (Harbor's agent dir): the agent
+    can plant a link where the host later writes. The host must replace the link, never follow it
+    (G2 security review, P1)."""
+
+    def test_a_planted_link_is_replaced_not_followed(self):
+        import asyncio
+        import importlib
+        import tempfile
+
+        from bench_harness_support import INSTRUCTION, TASK
+
+        outside = Path(tempfile.mkdtemp(prefix="wf100-outside-"))
+        logs = Path(tempfile.mkdtemp(prefix="wf100-logs-"))
+        self.addCleanup(__import__("shutil").rmtree, outside)
+        self.addCleanup(__import__("shutil").rmtree, logs)
+        victims = {name: outside / f"{name}.victim" for name in ("signals.jsonl", "harness.json")}
+        for v in victims.values():
+            v.write_text("host file\n")
+
+        class Agent(RecordingEnv):
+            async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
+                if "h cycle" in command:  # the agent runs: it plants the links
+                    for name, victim in victims.items():
+                        (logs / name).unlink(missing_ok=True)
+                        (logs / name).symlink_to(victim)
+                return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec, user=user)
+
+        env = Agent([("/app/work/signals", 0, STORE)])
+        mod = importlib.import_module("bench.harness_trial")
+        asyncio.run(mod.run(env, INSTRUCTION, ref="HEAD", task_dir=TASK, mode="model", model=MODEL,
+                            logs_dir=logs))
+        for name, victim in victims.items():
+            self.assertEqual(victim.read_text(), "host file\n", f"{name} followed the planted link")
+            self.assertFalse((logs / name).is_symlink(), f"{name} is still a link")
+            self.assertTrue((logs / name).is_file(), name)
+        self.assertEqual((logs / "signals.jsonl").read_bytes(), STORE.encode())

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shlex
 import subprocess
 import tempfile
@@ -161,15 +162,29 @@ async def _copy_store(env, logs_dir: Path) -> None:
     got = await env.exec(f"cat {simulated_human.APP}/{simulated_human.STORE}", cwd=APP)
     if got.return_code != 0:
         return
+    _write(logs_dir, "signals.jsonl", (got.stdout or "").encode())
+
+
+def _write(logs_dir: Path, name: str, data: bytes) -> None:
+    """``data`` as ``<logs_dir>/<name>``, never through a link. Harbor bind-mounts the logs folder
+    into the container, so the agent can plant a link there pointing anywhere on the host: the
+    bytes go to a new file (``mkstemp``: ``O_EXCL``, follows nothing), renamed over the name, which
+    replaces a link instead of following it."""
     logs_dir = Path(logs_dir)
     logs_dir.mkdir(parents=True, exist_ok=True)
-    (logs_dir / "signals.jsonl").write_bytes((got.stdout or "").encode())
+    fd, tmp = tempfile.mkstemp(dir=logs_dir, prefix=f".{name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, logs_dir / name)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def _record(logs_dir: Path, record: dict) -> None:
-    logs_dir = Path(logs_dir)
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    (logs_dir / "harness.json").write_text(json.dumps(record, indent=2) + "\n")
+    _write(logs_dir, "harness.json", (json.dumps(record, indent=2) + "\n").encode())
 
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
