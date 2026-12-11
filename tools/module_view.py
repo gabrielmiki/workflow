@@ -52,7 +52,9 @@ REPO_TREE: list[tuple[str, str]] = [
     ("tests/", "This repository's tests: the installer, `module_view` and the benchmark. The "
                "harness's own tests are installed, in `template/.harness/tests/`."),
     ("bench/", "The benchmark of harness versions (ADR-0007, #91), outside the installed template: "
-               "`compare.py` turns two sets of trial records into a report."),
+               "`compare.py` turns two sets of trial records into a report; `smoke.py` checks every "
+               "task of the suite `tasks/` with Harbor (no model); `harbor_agents/` holds the agents "
+               "Harbor loads, the only code that imports `harbor`."),
     ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
     ("examples/", "Filled configs for real stacks, optional extras, the friction log template; not installed."),
     ("docs/", "The architecture views (module, runtime, implementation, allocation), the ADRs, the "

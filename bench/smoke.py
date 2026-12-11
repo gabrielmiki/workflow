@@ -1,0 +1,145 @@
+"""The benchmark's smoke level (ADR-0007, #91, WF-97): no model, every task checked by Harbor.
+
+For every task of the suite (a folder of ``bench/tasks/`` holding ``task.toml``), three trials:
+the reference solution must pass the hidden tests (``oracle``, reward 1), the starting repository
+must fail them (``nop``, reward 0), and an agent listing its container must not see them.
+
+    python3 bench/smoke.py [--tasks DIR] [--harbor CMD] [--jobs-dir DIR]
+
+Exit 0 when every expectation holds, 1 otherwise, with one stdout line per failed expectation,
+``<task>: <check>: <detail>``. Smoke never skips: a missing Harbor, uvx or Docker is a failure.
+Stdlib only; Harbor runs in its own process (``uvx``), pinned below.
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[1]
+HARBOR = "uvx --from harbor==0.28.0 harbor"
+TRIAL_TIMEOUT = 1200  # seconds for one `harbor run`: an image build plus the agent and verifier
+
+
+class Trial(NamedTuple):
+    reward: float | None      # verifier_result.rewards.reward, or None
+    error: str | None         # None, or a one-line reason the trial cannot be trusted
+    trial_dir: Path | None    # <jobs_dir>/<job>/<task>__<id>, when Harbor wrote one
+
+
+def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR):
+    """One `harbor run` of ``task_dir`` with ``agent``; the trial read from its result.json."""
+    jobs_dir = Path(jobs_dir)
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    before = set(jobs_dir.glob("*/*/result.json"))
+    cmd = shlex.split(harbor) + ["run", "-p", str(task_dir), "-a", agent, "-o", str(jobs_dir), "-q"]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), env.get("PYTHONPATH")]))
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=TRIAL_TIMEOUT)
+    except FileNotFoundError as e:
+        return Trial(None, f"harbor not runnable: {e}", None)
+    except subprocess.TimeoutExpired:
+        return Trial(None, f"harbor timed out after {TRIAL_TIMEOUT} s", None)
+    found = sorted(set(jobs_dir.glob("*/*/result.json")) - before)
+    if len(found) != 1:
+        tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [""]
+        return Trial(None, f"{len(found)} trial result.json (harbor exit {proc.returncode}) {tail[0]}",
+                     None)
+    result_file = found[0]
+    try:
+        result = json.loads(result_file.read_text())
+        if not isinstance(result, dict):
+            raise ValueError(f"a JSON {type(result).__name__}, not an object")
+        verifier = result.get("verifier_result") or {}
+        reward = (verifier.get("rewards") or {}).get("reward")
+        exc = result.get("exception_info")
+        error = None
+        if exc:
+            error = f"{exc.get('exception_type', 'exception')}: {exc.get('exception_message', '')}"
+    except (OSError, ValueError, AttributeError) as e:  # JSONDecodeError is a ValueError
+        return Trial(None, f"unreadable result.json: {e}", result_file.parent)
+    return Trial(reward, error, result_file.parent)
+
+
+LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported: it needs harbor
+
+
+def hidden_paths(task_dir, listing):
+    """The paths of ``listing`` the agent must not see: ``/tests`` and anything under it, and any
+    path whose file name is one of the task's hidden test files (``test.sh`` excepted: Harbor
+    requires that name, and it is not the task's own)."""
+    names = {p.name for p in (Path(task_dir) / "tests").rglob("*") if p.is_file()} - {"test.sh"}
+    return [p for p in listing
+            if p == "/tests" or p.startswith("/tests/") or p.rsplit("/", 1)[-1] in names]
+
+
+def tasks(suite):
+    """The suite's tasks: its folders holding ``task.toml``, in name order."""
+    return sorted(p.parent for p in Path(suite).glob("*/task.toml"))
+
+
+def _trial_failure(trial):
+    return trial.error or ("no verifier reward" if trial.reward is None else None)
+
+
+def check(task_dir, jobs_dir, harbor=HARBOR):
+    """The three smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure."""
+    task_dir, jobs_dir = Path(task_dir), Path(jobs_dir)
+    name = task_dir.name
+    lines = []
+
+    for check_name, agent, want in (("oracle", "oracle", 1.0), ("nop", "nop", 0.0)):
+        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor)
+        why = _trial_failure(t)
+        if why is None and t.reward != want:
+            why = f"reward {t.reward}, expected {want:g}"
+        if why:
+            lines.append(f"{name}: {check_name}: {why}")
+
+    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor)
+    listing_file = t.trial_dir / "agent" / "files.txt" if t.trial_dir else None
+    if t.error:
+        lines.append(f"{name}: hidden: {t.error}")
+    elif listing_file is None or not listing_file.is_file():
+        lines.append(f"{name}: hidden: the listing agent wrote no files.txt")
+    else:
+        listing = listing_file.read_text().splitlines()
+        seen = hidden_paths(task_dir, listing)
+        if "/app/wordfreq.py" not in listing:
+            lines.append(f"{name}: hidden: the listing misses /app/wordfreq.py, so it proves nothing")
+        elif seen:
+            lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
+    return lines
+
+
+def main(argv=None):
+    import argparse
+    import tempfile
+
+    parser = argparse.ArgumentParser(prog="smoke", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
+    parser.add_argument("--harbor", default=HARBOR, help="the Harbor command (split like a shell)")
+    parser.add_argument("--jobs-dir", help="where Harbor writes its jobs (default: a temporary folder)")
+    args = parser.parse_args(argv)
+
+    found = tasks(args.tasks)
+    if not found:
+        print("suite: suite: no task")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="bench-smoke-") as tmp:
+        jobs = Path(args.jobs_dir) if args.jobs_dir else Path(tmp)
+        failures = []
+        for task in found:
+            failures += check(task, jobs, args.harbor)
+    for line in failures:
+        print(line)
+    print(f"smoke: {len(found)} task(s), {len(failures)} failed expectation(s)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
