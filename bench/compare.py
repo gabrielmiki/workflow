@@ -207,7 +207,7 @@ def render(comparison: Comparison) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _load(path: str) -> list[dict]:
+def load(path) -> list[dict]:
     """The records of a JSON Lines file. Raises ``OSError`` (unreadable), ``ValueError`` (not
     UTF-8, not JSON) or ``InvalidRecords`` (a line that is not a record)."""
     out = []
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         floor = json.loads(Path(args.noise_floor).read_text()) if args.noise_floor else None
-        comparison = compare(_load(args.a), _load(args.b), floor)
+        comparison = compare(load(args.a), load(args.b), floor)
     except (FingerprintMismatch, ValueError, OSError) as e:  # ValueError: JSON, UTF-8, InvalidMeasure/Records
         print(f"compare: refused: {e}", file=sys.stderr)
         return 2

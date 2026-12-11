@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import json
 import shlex
 import subprocess
 import sys
@@ -50,8 +49,7 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import compare, harness_trial, record, scrub, smoke
-  # noqa: E402
+from bench import compare, harness_trial, record, scrub, smoke  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
@@ -140,14 +138,10 @@ def _run_folder(results: Path, base: str, head: str) -> Path:
     raise Refused(f"no free run folder name under {results}")
 
 
-def _load(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
 def _report(args, ready, run_dir, dropped) -> str:
     text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
-    a, b = _load(run_dir / "a" / record.RECORDS), _load(run_dir / "b" / record.RECORDS)
+    a, b = compare.load(run_dir / "a" / record.RECORDS), compare.load(run_dir / "b" / record.RECORDS)
     if a or b:
         text += "\n" + compare.render(compare.compare(a, b))
     if dropped:
@@ -243,7 +237,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
                          machine=args.machine, environ=environ)
         try:
             text = _report(args, ready, run_dir, dropped)
-        except (compare.FingerprintMismatch, compare.InvalidMeasure) as e:
+        except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
             print(f"ab: refused: {e}", file=sys.stderr)
             code = 2
         else:

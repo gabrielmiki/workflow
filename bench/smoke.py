@@ -16,6 +16,8 @@ Stdlib only; Harbor runs in its own process (``uvx``), pinned below.
 import json
 import os
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -24,12 +26,12 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import scrub
-  # noqa: E402
+from bench import scrub  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HARBOR = "uvx --from harbor==0.28.0 harbor"
 TRIAL_TIMEOUT = 1200  # seconds for one `harbor run`: an image build plus the agent and verifier
+TERM_GRACE = 60  # seconds a timed-out Harbor gets to stop its environment before it is killed
 
 
 class Trial(NamedTuple):
@@ -46,6 +48,7 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
     jobs_dir = Path(jobs_dir)
     jobs_dir.mkdir(parents=True, exist_ok=True)
     before = set(jobs_dir.glob("*/*/result.json"))
+    jobs_before = set(jobs_dir.iterdir())
     cmd = shlex.split(harbor) + ["run", "-p", str(task_dir), "-a", agent, "-o", str(jobs_dir), "-q"]
     if model:
         cmd += ["-m", model]
@@ -53,12 +56,21 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
         cmd += ["--ak", f"{key}={value}"]
     env = dict(scrub.without_secrets(os.environ) if env is None else env)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), env.get("PYTHONPATH")]))
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=TRIAL_TIMEOUT)
+    try:  # its own process group: a timeout stops Harbor and everything it started (WF-101)
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
     except FileNotFoundError as e:
         return Trial(None, f"harbor not runnable: {e}", None)
+    try:
+        stdout, stderr = proc.communicate(timeout=TRIAL_TIMEOUT)
     except subprocess.TimeoutExpired:
+        _stop(proc)
+        # Anything that escaped the group (a container with the trial's folders mounted) can
+        # still write: the trial's job folders go, so a late write lands outside the results.
+        for path in set(jobs_dir.iterdir()) - jobs_before:
+            shutil.rmtree(path, ignore_errors=True)
         return Trial(None, f"harbor timed out after {TRIAL_TIMEOUT} s", None)
+    proc = subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
     found = sorted(set(jobs_dir.glob("*/*/result.json")) - before)
     if len(found) != 1:
         tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [""]
@@ -78,6 +90,24 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
     except (OSError, ValueError, AttributeError) as e:  # JSONDecodeError is a ValueError
         return Trial(None, f"unreadable result.json: {e}", result_file.parent)
     return Trial(reward, error, result_file.parent)
+
+
+def _stop(proc):
+    """SIGTERM to Harbor's process group, up to ``TERM_GRACE`` seconds for it to stop its
+    environment, then SIGKILL to whatever is left of the group. The pipes are closed, never
+    drained: a process outside the group may still hold them."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:  # the whole group is already gone
+            break
+        try:
+            proc.wait(timeout=TERM_GRACE)
+        except subprocess.TimeoutExpired:
+            pass
+    for stream in (proc.stdout, proc.stderr):
+        if stream:
+            stream.close()
 
 
 LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported: it needs harbor
@@ -102,7 +132,7 @@ def _trial_failure(trial):
     return trial.error or ("no verifier reward" if trial.reward is None else None)
 
 
-def _harness_failure(trial):
+def _harness_failure(trial, env):
     """Why a no-model harness trial fails smoke, or None. Its ``agent/harness.json`` must hold
     this checkout's ``template/.harness/bin`` tree (installed unmodified) and a passed preflight."""
     why = _trial_failure(trial)
@@ -119,7 +149,7 @@ def _harness_failure(trial):
     except (OSError, ValueError, AttributeError) as e:
         return f"unreadable harness.json: {e}"
     want = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:template/.harness/bin"],
-                          capture_output=True, text=True, env=scrub.without_secrets(os.environ)).stdout.strip()
+                          capture_output=True, text=True, env=scrub.without_secrets(env)).stdout.strip()
     if tree != want:
         return f"harness_tree {tree}, expected {want or '(unresolved)'}: the installed harness is not HEAD's"
     if preflight != 0:
@@ -159,7 +189,7 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
 
     t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
                   kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env)
-    why = _harness_failure(t)
+    why = _harness_failure(t, env)
     if why:
         lines.append(f"{name}: harness: {why}")
     return lines

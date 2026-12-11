@@ -22,6 +22,10 @@ WF-101 additions:
   FAKE_HARBOR_ECHO=1: every credential variable set in the environment is written into the
     trial's agent/echo.txt, printed to stderr and appended to the exception message, as a
     misbehaving agent could.
+  linger     {"pidfile": P, "after": S}: a Harbor that will not stop. It ignores SIGTERM, starts a
+             child in its own process group (its pid written to P) and one in a new session (as a
+             container outlives Harbor) that writes every credential value into the trial's
+             agent/late.txt after S seconds, then sleeps.
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -56,7 +60,7 @@ def harness_record():
     # Harbor's own lookups are not the command's subprocesses: they run without the credential
     # variables, so the WF-101 AC-05 environment log sees only what the command hands out.
     env = {k: v for k, v in os.environ.items() if k not in VARS}
-    tree = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:template/.harness/bin"],
+    tree = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD:template/.harness/bin"],
                           capture_output=True, text=True, check=True, env=env).stdout.strip()
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                             capture_output=True, text=True, check=True, env=env).stdout.strip()
@@ -72,6 +76,20 @@ def _log_env(kind, agent=None, mode=None):
         with open(os.environ["FAKE_HARBOR_ENV"], "a") as f:
             f.write(json.dumps({"kind": kind, "agent": agent, "mode": mode,
                                 "vars": {k: os.environ.get(k) for k in VARS}}) + "\n")
+
+
+def _linger(trial, knob):
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], **quiet)
+    Path(knob["pidfile"]).write_text(str(child.pid))
+    values = "\n".join(os.environ[k] for k in VARS if os.environ.get(k))
+    late = trial / "agent" / "late.txt"
+    code = (f"import time\ntime.sleep({knob['after']})\n"
+            f"open({str(late)!r}, 'w').write({values!r})\n")
+    subprocess.Popen([sys.executable, "-c", code], start_new_session=True, **quiet)
+    time.sleep(120)
 
 
 def main(argv):
@@ -111,6 +129,8 @@ def main(argv):
     if echo:
         (trial / "agent" / "echo.txt").write_text("\n".join(echo) + "\n")
         print("agent said: " + " ".join(echo), file=sys.stderr)
+    if outcome.get("linger"):
+        _linger(trial, outcome["linger"])
     if outcome.get("files") is not None:
         (trial / "agent" / "files.txt").write_text("\n".join(outcome["files"]) + "\n")
     if a.agent == HARNESS and outcome.get("harness", {}) is not None:

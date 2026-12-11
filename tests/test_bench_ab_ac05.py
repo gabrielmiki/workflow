@@ -24,6 +24,11 @@ PAUSE = json.dumps({"type": "human_pause", "ticket": "BENCH-1", "id": "p1", "pha
                     "detail": {"class": "technical", "question": "Which colour?"}})
 
 
+def rev_of(w, ref):
+    from bench_ab_support import rev
+    return rev(w.repo, ref)
+
+
 def only(var):
     """The credential variables as a process holding only ``var`` (or none) sees them."""
     return {k: (TOKENS[k] if k == var else None) for k in VARS}
@@ -64,6 +69,9 @@ class CommandProcesses(unittest.TestCase):
         tools = tool_records(w)
         seen = {r["tool"] for r in tools}
         self.assertTrue({"docker", "git", "tar", "gh"} <= seen, seen)
+        harness_check = [r for r in tool_records(w, "git") if "HEAD:template/.harness/bin" in r["argv"]
+                         and "--verify" not in r["argv"]]  # smoke's check, not the fake's lookup
+        self.assertTrue(harness_check, "smoke's harness check ran git outside the given environment")
         installs = install_records(w)
         self.assertEqual(len(installs), 2, "one scratch install per ref")
         for r in version + tools:
@@ -114,6 +122,79 @@ class Channels(unittest.TestCase):
         self.assertTrue(w.gh_body.is_file(), "gh was not called")
         self.assertTrue(list(the_run(self, w).rglob("echo.txt")), "the fake echoed nothing")
         self.assert_clean(w, out, err)
+
+    def test_no_credential_on_any_channel_after_an_api_key_run(self):
+        """@ac(WF-101:AC-05)"""
+        w, code, out, err = self.echoing(plan={"t1:model": {"exception": "boom", "reward": 1.0}},
+                                         extra=("--auth", "api-key", "--pr", "7"))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(list(the_run(self, w).rglob("echo.txt")))
+        self.assert_clean(w, out, err)
+
+    def test_an_exception_after_the_trials_still_scrubs_the_run_folder(self):
+        """@ac(WF-101:AC-05)"""
+        ab_mod(self)
+        from bench import record
+        w = world(self, tasks=("t1",))
+        w.environ["FAKE_HARBOR_ECHO"] = "1"
+        with mock.patch.object(record, "write", side_effect=RuntimeError("disk full")):
+            with self.assertRaises(RuntimeError):
+                run(self, w, argv(w))
+        run_dir = the_run(self, w)
+        self.assertTrue(list(run_dir.rglob("echo.txt")), "the fake echoed nothing")
+        for value in TOKENS.values():
+            self.assertEqual(holding(run_dir, value), [])
+
+    def test_the_report_is_posted_only_after_the_scrub(self):
+        """@ac(WF-101:AC-05)"""
+        ab_mod(self)
+        from bench import scrub
+        w = world(self, tasks=("t1",))
+        real, seen = scrub.scrub, []
+
+        def spy(*args, **kwargs):
+            seen.append(len(tool_records(w, "gh")))
+            return real(*args, **kwargs)
+
+        with mock.patch.object(scrub, "scrub", side_effect=spy):
+            code, _, err = run(self, w, argv(w, "base", "head", "quick", "--pr", "7"))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {0}, "gh ran before a scrub")
+        self.assertEqual(len(tool_records(w, "gh")), 1)
+
+    def test_a_timed_out_trial_leaves_no_credential_and_no_process(self):
+        """@ac(WF-101:AC-05)  Harbor ignores SIGTERM; its group is killed; a process that escaped
+        the group (a container) writes the token later, into a folder that is gone."""
+        import os
+        import time
+        ab_mod(self)
+        from bench import smoke
+        w = world(self, tasks=("t1",))
+        pidfile = w.tmp / "logs" / "child.pid"
+        plan = {"t1:model:" + rev_of(w, "base"): {"linger": {"pidfile": str(pidfile), "after": 6}}}
+        (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan))
+        start = time.monotonic()
+        with mock.patch.object(smoke, "TRIAL_TIMEOUT", 3), mock.patch.object(smoke, "TERM_GRACE", 1, create=True):
+            code, out, err = run(self, w, argv(w))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(pidfile.is_file(), "the fake never lingered")
+        child = int(pidfile.read_text())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(child, 9)
+            self.fail("Harbor's process group outlived the trial")
+        time.sleep(max(0.0, start + 8 - time.monotonic()))  # past the escaped writer's 6 s
+        run_dir = the_run(self, w)
+        self.assertEqual(list(run_dir.rglob("late.txt")), [])
+        for value in TOKENS.values():
+            self.assertEqual(holding(run_dir, value), [])
 
     def test_no_credential_in_the_run_folder_after_a_fingerprint_mismatch(self):
         """@ac(WF-101:AC-05)"""
@@ -222,6 +303,7 @@ class HarnessAgentPassThrough(unittest.TestCase):
         base.BaseAgent = BaseAgent
         stubs = {"harbor": types.ModuleType("harbor"), "harbor.agents": types.ModuleType("harbor.agents"),
                  "harbor.agents.base": base}
+        import bench.harness_trial  # noqa: F401  (imported outside the patch: one copy for every test)
         sys.modules.pop("bench.harbor_agents.harness", None)
         with mock.patch.dict(sys.modules, stubs):
             import importlib
