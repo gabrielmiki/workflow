@@ -50,13 +50,18 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR):
         return Trial(None, f"{len(found)} trial result.json (harbor exit {proc.returncode}) {tail[0]}",
                      None)
     result_file = found[0]
-    result = json.loads(result_file.read_text())
-    verifier = result.get("verifier_result") or {}
-    reward = (verifier.get("rewards") or {}).get("reward")
-    exc = result.get("exception_info")
-    error = None
-    if exc:
-        error = f"{exc.get('exception_type', 'exception')}: {exc.get('exception_message', '')}"
+    try:
+        result = json.loads(result_file.read_text())
+        if not isinstance(result, dict):
+            raise ValueError(f"a JSON {type(result).__name__}, not an object")
+        verifier = result.get("verifier_result") or {}
+        reward = (verifier.get("rewards") or {}).get("reward")
+        exc = result.get("exception_info")
+        error = None
+        if exc:
+            error = f"{exc.get('exception_type', 'exception')}: {exc.get('exception_message', '')}"
+    except (OSError, ValueError, AttributeError) as e:  # JSONDecodeError is a ValueError
+        return Trial(None, f"unreadable result.json: {e}", result_file.parent)
     return Trial(reward, error, result_file.parent)
 
 

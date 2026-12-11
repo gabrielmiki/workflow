@@ -70,6 +70,20 @@ class SmokeExitCode(unittest.TestCase):
             self.assertTrue([ln for ln in lines if ln.startswith(f"{PF}: oracle: 0 trial result.json")], p.stdout)
             self.assertTrue([ln for ln in lines if ln.startswith(f"{PF}: nop:")], p.stdout)
 
+    def test_an_unreadable_result_is_named_and_the_later_checks_still_run(self):
+        """@ac(WF-97:AC-04) a truncated or non-object result.json is an error line, not a crash"""
+        for corrupt in ('{"verifier_result": {"rew', "[1, 2]"):
+            with self.subTest(corrupt), tempfile.TemporaryDirectory() as tmp:
+                suite = make_suite(Path(tmp) / "suite")
+                p = run_smoke(self, suite, {f"{PF}:oracle": {"corrupt": corrupt},
+                                            f"{PF}:nop": {"reward": 1.0}})
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                self.assertNotIn("Traceback", p.stderr)
+                lines = p.stdout.splitlines()
+                self.assertTrue([ln for ln in lines
+                                 if ln.startswith(f"{PF}: oracle: unreadable result.json")], p.stdout)
+                self.assertTrue([ln for ln in lines if ln.startswith(f"{PF}: nop:")], p.stdout)
+
     def test_a_missing_reward_says_so(self):
         """@ac(WF-97:AC-04)"""
         with tempfile.TemporaryDirectory() as tmp:

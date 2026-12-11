@@ -7,6 +7,7 @@ The outcome comes from the JSON file named by FAKE_HARBOR_PLAN: {"<task>:<agent>
   files      the listing written to agent/files.txt, or null (no file)
   no_result  true: write no result.json
   sleep      seconds to sleep first (a hung Harbor)
+  corrupt    a string written as result.json instead of JSON (a truncated file)
 Defaults per agent: oracle reward 1, nop reward 0, any other agent a clean listing.
 The layout is the one recorded in work/handoffs/harness/evidence/WF-97/prototype-harbor-runs.md.
 """
@@ -65,7 +66,8 @@ def main(argv):
             "exception_traceback": "Traceback (most recent call last):\nFakeError: " + exc,
             "occurred_at": "2026-01-01T00:00:00"},
     }
-    (trial / "result.json").write_text(json.dumps(result))
+    text = outcome["corrupt"] if "corrupt" in outcome else json.dumps(result)
+    (trial / "result.json").write_text(text)
     return 0
 
 
