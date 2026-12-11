@@ -57,5 +57,20 @@ class FailedTrial(unittest.TestCase):
                          expected_report(w, run_dir, dropped=[("t1", 1), ("t2", 1)]))
 
 
+    def test_dropped_pairs_are_listed_in_schedule_order_at_level_full(self):
+        """@ac(WF-101:AC-12)  Repeat-major: t1 r1, t2 r1, t1 r2, …"""
+        ab = ab_mod(self)
+        w = world(self, tasks=("t1", "t2"))
+        head = rev(w.repo, "head")
+        (w.tmp / "logs" / "plan.json").write_text(json.dumps(
+            {f"t1:model:{head}": {"no_result": True}, f"t2:model:{head}": {"no_result": True}}))
+        code, _, err = run(self, w, argv(w, level="full"))
+        self.assertEqual(code, 0, err)
+        run_dir = the_run(self, w)
+        dropped = [(t, k) for k in (1, 2, 3) for t in ("t1", "t2")]
+        self.assertEqual((run_dir / "report.md").read_text(),
+                         expected_report(w, run_dir, level="full", dropped=dropped))
+
+
 if __name__ == "__main__":
     unittest.main()
