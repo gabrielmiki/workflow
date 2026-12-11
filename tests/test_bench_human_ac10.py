@@ -74,6 +74,7 @@ class ModelModeWiring(unittest.TestCase):
         self.assertEqual(argv[:2], ["claude", "-p"])
         self.assertEqual(argv[argv.index("--permission-mode") + 1], "acceptEdits")
         self.assertEqual(argv[argv.index("--settings") + 1], "/app/.claude/settings.json")
+        self.assertEqual(argv[argv.index("--max-turns") + 1], "250")  # the cycle's turn cap
         self.assertEqual(argv[-2], "--continue")
         self.assertIn("p0000000001", argv[-1])
         self.assertEqual(run_env.get("ANTHROPIC_MODEL"), MODEL)
@@ -102,6 +103,10 @@ class ModelModeWiring(unittest.TestCase):
             for blob in blobs:
                 self.assertNotEqual(blob, script_bytes, dst)
                 self.assertNotIn(secret.encode(), blob, dst)
+        exported = [name for kind, dst, content in self.env.uploads() if kind == "upload_dir"
+                    and dst == "/opt/harness-src" for name in content]
+        self.assertTrue(exported)
+        self.assertFalse([n for n in exported if n.startswith("bench/")], "the benchmark reached the container")
         for _, command, cwd, run_env in self.env.execs():
             if cwd != "/tmp":  # /app, or Harbor's default workdir, which is /app
                 self.assertNotIn(secret, command)
@@ -114,6 +119,19 @@ class ModelModeWiring(unittest.TestCase):
         for _, command, _, run_env in self.env.execs():
             self.assertNotIn("bypassPermissions", command)
             self.assertNotIn("bypassPermissions", " ".join(run_env.values()))
+
+
+class PersonaCommandFails(unittest.TestCase):
+    def test_a_failing_persona_command_ends_the_trial_as_a_persona_error(self):
+        """@ac(WF-99:AC-10)"""
+        env = TrialEnv()
+        env.script = [("--no-session-persistence", 1, "")]
+        logs, err = run_steps(self, env, mode="model", model=MODEL)
+        self.assertIsNone(err)
+        human = harness_json(logs)["human"]
+        self.assertFalse(human["completed"])
+        self.assertTrue(human["reason"].startswith("persona error: exit 1"), human["reason"])
+        self.assertFalse(any("--continue" in c[1] for c in env.execs()))
 
 
 if __name__ == "__main__":

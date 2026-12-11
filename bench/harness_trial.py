@@ -214,7 +214,8 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         async def resume(message: str) -> int:
             return (await env.exec(resume_command(message), cwd=APP, env=run_env)).return_code
 
-        record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume)
+        record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
+                                                    ticket=TICKET)
         _record(logs_dir, record)
         return record
 
