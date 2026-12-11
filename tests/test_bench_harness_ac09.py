@@ -16,9 +16,12 @@ ROWS = [
 ]
 
 
-class _Probe(unittest.TestCase):
-    def runTest(self):
-        bench_smoke_support.require_docker(self)
+def _probe():
+    """A throwaway case that only calls the rule; built here so discovery never collects it."""
+    class Probe(unittest.TestCase):
+        def runTest(self):
+            bench_smoke_support.require_docker(self)
+    return Probe()
 
 
 class OptIn(unittest.TestCase):
@@ -32,7 +35,7 @@ class OptIn(unittest.TestCase):
                 with mock.patch.dict(os.environ, env, clear=True), \
                         mock.patch.object(bench_smoke_support, "_docker_missing", return_value=missing):
                     result = unittest.TestResult()
-                    _Probe().run(result)
+                    _probe().run(result)
                 got = "skip" if result.skipped else "fail" if result.failures or result.errors else "run"
                 self.assertEqual(got, outcome)
 
