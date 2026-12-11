@@ -12,6 +12,16 @@ The outcome comes from the JSON file named by FAKE_HARBOR_PLAN: {"<task>:<agent>
   harness    for the harness agent: a dict merged into the agent/harness.json it writes, or
              null for no harness.json
   harness_corrupt  for the harness agent: a string written as agent/harness.json instead
+WF-101 additions:
+  `--version` alone prints 0.28.0 and exits FAKE_HARBOR_VERSION_EXIT (default 0).
+  FAKE_HARBOR_ENV names a file: each call (the version check too) appends
+    {"kind": "version" | "run", "agent", "mode", "vars": {credential variable: value or null}}.
+  A model-mode harness trial (--ak mode=model) takes its outcome from "<task>:model:<ref>", then
+    "<task>:model", before "<task>:<agent>" (so smoke's no-model harness trial is unaffected).
+  model      written as result.json config.agent.model_name (default: the -m value)
+  FAKE_HARBOR_ECHO=1: every credential variable set in the environment is written into the
+    trial's agent/echo.txt, printed to stderr and appended to the exception message, as a
+    misbehaving agent could.
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -43,15 +53,32 @@ def default(agent):
 
 
 def harness_record():
+    # Harbor's own lookups are not the command's subprocesses: they run without the credential
+    # variables, so the WF-101 AC-05 environment log sees only what the command hands out.
+    env = {k: v for k, v in os.environ.items() if k not in VARS}
     tree = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:template/.harness/bin"],
-                          capture_output=True, text=True, check=True).stdout.strip()
+                          capture_output=True, text=True, check=True, env=env).stdout.strip()
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-                            capture_output=True, text=True, check=True).stdout.strip()
+                            capture_output=True, text=True, check=True, env=env).stdout.strip()
     return {"ref": "HEAD", "commit": commit, "harness_tree": tree, "mode": "no-model",
             "preflight_exit": 0, "cycle_exit": None}
 
 
+VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN")
+
+
+def _log_env(kind, agent=None, mode=None):
+    if os.environ.get("FAKE_HARBOR_ENV"):
+        with open(os.environ["FAKE_HARBOR_ENV"], "a") as f:
+            f.write(json.dumps({"kind": kind, "agent": agent, "mode": mode,
+                                "vars": {k: os.environ.get(k) for k in VARS}}) + "\n")
+
+
 def main(argv):
+    if argv == ["--version"]:
+        _log_env("version")
+        print("0.28.0")
+        return int(os.environ.get("FAKE_HARBOR_VERSION_EXIT", "0"))
     p = argparse.ArgumentParser()
     p.add_argument("verb")
     p.add_argument("-p", dest="task", required=True)
@@ -65,8 +92,14 @@ def main(argv):
         with open(os.environ["FAKE_HARBOR_ARGV"], "a") as f:
             f.write(json.dumps(argv) + "\n")
     task = Path(a.task)
+    kwargs = dict(kv.split("=", 1) for kv in a.ak)
+    _log_env("run", a.agent, kwargs.get("mode"))
     plan = json.loads(Path(os.environ["FAKE_HARBOR_PLAN"]).read_text())
     outcome = plan.get(f"{task.name}:{a.agent}", default(a.agent))
+    if kwargs.get("mode") == "model":
+        outcome = plan.get(f"{task.name}:model:{kwargs.get('ref')}",
+                           plan.get(f"{task.name}:model", outcome))
+    echo = [os.environ[k] for k in VARS if os.environ.get(k)] if os.environ.get("FAKE_HARBOR_ECHO") == "1" else []
     time.sleep(outcome.get("sleep", 0))
 
     run_id = uuid.uuid4().hex[:7]  # a new job and trial folder per run, as real Harbor makes
@@ -75,6 +108,9 @@ def main(argv):
     (trial / "agent").mkdir(parents=True, exist_ok=True)
     (trial / "verifier").mkdir(exist_ok=True)
     (job / "result.json").write_text(json.dumps({"schema_version": 1, "n_total_trials": 1}))
+    if echo:
+        (trial / "agent" / "echo.txt").write_text("\n".join(echo) + "\n")
+        print("agent said: " + " ".join(echo), file=sys.stderr)
     if outcome.get("files") is not None:
         (trial / "agent" / "files.txt").write_text("\n".join(outcome["files"]) + "\n")
     if a.agent == HARNESS and outcome.get("harness", {}) is not None:
@@ -85,10 +121,13 @@ def main(argv):
         return 1
     reward = outcome.get("reward")
     exc = outcome.get("exception")
+    if exc is not None and echo:
+        exc = exc + " " + " ".join(echo)
     result = {
         "schema_version": 1,
         "task_name": task.name,
         "trial_name": trial.name,
+        "config": {"agent": {"model_name": outcome.get("model", a.model)}},
         "verifier_result": None if reward is None else {"rewards": {"reward": reward}},
         "exception_info": None if exc is None else {
             "exception_type": "FakeError", "exception_message": exc,

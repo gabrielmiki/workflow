@@ -30,8 +30,32 @@ REDACTED = b"[REDACTED]"
 MIN_SECRET = 8  # a shorter value would be replaced everywhere and corrupt the results
 
 
+#: The auth mode of a run (FR-91-17) and the one variable that carries its credential (WF-101).
+AUTH_VARS = {"subscription": "CLAUDE_CODE_OAUTH_TOKEN", "api-key": "ANTHROPIC_API_KEY"}
+
+
 class ScrubError(ValueError):
-    """A secret that cannot be scrubbed safely."""
+    """A secret that cannot be scrubbed safely, or a credential that is not there."""
+
+
+def credential(auth: str, environ) -> dict[str, str]:
+    """``{variable: value}`` of the credential of auth mode ``auth`` in ``environ``. Raises
+    ``ScrubError`` naming the mode or the variable (never a value) when the mode is unknown or the
+    variable is unset or blank."""
+    if auth not in AUTH_VARS:
+        raise ScrubError(f"auth mode {auth!r}: expected one of {', '.join(AUTH_VARS)}")
+    name = AUTH_VARS[auth]
+    value = str(environ.get(name) or "").strip()
+    if not value:
+        raise ScrubError(f"auth mode {auth} needs {name}, which is not set")
+    return {name: value}
+
+
+def without_secrets(environ, keep=()) -> dict[str, str]:
+    """A copy of ``environ`` without any ``SECRET_VARS`` except those named in ``keep``: the one
+    builder of a subprocess environment in the benchmark, so a credential reaches only the
+    process that needs it (WF-101 AC-05)."""
+    return {k: v for k, v in environ.items() if k not in SECRET_VARS or k in keep}
 
 
 def secrets(environ) -> list[str]:

@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+from bench import scrub
+
 ROOT = Path(__file__).resolve().parents[1]
 HARBOR = "uvx --from harbor==0.28.0 harbor"
 TRIAL_TIMEOUT = 1200  # seconds for one `harbor run`: an image build plus the agent and verifier
@@ -32,9 +34,11 @@ class Trial(NamedTuple):
     trial_dir: Path | None    # <jobs_dir>/<job>/<task>__<id>, when Harbor wrote one
 
 
-def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None):
+def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None, env=None):
     """One `harbor run` of ``task_dir`` with ``agent`` (its ``--ak`` ``kwargs`` and ``-m`` ``model``,
-    when given); the trial read from its result.json."""
+    when given); the trial read from its result.json. ``env`` is the base of Harbor's environment
+    (default: the process's without any credential variable, WF-101); the repository root is
+    prepended to its ``PYTHONPATH``."""
     jobs_dir = Path(jobs_dir)
     jobs_dir.mkdir(parents=True, exist_ok=True)
     before = set(jobs_dir.glob("*/*/result.json"))
@@ -43,7 +47,7 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None)
         cmd += ["-m", model]
     for key, value in (kwargs or {}).items():
         cmd += ["--ak", f"{key}={value}"]
-    env = dict(os.environ)
+    env = dict(scrub.without_secrets(os.environ) if env is None else env)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), env.get("PYTHONPATH")]))
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=TRIAL_TIMEOUT)
@@ -111,7 +115,7 @@ def _harness_failure(trial):
     except (OSError, ValueError, AttributeError) as e:
         return f"unreadable harness.json: {e}"
     want = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:template/.harness/bin"],
-                          capture_output=True, text=True).stdout.strip()
+                          capture_output=True, text=True, env=scrub.without_secrets(os.environ)).stdout.strip()
     if tree != want:
         return f"harness_tree {tree}, expected {want or '(unresolved)'}: the installed harness is not HEAD's"
     if preflight != 0:
@@ -119,21 +123,23 @@ def _harness_failure(trial):
     return None
 
 
-def check(task_dir, jobs_dir, harbor=HARBOR):
-    """The four smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure."""
+def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
+    """The four smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure.
+    ``env``: the base of Harbor's environment; any credential variable is removed from it."""
+    env = scrub.without_secrets(os.environ if env is None else env)
     task_dir, jobs_dir = Path(task_dir), Path(jobs_dir)
     name = task_dir.name
     lines = []
 
     for check_name, agent, want in (("oracle", "oracle", 1.0), ("nop", "nop", 0.0)):
-        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor)
+        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor, env=env)
         why = _trial_failure(t)
         if why is None and t.reward != want:
             why = f"reward {t.reward}, expected {want:g}"
         if why:
             lines.append(f"{name}: {check_name}: {why}")
 
-    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor)
+    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor, env=env)
     listing_file = t.trial_dir / "agent" / "files.txt" if t.trial_dir else None
     if t.error:
         lines.append(f"{name}: hidden: {t.error}")
@@ -148,7 +154,7 @@ def check(task_dir, jobs_dir, harbor=HARBOR):
             lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
 
     t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
-                  kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())})
+                  kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env)
     why = _harness_failure(t)
     if why:
         lines.append(f"{name}: harness: {why}")

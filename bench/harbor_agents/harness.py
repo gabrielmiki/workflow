@@ -3,10 +3,12 @@
 Harbor loads it with ``-a bench.harbor_agents.harness:HarnessAgent``, the model with ``-m``, and
 these kwargs with ``--ak``: ``task_dir`` (required, the task folder's absolute path: Harbor gives a
 custom agent no task folder), ``ref`` (default ``HEAD``) and ``mode`` (``model`` or ``no-model``,
-default ``model``). The steps are ``bench/harness_trial.py``'s; this adapter only hands them
+default ``model``) and ``auth`` (``subscription`` or ``api-key``, WF-101: the credential is
+read from this process's environment, which the ab command filtered, never from a kwarg). The steps are ``bench/harness_trial.py``'s; this adapter only hands them
 Harbor's environment and the trial's ``agent/`` folder.
 """
 
+import os
 from pathlib import Path
 
 from harbor.agents.base import BaseAgent
@@ -15,11 +17,13 @@ from bench import harness_trial
 
 
 class HarnessAgent(BaseAgent):
-    def __init__(self, logs_dir, model_name=None, *, task_dir, ref="HEAD", mode="model", **kwargs):
+    def __init__(self, logs_dir, model_name=None, *, task_dir, ref="HEAD", mode="model", auth=None,
+                 **kwargs):
         super().__init__(logs_dir=logs_dir, model_name=model_name, **kwargs)
         self.task_dir = Path(task_dir)
         self.ref = str(ref)  # Harbor parses --ak values as JSON when it can (a numeric sha)
         self.mode = mode
+        self.auth = None if auth is None else str(auth)
 
     @staticmethod
     def name():
@@ -33,4 +37,5 @@ class HarnessAgent(BaseAgent):
 
     async def run(self, instruction, environment, context):
         await harness_trial.run(environment, instruction, ref=self.ref, task_dir=self.task_dir,
-                                mode=self.mode, model=self.model_name, logs_dir=self.logs_dir)
+                                mode=self.mode, model=self.model_name, logs_dir=self.logs_dir,
+                                auth=self.auth, environ=os.environ)
