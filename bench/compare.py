@@ -21,7 +21,16 @@ from pathlib import Path
 ITERATIONS = 2000
 LEVEL = 0.95
 SEED = "WF-96"  # with the measure's name: the same records give the same report
-HIGHER_IS_BETTER = frozenset({"pass", "tests_passed", "completed"})  # every other measure: lower is better
+HIGHER_IS_BETTER = frozenset({"pass", "tests_passed", "completed"})
+# Every other measure the record builder writes (bench/record.py MEASURES; WF-101 AC-09 binds the
+# two lists). A measure in neither table is refused: its direction would be a guess.
+LOWER_IS_BETTER = frozenset({
+    "cost_usd", "tokens", "minutes", "scripted", "persona", "expected_missed", "gate_failures",
+    "ac_iterations", "test_escapes", "human_pauses", "compactions", "aborts", "status_overrides",
+    "scope_blocks_amended", "scope_blocks_drift", "guard_refusals", "review_findings",
+    "pause_minutes", "context_tokens_max", "minutes_normalize", "minutes_plan", "minutes_red",
+    "minutes_green", "minutes_g1", "minutes_g2", "minutes_close", "minutes_pr-review",
+})
 SHARED = ("model", "harbor_version", "machine")  # equal across both sets; harness_tree is what differs
 
 
@@ -34,7 +43,13 @@ class FingerprintMismatch(Exception):
 
 
 class InvalidMeasure(ValueError):
-    """A measure whose value is neither missing nor a finite number (or a bool)."""
+    """A measure whose value is neither missing nor a finite number (or a bool), or whose name is
+    in neither direction table."""
+
+
+class InvalidRecords(ValueError):
+    """A records file line that is not a record: not an object, or no ``fingerprint`` or
+    ``measures`` object."""
 
 
 @dataclass(frozen=True)
@@ -154,11 +169,15 @@ def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None =
     """Per measure: the paired per-task difference B − A, its interval and its verdict.
 
     Raises ``FingerprintMismatch`` when the two sets are not comparable (FR-91-12), and
-    ``InvalidMeasure`` for a value that is neither missing nor a finite number.
+    ``InvalidMeasure`` for a value that is neither missing nor a finite number, or a measure with
+    no direction.
     """
     _check_fingerprints(a, b)
     floors = noise_floor or {}
     measures = sorted({m for r in a + b for m in r["measures"]})
+    for m in measures:
+        if m not in HIGHER_IS_BETTER and m not in LOWER_IS_BETTER:
+            raise InvalidMeasure(f"measure {m!r} has no direction (neither higher nor lower is better)")
     shared = {name: str(a[0]["fingerprint"][name]) for name in SHARED} if a else {}
     trees = {f"{side}_tree": str(rs[0]["fingerprint"]["harness_tree"]) for side, rs in (("a", a), ("b", b)) if rs}
     return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures],
@@ -188,8 +207,19 @@ def render(comparison: Comparison) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _load(path: str) -> list[dict]:
-    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+def load(path) -> list[dict]:
+    """The records of a JSON Lines file. Raises ``OSError`` (unreadable), ``ValueError`` (not
+    UTF-8, not JSON) or ``InvalidRecords`` (a line that is not a record)."""
+    out = []
+    for n, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        rec = json.loads(line)
+        if not isinstance(rec, dict) or not isinstance(rec.get("fingerprint"), dict) \
+                or not isinstance(rec.get("measures"), dict):
+            raise InvalidRecords(f"{path}: line {n} is not a record (an object with fingerprint and measures)")
+        out.append(rec)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -201,8 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         floor = json.loads(Path(args.noise_floor).read_text()) if args.noise_floor else None
-        comparison = compare(_load(args.a), _load(args.b), floor)
-    except (FingerprintMismatch, InvalidMeasure) as e:
+        comparison = compare(load(args.a), load(args.b), floor)
+    except (FingerprintMismatch, ValueError, OSError) as e:  # ValueError: JSON, UTF-8, InvalidMeasure/Records
         print(f"compare: refused: {e}", file=sys.stderr)
         return 2
     Path(args.out).write_text(render(comparison))

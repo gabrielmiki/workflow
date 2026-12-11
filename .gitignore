@@ -12,3 +12,6 @@ __pycache__/
 work/drafts/
 # work/signals/signals.jsonl is tracked on purpose: it is the input to /harness-retro.
 # <<< harness
+
+# The benchmark's runs: transcripts, logs and trial folders stay local (WF-101, NFR-91-03).
+bench/results/

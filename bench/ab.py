@@ -1,0 +1,258 @@
+"""The benchmark's one command (WF-101, ADR-0007, FR-91-01): two refs and a level in, a report out.
+
+    python3 bench/ab.py BASE HEAD --level smoke|quick|full [--auth subscription|api-key]
+        [--model M] [--pr N] [--results DIR] [--machine LABEL] [--tasks DIR]
+        [--harbor CMD] [--docker CMD] [--gh CMD]
+
+Nothing in between waits for a person. In order:
+1. **Preflight** (NFR-91-08). Nothing runs before it passes. It checks:
+   - the suite;
+   - the auth mode's credential, and that every credential variable can be scrubbed;
+   - `docker info` and `harbor --version`;
+   - both refs;
+   - each ref's installer, through a scratch install in a throwaway container of the first
+     task's image, with no network (`harness_trial.check_install`, review F-01).
+
+   A failure exits 2 with `ab: refused: <reason>`.
+2. **The run folder**, `<results>/<UTC time>-<base sha7>-<head sha7>[-N]/`. Results default to
+   `<repo>/bench/results/`, ignored by git: transcripts and logs stay local (NFR-91-03).
+3. **Smoke** (`smoke.check` per task, against this checkout). A failure prints its lines and
+   exits 1. Level `smoke` stops there.
+4. **The model trials** follow `schedule`. Each trial prints one line, `<NN> <a|b> <task> r<k>:
+   reward <x>` or `: error`. A trial with no result has no record. A (task, repeat) left without a
+   record on one side or both is dropped from both sides, and the report lists it.
+5. **The records** (`record.write`, once per side after the last trial; WF-100 FU-2) are compared.
+   A fingerprint mismatch exits 2 and writes no report.
+6. **The report**, `report.md`: a header line, then `compare.render`.
+7. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
+8. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
+   `gh pr comment`. A failed post is printed, and the exit stays 0.
+
+Levels (FR-91-10): quick, the first two tasks in name order with 1 repeat per version; full,
+every task with 3 repeats.
+
+The credential of the auth mode (FR-91-17) reaches only the model trials' Harbor process, through
+its environment and never its argv. Every other subprocess gets none (`scrub.without_secrets`).
+
+Stdlib only. Harbor runs in its own process.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from bench import compare, harness_trial, record, scrub, smoke  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+RESULTS = Path("bench") / "results"  # under the repository root
+MODEL = "claude-sonnet-5-5"  # NFR-91-06
+LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
+CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and the gh post
+
+
+class Refused(Exception):
+    """The run cannot start (or go on); the message names why, never a credential's value."""
+
+
+class Ready(NamedTuple):
+    base: str
+    head: str
+    tasks: list
+    harbor_version: str
+
+
+def now() -> datetime.datetime:
+    """The clock (a seam for the tests)."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def schedule(tasks, repeats):
+    """``[(task, repeat, side)]``: repeat-major, the base (``a``) and head (``b``) trials of each
+    (task, repeat) adjacent, and which runs first alternating from one pair to the next."""
+    out = []
+    pair = 0
+    for repeat in range(1, repeats + 1):
+        for task in tasks:
+            sides = ("a", "b") if pair % 2 == 0 else ("b", "a")
+            out += [(task, repeat, side) for side in sides]
+            pair += 1
+    return out
+
+
+def _call(argv, environ, what):
+    """A host check's process; ``Refused`` naming ``what`` when it cannot run or fails."""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=CHECK_TIMEOUT,
+                           env=scrub.without_secrets(environ))
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Refused(f"{what} is not runnable: {e}") from e
+    if p.returncode != 0:
+        raise Refused(f"{what} failed: exit {p.returncode}")
+    return p
+
+
+def preflight(args, root, environ) -> Ready:
+    tasks = smoke.tasks(args.tasks)
+    if not tasks:
+        raise Refused(f"suite {args.tasks}: no task")
+    try:
+        scrub.secrets(environ)  # every credential variable set must be scrubbable
+        scrub.credential(args.auth, environ)
+    except scrub.ScrubError as e:
+        raise Refused(str(e)) from e
+    _call(shlex.split(args.docker) + ["info"], environ, "docker")
+    out = _call(shlex.split(args.harbor) + ["--version"], environ, "harbor").stdout.strip()
+    version = out.splitlines()[-1].strip() if out else ""
+    if not version:
+        raise Refused("harbor --version printed nothing")
+    shas = []
+    for ref in (args.base, args.head):
+        try:
+            sha = harness_trial.resolve(ref, root, env=environ)
+            harness_trial.check_install(sha, root=root, config=tasks[0] / "harness.toml",
+                                        image_dir=tasks[0] / "environment", ref=ref,
+                                        docker=args.docker, env=environ)
+        except harness_trial.StepError as e:
+            raise Refused(str(e)) from e
+        shas.append(sha)
+    return Ready(shas[0], shas[1], tasks, version)
+
+
+def _run_folder(results: Path, base: str, head: str) -> Path:
+    name = f"{now().strftime('%Y%m%dT%H%M%SZ')}-{base[:7]}-{head[:7]}"
+    results.mkdir(parents=True, exist_ok=True)
+    for n in range(1, 1000):
+        folder = results / (name if n == 1 else f"{name}-{n}")
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            continue
+    raise Refused(f"no free run folder name under {results}")
+
+
+def _report(args, ready, run_dir, dropped) -> str:
+    text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
+            f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
+    a, b = compare.load(run_dir / "a" / record.RECORDS), compare.load(run_dir / "b" / record.RECORDS)
+    if a or b:
+        text += "\n" + compare.render(compare.compare(a, b))
+    if dropped:
+        text += "\n## Trials without a result\n" + "".join(f"- {t} r{k}\n" for t, k in dropped)
+    return text
+
+
+def _trials(args, ready, run_dir, environ):
+    """Runs the model trials; returns ``(records per side, dropped (task, repeat) pairs)``."""
+    count, repeats = LEVELS[args.level]
+    tasks = ready.tasks[:count] if count else ready.tasks
+    var = scrub.AUTH_VARS[args.auth]
+    env = scrub.without_secrets(environ, keep=(var,))
+    sha = {"a": ready.base, "b": ready.head}
+    done = {}
+    for n, (task, repeat, side) in enumerate(schedule(tasks, repeats), 1):
+        label = f"{n:02d} {side} {task.name} r{repeat}"
+        t = smoke.run_trial(task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}",
+                            args.harbor, model=args.model, env=env,
+                            kwargs={"ref": sha[side], "mode": "model", "auth": args.auth,
+                                    "task_dir": str(task.resolve())})
+        print(f"{label}: error" if t.error or t.reward is None else f"{label}: reward {t.reward}",
+              flush=True)
+        done[(task, repeat, side)] = t.trial_dir
+    dropped, sides = [], {"a": [], "b": []}
+    for repeat in range(1, repeats + 1):  # the pairs in schedule order: repeat-major
+        for task in tasks:
+            dirs = {s: done[(task, repeat, s)] for s in ("a", "b")}
+            if any(d is None for d in dirs.values()):
+                dropped.append((task.name, repeat))
+                continue
+            for s in ("a", "b"):
+                sides[s].append((dirs[s], task, repeat))
+    return sides, dropped
+
+
+def _post(args, report: Path, environ) -> None:
+    try:
+        p = subprocess.run(shlex.split(args.gh) + ["pr", "comment", str(args.pr), "--body-file", str(report)],
+                           capture_output=True, text=True, timeout=CHECK_TIMEOUT,
+                           env=scrub.without_secrets(environ))
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"ab: the report was not posted: gh: {type(e).__name__}", file=sys.stderr)
+        return
+    if p.returncode != 0:
+        print(f"ab: the report was not posted: gh exit {p.returncode}", file=sys.stderr)
+
+
+def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
+    import os
+    environ = os.environ if environ is None else environ
+    parser = argparse.ArgumentParser(prog="ab", description=__doc__.split("\n\n")[0])
+    parser.add_argument("base", help="the base ref (version A)")
+    parser.add_argument("head", help="the head ref (version B)")
+    parser.add_argument("--level", required=True, choices=("smoke", "quick", "full"))
+    parser.add_argument("--auth", default="subscription", choices=tuple(scrub.AUTH_VARS))
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--pr", type=int, help="post the report as a comment on this PR")
+    parser.add_argument("--results", help="the results folder (default: <repo>/bench/results)")
+    parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE or 'unlabelled')")
+    parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
+    parser.add_argument("--harbor", default=smoke.HARBOR, help="the Harbor command (split like a shell)")
+    parser.add_argument("--docker", default="docker", help="the Docker command")
+    parser.add_argument("--gh", default="gh", help="the GitHub CLI command")
+    args = parser.parse_args(argv)
+    args.machine = args.machine or environ.get("BENCH_MACHINE") or "unlabelled"
+    results = Path(args.results) if args.results else Path(root) / RESULTS
+
+    try:
+        ready = preflight(args, Path(root), environ)
+        secrets = scrub.secrets(environ)
+        run_dir = _run_folder(results, ready.base, ready.head)
+    except Refused as e:
+        print(f"ab: refused: {e}", file=sys.stderr)
+        return 2
+
+    report = run_dir / "report.md"
+    code = 0
+    try:
+        failures = []
+        for task in ready.tasks:
+            failures += smoke.check(task, run_dir / "jobs" / "smoke", args.harbor, env=environ)
+        if failures:
+            for line in failures:
+                print(line)
+            return 1
+        if args.level == "smoke":
+            print(f"smoke: {len(ready.tasks)} task(s) passed")
+            return 0
+        sides, dropped = _trials(args, ready, run_dir, environ)
+        for side in ("a", "b"):
+            record.write(run_dir / side, sides[side], harbor_version=ready.harbor_version,
+                         machine=args.machine, environ=environ)
+        try:
+            text = _report(args, ready, run_dir, dropped)
+        except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
+            print(f"ab: refused: {e}", file=sys.stderr)
+            code = 2
+        else:
+            report.write_text(text)
+    finally:
+        scrub.scrub(run_dir, secrets)
+    if code:
+        return code
+    print(f"report: {report}")
+    if args.pr is not None:
+        _post(args, report, environ)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

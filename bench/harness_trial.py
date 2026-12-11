@@ -36,7 +36,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from bench import simulated_human
+from bench import scrub, simulated_human
 from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,25 +55,36 @@ STORE_TIMEOUT = 60  # the store copy (WF-100)
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
+INSTALL_ARGS = ("--ci", "none", "--config")  # the installer's flags, before the config's path:
+# one definition for the trial's install step and the host's check_install (WF-101)
 HOST_TIMEOUT = 300  # seconds for one host git call: they run off the event loop, bounded
+BUILD_TIMEOUT = 1200  # seconds for building a task's image (check_install; cached after the first)
 
 
 class StepError(RuntimeError):
     """A trial step failed or was refused; the message names the step, the ref or the model."""
 
 
-def resolve(ref: str, root: Path = ROOT) -> str:
+def _host_env(env=None) -> dict[str, str]:
+    """The environment of a host git or tar call: ``env`` (default the process's) without any
+    credential variable."""
+    return scrub.without_secrets(os.environ if env is None else env)
+
+
+def resolve(ref: str, root: Path = ROOT, env=None) -> str:
     """The commit ``ref`` names in ``root``; refused unless it holds ``install.py`` at its root.
-    Runs on the host, before anything reaches the container."""
+    Runs on the host, before anything reaches the container, with no credential in git's
+    environment."""
     if not ref or ref.startswith("-"):
         raise StepError(f"ref {ref!r}: not a ref name")
     p = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "--end-of-options",
-                        f"{ref}^{{commit}}"], capture_output=True, text=True, timeout=HOST_TIMEOUT)
+                        f"{ref}^{{commit}}"], capture_output=True, text=True, timeout=HOST_TIMEOUT,
+                       env=_host_env(env))
     if p.returncode != 0:
         raise StepError(f"ref {ref!r} does not exist")
     sha = p.stdout.strip()
     if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{sha}:install.py"],
-                      capture_output=True, timeout=HOST_TIMEOUT).returncode != 0:
+                      capture_output=True, timeout=HOST_TIMEOUT, env=_host_env(env)).returncode != 0:
         raise StepError(f"ref {ref!r} has no install.py: not an installable harness")
     return sha
 
@@ -138,10 +149,56 @@ def resume_command(message: str) -> str:
 INSTALLER_PATHS = ("install.py", "template", "ci")
 
 
-def _export(commit: str, dest: Path, root: Path = ROOT) -> None:
+def _export(commit: str, dest: Path, root: Path = ROOT, env=None) -> None:
     archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit, "--", *INSTALLER_PATHS],
-                             capture_output=True, check=True, timeout=HOST_TIMEOUT)
-    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True, timeout=HOST_TIMEOUT)
+                             capture_output=True, check=True, timeout=HOST_TIMEOUT, env=_host_env(env))
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True, timeout=HOST_TIMEOUT,
+                   env=_host_env(env))
+
+
+def check_install(commit: str, *, root: Path = ROOT, config: Path, image_dir: Path,
+                  ref: str | None = None, docker: str = "docker", env=None) -> None:
+    """The trial's install, before any trial (WF-101, NFR-91-08), never on the host (review
+    F-01): ``commit``'s installer, exported as a trial exports it, runs in a throwaway container
+    of the task's image (built from ``image_dir``), with no network, its source read-only, this
+    user's uid, and ``INSTALL_ARGS`` and ``config``, into a scratch git repository. Raises
+    ``StepError("install: <ref>: …")`` when the export, the image or the installer fails. No
+    credential reaches git, tar, docker or the container."""
+    name = ref or commit[:7]
+    host = _host_env(env)
+    docker_cmd = shlex.split(docker)
+    git = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
+    with tempfile.TemporaryDirectory(prefix="bench-check-install-") as tmp:
+        src, repo = Path(tmp) / "src", Path(tmp) / "repo"
+        src.mkdir()
+        repo.mkdir()
+        try:
+            _export(commit, src, root, env)
+            (repo / "README.md").write_text("scratch\n")
+            for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "start"]):
+                subprocess.run(git + ["-C", str(repo), *args], capture_output=True, check=True,
+                               timeout=HOST_TIMEOUT, env=host)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise StepError(f"install: {name}: the export failed: {e}") from e
+        try:
+            built = subprocess.run(docker_cmd + ["build", "-q", str(image_dir)], capture_output=True,
+                                   text=True, timeout=BUILD_TIMEOUT, env=host)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise StepError(f"install: {name}: the image could not be built: {e}") from e
+        image = built.stdout.strip().splitlines()[-1:] if built.returncode == 0 else []
+        if not image:
+            raise StepError(f"install: {name}: the image could not be built: exit {built.returncode}{_tail(built)}")
+        cmd = docker_cmd + [
+            "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-e", "HOME=/tmp", "-v", f"{src}:/src:ro", "-v", f"{Path(config).resolve()}:/cfg/harness.toml:ro",
+            "-v", f"{repo}:/repo", image[0],
+            "python3", "/src/install.py", "/repo", *INSTALL_ARGS, "/cfg/harness.toml"]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=HOST_TIMEOUT, env=host)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise StepError(f"install: {name}: {e}") from e
+        if p.returncode != 0:
+            raise StepError(f"install: {name}: exit {p.returncode}{_tail(p)}")
 
 
 def _tail(result) -> str:
@@ -194,15 +251,25 @@ def _record(logs_dir: Path, record: dict) -> None:
 
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
-              logs_dir: Path) -> dict:
+              logs_dir: Path, auth: str | None = None, environ=None) -> dict:
     """One trial's steps against ``env``; returns the final ``harness.json`` record. Raises
     ``StepError`` naming what failed; nothing after it runs. In model mode the cycle's exit code
-    is recorded, never raised: a run that stops short is a result, not an infrastructure error."""
+    is recorded, never raised: a run that stops short is a result, not an infrastructure error.
+
+    ``auth`` (WF-101): the run's auth mode. In model mode its credential, read from ``environ``
+    (default the process's), goes to the cycle, resume and persona execs only, never to a setup
+    step and never on a command line. ``None`` forwards no credential."""
     if mode not in MODES:
         raise StepError(f"mode {mode!r}: expected one of {MODES}")
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
     text = ticket_text(instruction)
+    cred = {}
+    if mode == "model" and auth is not None:
+        try:
+            cred = scrub.credential(auth, os.environ if environ is None else environ)
+        except scrub.ScrubError as exc:
+            raise StepError(str(exc)) from exc
     script = None
     if mode == "model":
         try:
@@ -222,7 +289,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
 
         await _step(env, "start", f"git init -q -b main && {GIT} add -A && {GIT} commit -qm start")
-        await _step(env, "install", f"python3 {SRC}/install.py {APP} --ci none --config {CONFIG_TARGET}")
+        await _step(env, "install", f"python3 {SRC}/install.py {APP} {' '.join(INSTALL_ARGS)} {CONFIG_TARGET}")
         await _step(env, "render", f"{H} render")
         done = await _step(env, "commit-install", f"{GIT} add -A && {GIT} commit -qm 'the harness, installed' "
                                                   "&& git rev-parse HEAD:.harness/bin")
@@ -237,12 +304,13 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
 
     if mode == "model":
         command, run_env = cycle_command(model)
+        run_env = {**run_env, **cred}
         result = await env.exec(command, cwd=APP, env=run_env)
         record["cycle_exit"] = result.return_code
         _record(logs_dir, record)
 
         async def persona(question: str, intent: str) -> str:
-            answer = await env.exec(persona_command(question, intent), cwd="/tmp",
+            answer = await env.exec(persona_command(question, intent), cwd="/tmp", env=dict(cred),
                                     timeout_sec=PERSONA_TIMEOUT)
             if answer.return_code != 0:
                 raise RuntimeError(f"exit {answer.return_code}{_tail(answer)}")
