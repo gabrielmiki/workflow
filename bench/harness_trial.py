@@ -51,6 +51,7 @@ MODES = ("model", "no-model")
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 RESUME_TIMEOUT = 5400  # h cycle's default wall-clock cap, per resume; Harbor raises past it
 PERSONA_TIMEOUT = 300  # one persona answer
+STORE_TIMEOUT = 60  # the store copy (WF-100)
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
@@ -159,7 +160,12 @@ async def _copy_store(env, logs_dir: Path) -> None:
     """The trial's signal store, copied out of the container to ``<logs_dir>/signals.jsonl`` (the
     trial's ``agent/signals.jsonl``, which the record reads). No store, no file. The location is
     the simulated human's, its one owner."""
-    got = await env.exec(f"cat {simulated_human.APP}/{simulated_human.STORE}", cwd=APP)
+    store = f"{simulated_human.APP}/{simulated_human.STORE}"
+    try:  # the agent controls the store: only a regular file is read, within a deadline (review F-02)
+        got = await env.exec(f"test -f {store} && test ! -L {store} && cat {store}", cwd=APP,
+                             timeout_sec=STORE_TIMEOUT)
+    except Exception:  # a timeout or a lost container: the trial has no store, not an error
+        return
     if got.return_code != 0:
         return
     _write(logs_dir, "signals.jsonl", (got.stdout or "").encode())

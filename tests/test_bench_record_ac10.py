@@ -99,5 +99,39 @@ class NoChmodByName(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((Path(logs) / name).lstat().st_mode), 0o644, name)
 
 
+
+class BoundedCopy(unittest.TestCase):
+    """Cross-family review F-02: the store copy cannot hang the trial."""
+
+    def test_the_copy_has_a_deadline_and_reads_only_a_regular_file(self):
+        class Timed(RecordingEnv):
+            timeouts = {}
+
+            async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
+                if "/app/work/signals" in command:
+                    self.timeouts["store"] = timeout_sec
+                return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec, user=user)
+
+        env = Timed([("/app/work/signals", 0, STORE)])
+        logs, err = run_steps(self, env, mode="model", model=MODEL)
+        self.assertIsNone(err)
+        calls = [c for c in env.calls if c[0] == "exec" and "/app/work/signals" in c[1]]
+        self.assertEqual(len(calls), 1)
+        self.assertIn("-f /app/work/signals/signals.jsonl", calls[0][1])
+        self.assertIn("! -L /app/work/signals/signals.jsonl", calls[0][1])
+        self.assertTrue(env.timeouts.get("store"), "the store copy has no deadline")
+
+    def test_a_copy_that_times_out_leaves_no_store_and_the_trial_goes_on(self):
+        class Hung(RecordingEnv):
+            async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
+                if "/app/work/signals" in command:
+                    raise RuntimeError(f"Command timed out after {timeout_sec} seconds")
+                return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec, user=user)
+
+        logs, err = run_steps(self, Hung(), mode="model", model=MODEL)
+        self.assertIsNone(err)
+        self.assertFalse((Path(logs) / "signals.jsonl").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
