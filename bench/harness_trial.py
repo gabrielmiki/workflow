@@ -22,7 +22,8 @@ in ``/tmp``. Its result is ``harness.json``'s ``human``.
 host's resolved sha), ``harness_tree`` (the container's ``git rev-parse HEAD:.harness/bin`` after
 the install commit), ``mode``, ``preflight_exit`` (null in model mode) and ``cycle_exit`` (null in
 no-model mode). It is written once the install is committed, and again after the preflight or
-the cycle.
+the cycle. In model mode the trial's signal store is copied to ``<logs_dir>/signals.jsonl``
+after the simulated human, even when it raised (WF-100: the record reads it).
 """
 
 from __future__ import annotations
@@ -153,6 +154,18 @@ async def _step(env, name: str, command: str):
     return result
 
 
+async def _copy_store(env, logs_dir: Path) -> None:
+    """The trial's signal store, copied out of the container to ``<logs_dir>/signals.jsonl`` (the
+    trial's ``agent/signals.jsonl``, which the record reads). No store, no file. The location is
+    the simulated human's, its one owner."""
+    got = await env.exec(f"cat {simulated_human.APP}/{simulated_human.STORE}", cwd=APP)
+    if got.return_code != 0:
+        return
+    logs_dir = Path(logs_dir)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    (logs_dir / "signals.jsonl").write_bytes((got.stdout or "").encode())
+
+
 def _record(logs_dir: Path, record: dict) -> None:
     logs_dir = Path(logs_dir)
     logs_dir.mkdir(parents=True, exist_ok=True)
@@ -218,8 +231,11 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
             return (await env.exec(resume_command(message), cwd=APP, env=run_env,
                                    timeout_sec=RESUME_TIMEOUT)).return_code
 
-        record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
-                                                    ticket=TICKET)
+        try:
+            record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
+                                                        ticket=TICKET)
+        finally:
+            await _copy_store(env, logs_dir)
         _record(logs_dir, record)
         return record
 
