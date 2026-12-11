@@ -40,8 +40,8 @@ from bench import simulated_human
 from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
 
 ROOT = Path(__file__).resolve().parents[1]
-TICKET = "BENCH-1"
-APP = "/app"
+TICKET = simulated_human.TICKET  # one definition: the ticket the trial creates, the human drives
+APP = simulated_human.APP  # and the record reads (G2 architecture review)
 SRC = "/opt/harness-src"
 REVIEWER = ROOT / "bench" / "fake_reviewer.py"
 REVIEWER_TARGET = "/opt/bench/fake_reviewer.py"
