@@ -10,6 +10,7 @@ from pathlib import Path
 from bench_support import ROOT, noisy_cost_sets, record_set, write_jsonl
 
 SCRIPT = ROOT / "bench" / "compare.py"
+TIMEOUT = 60  # seconds: a stalled command fails the test instead of hanging the gate
 
 
 class CommandIsDeterministic(unittest.TestCase):
@@ -24,7 +25,7 @@ class CommandIsDeterministic(unittest.TestCase):
 
             runs = [subprocess.run([sys.executable, str(SCRIPT), "A.jsonl", "B.jsonl",
                                     "--noise-floor", "F.json", "--out", out],
-                                   cwd=tmp, capture_output=True, text=True)
+                                   cwd=tmp, capture_output=True, text=True, timeout=TIMEOUT)
                     for out in ("R1.md", "R2.md")]
 
             self.assertEqual([p.returncode for p in runs], [0, 0], [p.stderr for p in runs])
@@ -45,7 +46,7 @@ class CommandIsDeterministic(unittest.TestCase):
             verdicts = []
             for extra, out in (([], "R0.md"), (["--noise-floor", "F.json"], "RF.md")):
                 run = subprocess.run([sys.executable, str(SCRIPT), "A.jsonl", "B.jsonl", *extra,
-                                      "--out", out], cwd=tmp, capture_output=True, text=True)
+                                      "--out", out], cwd=tmp, capture_output=True, text=True, timeout=TIMEOUT)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 cost = [l for l in (tmp / out).read_text().splitlines() if l.startswith("| cost_usd |")]
                 verdicts.append(cost[0].split("|")[4].strip())
