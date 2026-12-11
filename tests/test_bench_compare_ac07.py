@@ -6,6 +6,7 @@ from bench_support import compare, record_set, row
 
 EXAMPLES = [("pass", True, False, "worse"),
             ("tests_passed", 0.50, 1.00, "better"),
+            ("completed", True, False, "worse"),
             ("cost_usd", 1.00, 3.00, "worse")]
 
 
