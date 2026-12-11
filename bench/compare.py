@@ -109,6 +109,19 @@ def _row(a: list[dict], b: list[dict], measure: str, floor: float) -> Row:
     return Row(measure, diff, (lo, hi), _verdict(lo, hi, floor), n, missing)
 
 
+def _pass_rates(values: list[float] | None) -> tuple[float | None, int | str]:
+    """pass@1 (the share of repeats that passed) and pass^3 (all of exactly 3 passed)."""
+    if not values:
+        return None, "n/a"
+    return _mean(values), (int(all(values)) if len(values) == 3 else "n/a")
+
+
+def _task_passes(a: list[dict], b: list[dict]) -> list[TaskPass]:
+    va, vb = _values(a, "pass"), _values(b, "pass")
+    return [TaskPass(t, *_pass_rates(va.get(t)), *_pass_rates(vb.get(t)))
+            for t in sorted({r["task"] for r in a + b})]
+
+
 def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
     """Refuse two sets that are not comparable, naming the first field that differs."""
     for side, records in (("A", a), ("B", b)):
@@ -138,7 +151,7 @@ def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None =
     shared = {name: str(a[0]["fingerprint"][name]) for name in SHARED} if a else {}
     trees = {f"{side}_tree": str(rs[0]["fingerprint"]["harness_tree"]) for side, rs in (("a", a), ("b", b)) if rs}
     return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures],
-                      fingerprint={**shared, **trees})
+                      tasks=_task_passes(a, b), fingerprint={**shared, **trees})
 
 
 def _num(x: float | None) -> str:
@@ -146,7 +159,7 @@ def _num(x: float | None) -> str:
 
 
 def render(comparison: Comparison) -> str:
-    """The report as Markdown: what was compared, then one row per measure."""
+    """The report as Markdown: what was compared, one row per measure, then pass rates per task."""
     fp = comparison.fingerprint
     lines = ["# Benchmark comparison: B against A", ""]
     if fp:
@@ -158,6 +171,9 @@ def render(comparison: Comparison) -> str:
         ci = "n/a" if r.ci is None else f"[{_num(r.ci[0])}, {_num(r.ci[1])}]"
         missing = f"{r.missing} missing" if r.missing else "none"
         lines.append(f"| {r.measure} | {_num(r.diff)} | {ci} | {r.verdict} | {r.n} | {missing} |")
+    lines += ["", "| task | A pass@1 | A pass^3 | B pass@1 | B pass^3 |", "|---|---|---|---|---|"]
+    lines += [f"| {t.task} | {_num(t.a_pass1)} | {t.a_pass3} | {_num(t.b_pass1)} | {t.b_pass3} |"
+              for t in comparison.tasks]
     return "\n".join(lines) + "\n"
 
 
