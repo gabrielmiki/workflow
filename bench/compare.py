@@ -186,10 +186,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="compare.py", description=__doc__.splitlines()[0])
     parser.add_argument("a", help="version A's trial records (JSON Lines)")
     parser.add_argument("b", help="version B's trial records (JSON Lines)")
+    parser.add_argument("--noise-floor", help="JSON object, measure → floor; a measure not in it has floor 0")
     parser.add_argument("--out", required=True, help="where to write the Markdown report")
     args = parser.parse_args(argv)
     try:
-        comparison = compare(_load(args.a), _load(args.b))
+        floor = json.loads(Path(args.noise_floor).read_text()) if args.noise_floor else None
+        comparison = compare(_load(args.a), _load(args.b), floor)
     except FingerprintMismatch as e:
         print(f"compare: refused: {e}", file=sys.stderr)
         return 2
