@@ -54,6 +54,7 @@ class TaskPass:
 class Comparison:
     rows: list[Row] = field(default_factory=list)
     tasks: list[TaskPass] = field(default_factory=list)
+    fingerprint: dict[str, str] = field(default_factory=dict)  # the shared fields, and A's and B's tree
 
 
 def _values(records: list[dict], measure: str) -> dict[str, list[float]]:
@@ -134,11 +135,30 @@ def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None =
     _check_fingerprints(a, b)
     floors = noise_floor or {}
     measures = sorted({m for r in a + b for m in r["measures"]})
-    return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures])
+    shared = {name: str(a[0]["fingerprint"][name]) for name in SHARED} if a else {}
+    trees = {f"{side}_tree": str(rs[0]["fingerprint"]["harness_tree"]) for side, rs in (("a", a), ("b", b)) if rs}
+    return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures],
+                      fingerprint={**shared, **trees})
+
+
+def _num(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.2f}"
 
 
 def render(comparison: Comparison) -> str:
-    return ""
+    """The report as Markdown: what was compared, then one row per measure."""
+    fp = comparison.fingerprint
+    lines = ["# Benchmark comparison: B against A", ""]
+    if fp:
+        lines += [f"A `{fp.get('a_tree')}` · B `{fp.get('b_tree')}` · model `{fp.get('model')}` · "
+                  f"Harbor `{fp.get('harbor_version')}` · machine `{fp.get('machine')}`", ""]
+    lines += ["| measure | B − A | 95% CI | verdict | trials | missing |",
+              "|---|---|---|---|---|---|"]
+    for r in comparison.rows:
+        ci = "n/a" if r.ci is None else f"[{_num(r.ci[0])}, {_num(r.ci[1])}]"
+        missing = f"{r.missing} missing" if r.missing else "none"
+        lines.append(f"| {r.measure} | {_num(r.diff)} | {ci} | {r.verdict} | {r.n} | {missing} |")
+    return "\n".join(lines) + "\n"
 
 
 def _load(path: str) -> list[dict]:
