@@ -2,7 +2,9 @@
 
 import unittest
 
-from bench_harness_support import STEPS, RecordingEnv, harness_json, run_steps
+from bench_harness_support import SENTINEL, STEPS, RecordingEnv, harness_json, run_steps
+
+BEFORE_THE_RECORD = ("start", "install", "render", "commit-install")
 
 
 class FailedStep(unittest.TestCase):
@@ -15,6 +17,13 @@ class FailedStep(unittest.TestCase):
                 self.assertIsNotNone(err)
                 self.assertIn(step, str(err))
                 self.assertIn("exit 1", str(err))
+                self.assertIn(f"stderr of {marker}", str(err), "the error carries the step's output")
+                record = harness_json(logs)
+                if step in BEFORE_THE_RECORD:
+                    self.assertIsNone(record, f"harness.json written before {step} succeeded")
+                else:
+                    self.assertIsNotNone(record, f"no harness.json after a failed {step}")
+                    self.assertEqual(record["harness_tree"], SENTINEL)
                 hits = [i for i, c in enumerate(env.calls) if c[0] == "exec" and marker in c[1]]
                 self.assertEqual(len(hits), 1, f"the {step} step's exec, once")
                 self.assertEqual(hits[0], len(env.calls) - 1, f"something ran after {step}")
