@@ -63,6 +63,7 @@ class Entry:
     cls: str
     keywords: tuple[str, ...]
     answer: str
+    expected: bool = False  # the task expects this question to be asked (FR-91-09; WF-100)
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,10 @@ def load_script(path) -> Script:
         if item["id"] in seen:
             raise ScriptError(f"{where}: duplicate id {item['id']!r}")
         seen.add(item["id"])
-        entries.append(Entry(item["id"], item["class"], tuple(keywords), item["answer"]))
+        expected = item.get("expected", False)
+        if not isinstance(expected, bool):
+            raise ScriptError(f"{where}: expected must be true or false")
+        entries.append(Entry(item["id"], item["class"], tuple(keywords), item["answer"], expected))
     return Script(intent, tuple(entries))
 
 

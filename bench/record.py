@@ -1,0 +1,303 @@
+"""One trial in, one record out; a run's records written and its results scrubbed (#91, WF-100).
+
+FR-91-08, FR-91-09, NFR-91-02. A record is the format ``bench/compare.py`` reads, one JSON object
+per line: ``{"task", "repeat", "fingerprint": {"model", "harness_tree", "task_hash",
+"harbor_version", "machine"}, "measures": {…}}``, plus three keys compare ignores: ``missing``
+(measure → why it could not be read), ``store`` (the signal store's readable and unreadable line
+counts, or ``null`` without a store) and ``error`` (Harbor's exception message).
+
+A measure that cannot be read is ``null`` with a reason, never ``0``: every name of ``MEASURES``
+is always a key. ``build`` never raises on a trial's content.
+
+The trial folder is Harbor 0.28.0's: ``result.json``, ``agent/harness.json`` (WF-98, with
+``human`` from WF-99), ``agent/signals.jsonl`` (the store, copied out of the container) and
+``verifier/test-stdout.txt``. The store is read raw, as the harness at the trial's ref wrote it;
+nothing here imports the harness.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+from bench import scrub as scrub_mod
+from bench import simulated_human
+
+TICKET = simulated_human.TICKET
+PHASES = ("normalize", "plan", "red", "green", "g1", "g2", "close", "pr-review")
+COUNTS = {  # measure: the store record type it counts
+    "gate_failures": "gate_failure",
+    "ac_iterations": "ac_iteration",
+    "test_escapes": "test_escape",
+    "human_pauses": "human_pause",
+    "compactions": "compaction",
+    "aborts": "abort",
+    "status_overrides": "status_override",
+}
+GUARD_TIERS = ("foundation", "harness")
+SIGNAL_MEASURES = (*COUNTS, "scope_blocks_amended", "scope_blocks_drift", "guard_refusals",
+                   "review_findings", "pause_minutes", "context_tokens_max",
+                   *(f"minutes_{p}" for p in PHASES))
+HUMAN_MEASURES = ("completed", "scripted", "persona", "expected_missed")
+MEASURES = ("pass", "tests_passed", "cost_usd", "tokens", "minutes", *HUMAN_MEASURES,
+            *SIGNAL_MEASURES)
+RECORDS = "records.jsonl"
+
+
+class _Measures:
+    """``measures`` and ``missing``, filled so a name is either a value or a reason."""
+
+    def __init__(self):
+        self.values = {name: None for name in MEASURES}
+        self.missing: dict[str, str] = {}
+
+    def set(self, name, value, reason=""):
+        self.values[name] = value
+        if value is None:
+            self.missing[name] = reason or "not recorded"
+        else:
+            self.missing.pop(name, None)
+
+    def lack(self, names, reason):
+        for name in names:
+            self.set(name, None, reason)
+
+
+def _get(data, *keys):
+    for key in keys:
+        if not isinstance(data, dict):
+            return None
+        data = data.get(key)
+    return data
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _json(path: Path):
+    """``(object, None)`` or ``(None, reason)``."""
+    if not path.is_file():
+        return None, f"no {path.name}"
+    try:
+        value = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except json.JSONDecodeError as exc:
+        return None, f"{path.name} is not JSON: {exc}"
+    if not isinstance(value, dict):
+        return None, f"{path.name} is not a JSON object"
+    return value, None
+
+
+def _minutes(start, end) -> float | None:
+    try:
+        spent = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+    except (TypeError, ValueError):
+        return None
+    return round(spent.total_seconds() / 60, 4)
+
+
+# ── Harbor: result.json and the verifier's output ──────────────────────────────────────────
+
+
+def _harbor(trial: Path, m: _Measures, fingerprint: dict) -> str | None:
+    """Fills pass, cost, tokens, minutes and the fingerprint's model and task hash; returns
+    Harbor's exception message."""
+    result, why = _json(trial / "result.json")
+    if result is None:
+        m.lack(("pass", "cost_usd", "tokens", "minutes"), f"Harbor's {why}")
+        return None
+    fingerprint["model"] = _get(result, "config", "agent", "model_name")
+    fingerprint["task_hash"] = _get(result, "task_checksum")
+    reward = _get(result, "verifier_result", "rewards", "reward")
+    m.set("pass", reward == 1 if _number(reward) else None, "Harbor recorded no verifier reward")
+    cost = _get(result, "agent_result", "cost_usd")
+    m.set("cost_usd", cost if _number(cost) else None, "Harbor recorded no agent_result.cost_usd")
+    n_in = _get(result, "agent_result", "n_input_tokens")
+    n_out = _get(result, "agent_result", "n_output_tokens")
+    m.set("tokens", n_in + n_out if _number(n_in) and _number(n_out) else None,
+          "Harbor recorded no agent_result input and output token counts")
+    m.set("minutes", _minutes(_get(result, "agent_execution", "started_at"),
+                              _get(result, "agent_execution", "finished_at")),
+          "Harbor recorded no agent_execution start and finish")
+    message = _get(result, "exception_info", "exception_message")
+    return message if isinstance(message, str) else None
+
+
+_RAN = re.compile(r"^Ran (\d+) tests? in ", re.M)
+_OUTCOME = re.compile(r"^(OK|FAILED)(?: \(([^)]*)\))?\s*$", re.M)
+
+
+def _tests_passed(trial: Path, m: _Measures) -> None:
+    path = trial / "verifier" / "test-stdout.txt"
+    if not path.is_file():
+        return m.set("tests_passed", None, "no verifier/test-stdout.txt")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    ran = _RAN.findall(text)
+    outcome = _OUTCOME.findall(text)
+    if not ran or not outcome:
+        return m.set("tests_passed", None, "the verifier's output has no unittest summary")
+    total = int(ran[-1])
+    if total == 0:
+        return m.set("tests_passed", None, "the verifier ran 0 tests")
+    counts = dict(re.findall(r"(\w+)=(\d+)", outcome[-1][1] or ""))
+    lost = sum(int(counts.get(k, 0)) for k in ("failures", "errors", "skipped"))
+    m.set("tests_passed", (total - lost) / total)
+
+
+# ── the simulated human: harness.json and the task's question script ─────────────────────
+
+
+def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None:
+    harness, why = _json(trial / "agent" / "harness.json")
+    if harness is None:
+        return m.lack(HUMAN_MEASURES, f"agent/{why}")
+    tree = harness.get("harness_tree")
+    fingerprint["harness_tree"] = tree if isinstance(tree, str) else None
+    human = harness.get("human")
+    if not isinstance(human, dict):
+        return m.lack(HUMAN_MEASURES, "harness.json has no human (a no-model trial)")
+    completed = human.get("completed")
+    m.set("completed", completed if isinstance(completed, bool) else None, "human.completed is not recorded")
+    for name in ("scripted", "persona"):
+        value = human.get(name)
+        m.set(name, value if _number(value) else None, f"human.{name} is not recorded")
+    try:
+        script = simulated_human.load_script(Path(task_dir) / "human.toml")
+    except simulated_human.ScriptError as exc:
+        return m.set("expected_missed", None, f"the task's question script: {exc}")
+    answers = human.get("answers")
+    if not isinstance(answers, list):
+        return m.set("expected_missed", None, "human.answers is not recorded")
+    asked = {row.get("entry") for row in answers if isinstance(row, dict)}
+    m.set("expected_missed", sum(1 for e in script.entries if e.expected and e.id not in asked))
+
+
+# ── the signal store ───────────────────────────────────────────────────────────────────────
+
+
+def _readable(record) -> bool:
+    if not isinstance(record, dict):
+        return False
+    if not isinstance(record.get("type"), str) or not isinstance(record.get("ticket"), str):
+        return False
+    if record["type"] == "human_pause" and not isinstance(record.get("id"), str):
+        return False
+    if record["type"] == "resolution" and not _get(record, "detail", "ref"):
+        return False
+    return True
+
+
+def _store(trial: Path):
+    """``(records, counts, None)``, or ``(None, counts, reason)`` when the store cannot be read."""
+    path = trial / "agent" / "signals.jsonl"
+    if not path.is_file():
+        return None, None, "no signal store (agent/signals.jsonl)"
+    records, unreadable = [], 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            record = None
+        if _readable(record):
+            records.append(record)
+        else:
+            unreadable += 1
+    counts = {"records": len(records), "unreadable": unreadable}
+    if not records and unreadable:
+        return None, counts, f"the signal store is unreadable: {unreadable} unreadable lines, none readable"
+    return records, counts, None
+
+
+def _answers(records: list[dict]) -> dict[str, dict]:
+    """The last resolution of each referenced record; a blank one reopens it. A resolution is
+    written with ticket ``-``, so it is joined by ``detail.ref`` whatever its ticket."""
+    out: dict[str, dict] = {}
+    for r in records:
+        if r["type"] != "resolution":
+            continue
+        ref, text = r["detail"]["ref"], _get(r, "detail", "resolution")
+        if isinstance(text, str) and text.strip():
+            out[ref] = r
+        else:
+            out.pop(ref, None)
+    return out
+
+
+def _signals(records: list[dict], m: _Measures) -> None:
+    mine = [r for r in records if r["ticket"] == TICKET]
+    answers = _answers(records)
+    for name, kind in COUNTS.items():
+        m.set(name, sum(1 for r in mine if r["type"] == kind))
+
+    blocks = [r for r in mine if r["type"] == "scope_block"]
+    out_of_scope = [r for r in blocks if _get(r, "detail", "reason") == "out_of_scope"]
+    amended = [r for r in out_of_scope
+               if _get(answers.get(r.get("id")), "detail", "resolution") == "amended"]
+    m.set("scope_blocks_amended", len(amended))
+    m.set("scope_blocks_drift", len(out_of_scope) - len(amended))
+    m.set("guard_refusals", sum(1 for r in blocks if _get(r, "detail", "reason") in GUARD_TIERS))
+
+    m.set("review_findings", sum(
+        _get(r, "detail", "findings") for r in mine
+        if r["type"] == "review_verdict" and _get(r, "detail", "outcome") == "published"
+        and _number(_get(r, "detail", "findings"))))
+
+    waited = 0.0
+    for r in mine:
+        if r["type"] == "human_pause" and r["id"] in answers:
+            spent = _minutes(r.get("at"), answers[r["id"]].get("at"))
+            waited += spent or 0.0
+    m.set("pause_minutes", waited)
+
+    tokens = [_get(r, "detail", "tokens") for r in mine if r["type"] == "context_size"]
+    tokens = [t for t in tokens if _number(t)]
+    m.set("context_tokens_max", max(tokens) if tokens else None, "no context_size record")
+
+    phases = [r for r in mine if r["type"] == "phase"]
+    spent: dict[str, float] = {}
+    for cur, nxt in zip(phases, phases[1:]):
+        name = _get(cur, "detail", "to")
+        minutes = _minutes(cur.get("at"), nxt.get("at"))
+        if name in PHASES and minutes is not None:
+            spent[name] = spent.get(name, 0.0) + minutes
+    for name in PHASES:
+        m.set(f"minutes_{name}", spent.get(name), f"phase {name} never ended")
+
+
+# ── the seams ──────────────────────────────────────────────────────────────────────────────
+
+
+def build(trial_dir, *, task_dir, repeat, harbor_version, machine) -> dict:
+    """One trial's record. Never raises on the trial's content: what cannot be read is missing."""
+    trial, task_dir = Path(trial_dir), Path(task_dir)
+    m = _Measures()
+    fingerprint = {"model": None, "harness_tree": None, "task_hash": None,
+                   "harbor_version": harbor_version, "machine": machine}
+    error = _harbor(trial, m, fingerprint)
+    _tests_passed(trial, m)
+    _human(trial, task_dir, m, fingerprint)
+    records, counts, why = _store(trial)
+    if records is None:
+        m.lack(SIGNAL_MEASURES, why)
+    else:
+        _signals(records, m)
+    return {"task": task_dir.name, "repeat": repeat, "fingerprint": fingerprint,
+            "measures": m.values, "missing": m.missing, "store": counts, "error": error}
+
+
+def write(results_dir, trials, *, harbor_version, machine, environ) -> Path:
+    """Writes ``<results_dir>/records.jsonl`` (one record per ``(trial_dir, task_dir, repeat)``,
+    in order), then scrubs every file under ``results_dir`` of the credentials in ``environ``
+    and of the known token formats. Returns the records file."""
+    results = Path(results_dir)
+    results.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(build(trial, task_dir=task, repeat=repeat, harbor_version=harbor_version,
+                              machine=machine)) + "\n" for trial, task, repeat in trials]
+    path = results / RECORDS
+    path.write_text("".join(lines), encoding="utf-8")
+    scrub_mod.scrub(results, scrub_mod.secrets(environ))
+    return path
