@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from bench_harness_support import HARNESS_AGENT
-from bench_smoke_support import make_suite, run_smoke
+from bench_smoke_support import FAKE_HARBOR, make_suite, run_smoke, smoke
 
 PF = "plain-feature"
 H = f"{PF}:{HARNESS_AGENT}"
@@ -20,6 +20,10 @@ ROWS = [
     ("no verifier reward", (PF,), {H: {"reward": None}}, PF, "no verifier reward"),
     ("no harness.json", (PF,), {H: {"reward": 1.0, "harness": None}}, PF, "no harness.json"),
     ("another tree", (PF,), {H: {"reward": 1.0, "harness": {"harness_tree": "0" * 40}}}, PF, "harness_tree"),
+    ("harness.json not JSON", (PF,), {H: {"reward": 1.0, "harness_corrupt": "{\"harness_tr"}}, PF,
+     "unreadable harness.json"),
+    ("harness.json not an object", (PF,), {H: {"reward": 1.0, "harness_corrupt": "[1]"}}, PF,
+     "unreadable harness.json"),
     ("preflight failed", (PF,), {H: {"reward": 1.0, "harness": {"preflight_exit": 1}}}, PF, "preflight_exit"),
     ("second task fails", (PF, "second"), {f"second:{HARNESS_AGENT}": {"reward": 0.0}}, "second",
      "reward 0.0, expected 1"),
@@ -63,6 +67,23 @@ class SmokeHarnessCheck(unittest.TestCase):
                                 p.stdout)
                 self.assertFalse([ln for ln in lines if ": " in ln and not ln.startswith(f"{task}: harness: ")
                                   and not ln.startswith("smoke: ")], p.stdout)
+
+
+    def test_run_trial_passes_the_model_and_the_kwargs_to_harbor(self):
+        """@ac(WF-98:AC-08) The arguments smoke's harness check relies on, observed by the fake."""
+        tmp = tempfile.TemporaryDirectory(prefix="wf98-")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        suite = make_suite(root / "suite", (PF,))
+        (root / "plan.json").write_text("{}")
+        argv_file = root / "argv.jsonl"
+        with mock.patch.dict(os.environ, FAKE_HARBOR_ARGV=str(argv_file), FAKE_HARBOR_PLAN=str(root / "plan.json")):
+            t = smoke.run_trial(suite / PF, HARNESS_AGENT, root / "jobs", FAKE_HARBOR,
+                                kwargs={"ref": "v1.0", "mode": "model"}, model="claude-sonnet-5-5")
+        self.assertIsNone(t.error)
+        (argv,) = [json.loads(line) for line in argv_file.read_text().splitlines()]
+        self.assertEqual(argv[argv.index("-m") + 1], "claude-sonnet-5-5")
+        self.assertEqual([argv[i + 1] for i, w in enumerate(argv) if w == "--ak"], ["ref=v1.0", "mode=model"])
 
 
 if __name__ == "__main__":

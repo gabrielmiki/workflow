@@ -11,6 +11,7 @@ The outcome comes from the JSON file named by FAKE_HARBOR_PLAN: {"<task>:<agent>
   corrupt    a string written as result.json instead of JSON (a truncated file)
   harness    for the harness agent: a dict merged into the agent/harness.json it writes, or
              null for no harness.json
+  harness_corrupt  for the harness agent: a string written as agent/harness.json instead
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -78,7 +79,8 @@ def main(argv):
         (trial / "agent" / "files.txt").write_text("\n".join(outcome["files"]) + "\n")
     if a.agent == HARNESS and outcome.get("harness", {}) is not None:
         record = {**harness_record(), **outcome.get("harness", {})}
-        (trial / "agent" / "harness.json").write_text(json.dumps(record))
+        text = outcome["harness_corrupt"] if "harness_corrupt" in outcome else json.dumps(record)
+        (trial / "agent" / "harness.json").write_text(text)
     if outcome.get("no_result"):
         return 1
     reward = outcome.get("reward")
