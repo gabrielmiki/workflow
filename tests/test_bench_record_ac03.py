@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import unittest
 
 from bench_record_support import (EXPECTED, GONE, HARNESS, RESULT, SIGNAL_MEASURES, assert_missing, build,
@@ -121,6 +122,17 @@ class LinkedSources(unittest.TestCase):
                 record = build(self, t, task(root))
                 assert_missing(self, record, measures)
                 self.assertIn("not a regular file", record["missing"][measures[0]])
+
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "root reads a 0o000 file anyway")
+    def test_an_unreadable_source_is_missing_with_its_reason(self):
+        root = tmpdir(self)
+        t = trial(root)
+        os.chmod(t / "result.json", 0o000)
+        self.addCleanup(os.chmod, t / "result.json", 0o644)
+        record = build(self, t, task(root))
+        assert_missing(self, record, ["pass"])
+        self.assertIn("cannot be read", record["missing"]["pass"])
 
 
 if __name__ == "__main__":

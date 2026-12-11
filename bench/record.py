@@ -17,6 +17,7 @@ nothing here imports the harness.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -88,8 +89,10 @@ def _read(path: Path):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return None, f"no {path.name}"
-    except OSError:
-        return None, f"{path.name} is not a regular file"
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENXIO):  # a link (O_NOFOLLOW), or a socket
+            return None, f"{path.name} is not a regular file"
+        return None, f"{path.name} cannot be read: {exc.strerror}"
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode):
