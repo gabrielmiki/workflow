@@ -1,11 +1,15 @@
 """WF-98 AC-01: the harness is installed at the ref, unmodified.  @ac(WF-98:AC-01)"""
 
+import asyncio
 import json
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from bench_harness_support import (real_trial, HARNESS_AGENT, SENTINEL, TASK, RecordingEnv, harness_json,
+from bench_harness_support import (INSTRUCTION, trial_mod, real_trial, HARNESS_AGENT, SENTINEL, TASK, RecordingEnv, harness_json,
                                    host_rev, run_steps)
 from bench_smoke_support import require_docker
 
@@ -36,6 +40,37 @@ class InstalledAtTheRef(unittest.TestCase):
         self.assertEqual(record["harness_tree"], SENTINEL)
         self.assertEqual(record["ref"], "HEAD")
         self.assertEqual(record["commit"], host_rev("HEAD^{commit}"))
+
+
+class HostStepsDoNotBlock(unittest.TestCase):
+    def test_other_trials_progress_while_the_host_exports_the_ref(self):
+        """@ac(WF-98:AC-01) Review F-03: resolving and exporting the ref on the host must not stall
+        the event loop Harbor runs its concurrent trials on."""
+        mod = trial_mod(self)
+        real = subprocess.run
+
+        def slow(*args, **kwargs):
+            time.sleep(0.2)
+            return real(*args, **kwargs)
+
+        async def scenario(logs):
+            ticks = 0
+
+            async def ticker():
+                nonlocal ticks
+                while True:
+                    await asyncio.sleep(0.02)
+                    ticks += 1
+
+            other = asyncio.create_task(ticker())
+            await mod.run(RecordingEnv(), INSTRUCTION, ref="HEAD", task_dir=TASK, mode="no-model",
+                          model=None, logs_dir=logs)
+            other.cancel()
+            return ticks
+
+        with tempfile.TemporaryDirectory() as logs, mock.patch.object(mod.subprocess, "run", slow):
+            ticks = asyncio.run(scenario(logs))
+        self.assertGreaterEqual(ticks, 10, "the other coroutine never ran while the host steps did")
 
 
 if __name__ == "__main__":

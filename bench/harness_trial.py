@@ -22,6 +22,7 @@ the cycle.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 import tempfile
@@ -39,6 +40,7 @@ MODES = ("model", "no-model")
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
+HOST_TIMEOUT = 300  # seconds for one host git call: they run off the event loop, bounded
 
 
 class StepError(RuntimeError):
@@ -51,12 +53,12 @@ def resolve(ref: str, root: Path = ROOT) -> str:
     if not ref or ref.startswith("-"):
         raise StepError(f"ref {ref!r}: not a ref name")
     p = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "--end-of-options",
-                        f"{ref}^{{commit}}"], capture_output=True, text=True)
+                        f"{ref}^{{commit}}"], capture_output=True, text=True, timeout=HOST_TIMEOUT)
     if p.returncode != 0:
         raise StepError(f"ref {ref!r} does not exist")
     sha = p.stdout.strip()
     if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{sha}:install.py"],
-                      capture_output=True).returncode != 0:
+                      capture_output=True, timeout=HOST_TIMEOUT).returncode != 0:
         raise StepError(f"ref {ref!r} has no install.py: not an installable harness")
     return sha
 
@@ -109,8 +111,8 @@ def cycle_command(model: str) -> tuple[str, dict[str, str]]:
 
 def _export(commit: str, dest: Path, root: Path = ROOT) -> None:
     archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit],
-                             capture_output=True, check=True)
-    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True)
+                             capture_output=True, check=True, timeout=HOST_TIMEOUT)
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True, timeout=HOST_TIMEOUT)
 
 
 def _tail(result) -> str:
@@ -141,13 +143,14 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
     text = ticket_text(instruction)
-    commit = resolve(ref)
+    # The host's git calls run in a thread: Harbor runs concurrent trials on one event loop.
+    commit = await asyncio.to_thread(resolve, ref)
     task_dir = Path(task_dir)
 
     with tempfile.TemporaryDirectory(prefix="bench-harness-") as tmp:
         src = Path(tmp) / "src"
         src.mkdir()
-        _export(commit, src)
+        await asyncio.to_thread(_export, commit, src)
         await env.upload_dir(src, SRC)
         await env.upload_file(REVIEWER, REVIEWER_TARGET)
         await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
