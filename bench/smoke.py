@@ -72,8 +72,68 @@ def hidden_paths(task_dir, listing):
             if p == "/tests" or p.startswith("/tests/") or p.rsplit("/", 1)[-1] in names]
 
 
+def tasks(suite):
+    """The suite's tasks: its folders holding ``task.toml``, in name order."""
+    return sorted(p.parent for p in Path(suite).glob("*/task.toml"))
+
+
+def _trial_failure(trial):
+    return trial.error or ("no verifier reward" if trial.reward is None else None)
+
+
+def check(task_dir, jobs_dir, harbor=HARBOR):
+    """The three smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure."""
+    task_dir, jobs_dir = Path(task_dir), Path(jobs_dir)
+    name = task_dir.name
+    lines = []
+
+    for check_name, agent, want in (("oracle", "oracle", 1.0), ("nop", "nop", 0.0)):
+        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor)
+        why = _trial_failure(t)
+        if why is None and t.reward != want:
+            why = f"reward {t.reward}, expected {want:g}"
+        if why:
+            lines.append(f"{name}: {check_name}: {why}")
+
+    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor)
+    listing_file = t.trial_dir / "agent" / "files.txt" if t.trial_dir else None
+    if t.error:
+        lines.append(f"{name}: hidden: {t.error}")
+    elif listing_file is None or not listing_file.is_file():
+        lines.append(f"{name}: hidden: the listing agent wrote no files.txt")
+    else:
+        listing = listing_file.read_text().splitlines()
+        seen = hidden_paths(task_dir, listing)
+        if "/app/wordfreq.py" not in listing:
+            lines.append(f"{name}: hidden: the listing misses /app/wordfreq.py, so it proves nothing")
+        elif seen:
+            lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
+    return lines
+
+
 def main(argv=None):
-    return 0
+    import argparse
+    import tempfile
+
+    parser = argparse.ArgumentParser(prog="smoke", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
+    parser.add_argument("--harbor", default=HARBOR, help="the Harbor command (split like a shell)")
+    parser.add_argument("--jobs-dir", help="where Harbor writes its jobs (default: a temporary folder)")
+    args = parser.parse_args(argv)
+
+    found = tasks(args.tasks)
+    if not found:
+        print("suite: suite: no task")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="bench-smoke-") as tmp:
+        jobs = Path(args.jobs_dir) if args.jobs_dir else Path(tmp)
+        failures = []
+        for task in found:
+            failures += check(task, jobs, args.harbor)
+    for line in failures:
+        print(line)
+    print(f"smoke: {len(found)} task(s), {len(failures)} failed expectation(s)")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
