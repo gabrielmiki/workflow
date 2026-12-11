@@ -17,7 +17,7 @@ each file, and where each process runs, in
 | `template/` | What is installed: `.harness/` (the machinery: `bin/`, its `tests/`, `review/`, `checklists/`, `config.toml`), `.claude/` (hooks, settings, agents, commands, skills), `AGENTS.md`, `CLAUDE.md`, `docs/adr/` and `work/`. |
 | `tools/` | This repository's own tools: `module_view.py` checks the layers and generates the module view and this file. |
 | `tests/` | This repository's tests: the installer, `module_view` and the benchmark. The harness's own tests are installed, in `template/.harness/tests/`. |
-| `bench/` | The benchmark of harness versions (ADR-0007, #91), outside the installed template: `compare.py` turns two sets of trial records into a report. |
+| `bench/` | The benchmark of harness versions (ADR-0007, #91), outside the installed template: `compare.py` turns two sets of trial records into a report; `smoke.py` checks every task of the suite `tasks/` with Harbor (no model); `harbor_agents/` holds the agents Harbor loads, the only code that imports `harbor`. |
 | `ci/` | The CI workflow `install.py` adds to a GitHub project. |
 | `examples/` | Filled configs for real stacks, optional extras, the friction log template; not installed. |
 | `docs/` | The architecture views (module, runtime, implementation, allocation), the ADRs, the evaluation rules and the version notes. |
