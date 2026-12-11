@@ -22,13 +22,15 @@ in ``/tmp``. Its result is ``harness.json``'s ``human``.
 host's resolved sha), ``harness_tree`` (the container's ``git rev-parse HEAD:.harness/bin`` after
 the install commit), ``mode``, ``preflight_exit`` (null in model mode) and ``cycle_exit`` (null in
 no-model mode). It is written once the install is committed, and again after the preflight or
-the cycle.
+the cycle. In model mode the trial's signal store is copied to ``<logs_dir>/signals.jsonl``
+after the simulated human, even when it raised (WF-100: the record reads it).
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shlex
 import subprocess
 import tempfile
@@ -38,8 +40,8 @@ from bench import simulated_human
 from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
 
 ROOT = Path(__file__).resolve().parents[1]
-TICKET = "BENCH-1"
-APP = "/app"
+TICKET = simulated_human.TICKET  # one definition: the ticket the trial creates, the human drives
+APP = simulated_human.APP  # and the record reads (G2 architecture review)
 SRC = "/opt/harness-src"
 REVIEWER = ROOT / "bench" / "fake_reviewer.py"
 REVIEWER_TARGET = "/opt/bench/fake_reviewer.py"
@@ -49,6 +51,7 @@ MODES = ("model", "no-model")
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 RESUME_TIMEOUT = 5400  # h cycle's default wall-clock cap, per resume; Harbor raises past it
 PERSONA_TIMEOUT = 300  # one persona answer
+STORE_TIMEOUT = 60  # the store copy (WF-100)
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
@@ -153,10 +156,41 @@ async def _step(env, name: str, command: str):
     return result
 
 
-def _record(logs_dir: Path, record: dict) -> None:
+async def _copy_store(env, logs_dir: Path) -> None:
+    """The trial's signal store, copied out of the container to ``<logs_dir>/signals.jsonl`` (the
+    trial's ``agent/signals.jsonl``, which the record reads). No store, no file. The location is
+    the simulated human's, its one owner."""
+    store = f"{simulated_human.APP}/{simulated_human.STORE}"
+    try:  # the agent controls the store: only a regular file is read, within a deadline (review F-02)
+        got = await env.exec(f"test -f {store} && test ! -L {store} && cat {store}", cwd=APP,
+                             timeout_sec=STORE_TIMEOUT)
+    except Exception:  # a timeout or a lost container: the trial has no store, not an error
+        return
+    if got.return_code != 0:
+        return
+    _write(logs_dir, "signals.jsonl", (got.stdout or "").encode())
+
+
+def _write(logs_dir: Path, name: str, data: bytes) -> None:
+    """``data`` as ``<logs_dir>/<name>``, never through a link. Harbor bind-mounts the logs folder
+    into the container, so the agent can plant a link there pointing anywhere on the host: the
+    bytes go to a new file (``mkstemp``: ``O_EXCL``, follows nothing), renamed over the name, which
+    replaces a link instead of following it."""
     logs_dir = Path(logs_dir)
     logs_dir.mkdir(parents=True, exist_ok=True)
-    (logs_dir / "harness.json").write_text(json.dumps(record, indent=2) + "\n")
+    fd, tmp = tempfile.mkstemp(dir=logs_dir, prefix=f".{name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            os.fchmod(f.fileno(), 0o644)  # through the descriptor: no name is resolved after mkstemp
+        os.replace(tmp, logs_dir / name)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _record(logs_dir: Path, record: dict) -> None:
+    _write(logs_dir, "harness.json", (json.dumps(record, indent=2) + "\n").encode())
 
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
@@ -218,8 +252,11 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
             return (await env.exec(resume_command(message), cwd=APP, env=run_env,
                                    timeout_sec=RESUME_TIMEOUT)).return_code
 
-        record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
-                                                    ticket=TICKET)
+        try:
+            record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
+                                                        ticket=TICKET)
+        finally:
+            await _copy_store(env, logs_dir)
         _record(logs_dir, record)
         return record
 
