@@ -13,7 +13,8 @@ upgraded, so a version's measurements are the signals between two upgrade dates.
 Each tag gets a version note, `docs/versions/vX.Y.md`: one row per change (change, issue, class,
 measure it should move, verdict, evidence) and the benchmark's summary table. A verdict is
 `helped`, `hurt`, `no effect` or `confounded` (the evidence cannot separate this change's effect
-from others'). Raw benchmark results are not committed.
+from others'). A run's relevant data (report, trial records, noise floor, manifest) is
+committed through its own PR; transcripts and logs are not (ADR-0007).
 
 Versions: **patch** for corrections only, **minor** when the batch holds a change, **major** for a
 structural change with its ADR.

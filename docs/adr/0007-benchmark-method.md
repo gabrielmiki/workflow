@@ -1,6 +1,7 @@
 # ADR-0007: Harness versions are compared by a paired, hands-off benchmark
 
 Status: accepted, 2026-12-11. Implements #91; method from docs/evaluation.md (#89, section 4).
+Amended 2026-12-11: a run's relevant data is committed (was: results stay out of git).
 
 ## Context
 A harness change is a change to how agents work, and its effect shows only across many tickets.
@@ -28,12 +29,15 @@ measure against a noise floor, and it is trusted only after it separates a known
   cached per base ref. *Better* or *worse* only when the interval excludes zero and goes beyond
   the floor; *no difference* inside ± the floor; *inconclusive* otherwise. The pass rate guards
   against large regressions.
-- **Fingerprints:** every result carries the model, the harness tree hash, the task hash and the
-  Harbor version; results with different fingerprints are never compared.
+- **Fingerprints:** every result carries the model, the harness tree hash, the task hash, the
+  Harbor version and the machine label; results with different fingerprints are never compared.
 - **Validation before trust:** a known-bad variant (first: v1.0 with the scope guard off) must
   come out *worse* than its base before any report says "validated".
-- **Advisory only:** the benchmark reports; the owner merges. Results stay out of git; a
-  version note carries the summary table.
+- **Advisory only:** the benchmark reports; the owner merges.
+- **Relevant data is committed:** per run, the report, the trial records, the noise-floor entry
+  and a manifest, through their own PR, after a scan for credentials and personal paths.
+  Transcripts and logs stay local. A machine label is part of the fingerprint, so noise floors
+  are per machine.
 - **Levels:** smoke (no model, in CI on every harness PR), quick (1–2 tasks, 1 repeat), full
   (every task, 3 repeats; per PR of class *change*, and once per tag).
 
@@ -53,5 +57,8 @@ measure against a noise floor, and it is trusted only after it separates a known
 - **Harbor's built-in agent and simulated user:** skip the hooks, and the simulated user works
   only with built-in agents.
 - **A runner of our own:** would rebuild containers, hidden-test verifiers and repeats.
+- **Committing everything:** too large, and in a public repo transcripts expose home paths and
+  task solutions.
+- **Committing nothing:** runs from two machines could not be pooled or audited.
 - **Public benchmarks only (SWE-bench Pro, Terminal-Bench):** they measure the model on issues,
   not the harness's loop of spec, scope, gates and questions; selected tasks may join later.
