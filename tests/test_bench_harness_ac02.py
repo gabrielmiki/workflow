@@ -43,6 +43,14 @@ class CycleInvocation(unittest.TestCase):
                 self.assertIn("needs a model", str(err))
                 self.assertEqual(env.calls, [])
 
+    def test_an_unknown_mode_is_refused_before_anything_runs(self):
+        """@ac(WF-98:AC-02) Only model and no-model exist: a typo never falls into no-model."""
+        env = RecordingEnv()
+        _, err = run_steps(self, env, mode="bogus", model=MODEL)
+        self.assertIsNotNone(err)
+        self.assertIn("'bogus'", str(err))
+        self.assertEqual(env.calls, [])
+
     def test_a_cycle_that_stops_short_is_recorded_not_raised(self):
         """@ac(WF-98:AC-02)"""
         env = RecordingEnv([("h cycle BENCH-1", 3, "")])
