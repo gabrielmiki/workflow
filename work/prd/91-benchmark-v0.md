@@ -1,7 +1,7 @@
 # PRD: Benchmark v0, a hands-off A/B of harness versions
 
 - Issue: #91 · Related: #89 (docs/evaluation.md, section 4), #92 (budget tuning)
-- Status: approved 2026-12-11 · Scope: feature (ticket-level runs)
+- Status: approved 2026-12-11, amended 2026-12-11 (committed run data, machines) · Scope: feature (ticket-level runs)
 
 ## Goals
 - Judge a harness change in hours, not weeks: compare two harness versions on fixed
@@ -60,15 +60,15 @@
   - cost, tokens and minutes;
   - the signal measures from docs/evaluation.md, section 2, read from the trial's signal store;
   - questions answered by script vs by the persona, and whether each expected question was asked;
-  - its fingerprint: model, harness tree hash, task hash, Harbor version.
+  - its fingerprint: model, harness tree hash, task hash, Harbor version, machine label.
 
   A measure that could not be read is recorded as missing, never as zero.
 - **FR-91-10** The two versions run interleaved, on the same tasks:
   - full: every task, 3 repeats per version;
   - quick: 1–2 tasks, 1 repeat per version.
 - **FR-91-11** The noise floor is the spread between runs of the same version (A against A). It
-  is computed once per base ref and reused while the model, the task hashes and the Harbor
-  version match. When one of them changes, it is recomputed.
+  is computed once per base ref and reused while the model, the task hashes, the Harbor version
+  and the machine label match. When one of them changes, it is recomputed.
 - **FR-91-12** Two result sets are compared only when their fingerprints match. Otherwise the
   comparison is refused, naming the field that differs.
 - **FR-91-13** The report covers every measure:
@@ -102,6 +102,10 @@
   a no-model fake agent runs the pipeline end to end. It makes no model calls and runs in CI on
   every PR that touches the harness or the benchmark.
 - **FR-91-20** v1.0 has baseline results and a cached noise floor, and ADR-0007 records the method.
+- **FR-91-21** A run's committed data arrives on its own branch, through its own PR, never on the
+  branch of the PR being measured. From a fork, the PR goes from the fork.
+- **FR-91-22** Every run records a machine label the owner chooses for that machine, never its
+  hostname. A run on a machine with no label is refused.
 
 ### Non-functional
 - **NFR-91-01** The benchmark is advisory. It never closes, labels, approves or blocks a PR; it
@@ -109,8 +113,9 @@
   owner's branch-protection choice.
 - **NFR-91-02** Results never contain a credential. Tokens enter a trial only through its
   environment, and their values are scrubbed from everything written to results. A test proves it.
-- **NFR-91-03** Results are not committed. Only the summary table goes into the version note,
-  copied there by hand at tag time.
+- **NFR-91-03** A run's relevant data is committed: the report, the trial records, the noise-floor
+  entry, and a manifest (refs, level, model, caps, auth mode, Harbor version, machine label, start
+  and end). Transcripts, logs and diffs stay local and are not committed.
 - **NFR-91-04** The benchmark runs against an unmodified harness. The driver, the simulated
   human and the fake reviewer live in the benchmark, not in the installed template.
 - **NFR-91-05** Time targets on this machine's local Docker, 2 trials at a time: smoke under
@@ -120,6 +125,8 @@
 - **NFR-91-07** Host requirements: Harbor (Apache-2.0), Docker, Python 3.12 or newer.
 - **NFR-91-08** Before any trial, a run refuses to start if Docker, Harbor, the auth, either ref,
   or the installer at a ref is missing or broken. It names the reason, and no tokens are spent.
+- **NFR-91-09** Before a run's data is committed, it is scanned for the run's token values, known
+  token formats, the home path and the OS username. Any hit stops the commit and names the file.
 
 ## User stories
 - **Owner.** After opening a harness PR of class *change*, I start one command. Hours later the
@@ -138,6 +145,7 @@
     difference, no difference, high noise, missing measures;
   - the fingerprint comparison;
   - the credential scrubber;
+  - the privacy scan before commit (token values and formats, home path, username);
   - the simulated human (a recorded question and a script in, an answer out; the persona call
     faked; the cap of 3);
   - the budget scheduler (projected spend vs cap);
@@ -148,18 +156,20 @@
 - **Prior art:** `h review canary` (planted defects, scored); this repo's `tests/` for tools.
 
 ## Data
-- Stored in the results folder: trial records, logs and transcripts, reports, and the cached
-  noise floor.
-- Sensitivity: internal. They hold task code and model transcripts, no personal data, and never
-  a credential (NFR-91-02).
-- Retention: local, deleted by the owner; nothing is deleted automatically.
+- Committed, a few KB per run: the report, the trial records, the noise-floor entry and the
+  manifest (NFR-91-03).
+- Local only: transcripts, logs and diffs.
+- Sensitivity: internal; public once the repository is. Committed data holds no credential, home
+  path or username (NFR-91-02, NFR-91-09).
+- Retention: committed data is kept; local data is deleted by the owner.
 
 ## Compliance and safety
 - No regulated data.
 - Trials run in containers with the guard on.
-- The only outward action is the PR comment, and only when a PR number is given.
-- Label **security**, for credential handling: the security reviewer reviews the scrubber and
-  the auth.
+- The outward actions are the PR comment, only when a PR number is given, and the PR that brings
+  a run's data (FR-91-21).
+- Label **security**, for credential handling: the security reviewer reviews the scrubber, the
+  auth and the privacy scan before commit (NFR-91-09).
 
 ## Edge cases and error states
 - **The ambiguous-AC run never asks its question.** Recorded as a measure (expected question not
@@ -169,6 +179,8 @@
 - **The cached noise floor is stale.** Recomputed (FR-91-11).
 - **The budget is reached mid-run.** A partial report (FR-91-15).
 - **Posting the PR comment fails.** The report stays on disk and the failure is printed.
+- **The privacy scan finds a hit.** Nothing is committed, the file is named, and the run's report
+  stays on disk.
 - **A task's hidden tests are broken.** Smoke fails, because the reference solution must pass them.
 - **The persona answers inconsistently across repeats.** Each answer is recorded; the count of
   persona answers is a measure.
@@ -187,6 +199,8 @@
   base.
 - **A runner of our own.** Rejected: it would rebuild containers, verifiers and repeats that
   Harbor already has.
-- **Committing results.** Rejected: noise in the history. Only the summary is kept.
+- **Committing everything.** Rejected: too large, and in a public repo transcripts expose home
+  paths and task solutions.
+- **Committing nothing.** Rejected: runs from two machines could not be pooled or audited.
 - **The greenfield suite in v0.** Deferred: it needs a project-level driver, which only the
   planning changes need.
