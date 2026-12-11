@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bench_harness_support import TASK, RecordingEnv, run_steps
+from bench_harness_support import TASK, RecordingEnv, run_steps, trial_mod
 from bench_human_support import entry
 
 MODEL = "claude-sonnet-5-5"
@@ -29,6 +29,8 @@ CASES = [
     ("no keywords", 'intent = "i"\n' + without("keywords"), ["human.toml", "entry 1", "keywords"]),
     ("empty keywords", 'intent = "i"\n' + GOOD_ENTRY.replace('["follow-up"]', "[]"),
      ["human.toml", "entry 1", "keywords"]),
+    ("questions not an array", 'intent = "i"\nquestions = "e1"\n', ["human.toml", "questions"]),
+    ("entry not a table", 'intent = "i"\nquestions = ["e1"]\n', ["human.toml", "entry 1", "table"]),
     ("duplicate id", 'intent = "i"\n' + GOOD_ENTRY + "\n" + GOOD_ENTRY, ["human.toml", "duplicate id"]),
 ]
 
@@ -50,6 +52,7 @@ class ScriptChecked(unittest.TestCase):
                 env = RecordingEnv()
                 _, err = run_steps(self, env, mode="model", model=MODEL, task_dir=self._task(text))
                 self.assertIsNotNone(err, "the trial ran")
+                self.assertIsInstance(err, trial_mod(self).StepError)
                 for needle in needles:
                     self.assertIn(needle, str(err))
                 self.assertEqual(env.calls, [])
