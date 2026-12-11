@@ -41,11 +41,18 @@ def _docker_missing():
 
 
 def require_docker(case):
-    """Skip a real-trial test without Docker; with BENCH_REQUIRE_DOCKER=1, fail instead."""
+    """Gate a real-trial test (WF-98 AC-09, WF-97 FU-3). It runs only when asked:
+    ``BENCH_TRIALS=1``, or ``BENCH_REQUIRE_DOCKER=1``, which also turns a missing Docker into a
+    failure. Otherwise it is skipped, even with Docker present: a full ``unittest discover`` on a
+    Docker host would spend minutes on real trials and fail offline. The benchmark's own traces
+    and gates set the flags; the bench-smoke CI job runs ``smoke.py`` directly."""
+    required = os.environ.get("BENCH_REQUIRE_DOCKER") == "1"
+    if not required and os.environ.get("BENCH_TRIALS") != "1":
+        raise unittest.SkipTest("real Harbor trials run only with BENCH_TRIALS=1")
     missing = _docker_missing()
     if missing is None:
         return
-    if os.environ.get("BENCH_REQUIRE_DOCKER") == "1":
+    if required:
         case.fail(f"BENCH_REQUIRE_DOCKER=1 and {missing}")
     raise unittest.SkipTest(f"no real Harbor trial: {missing}")
 

@@ -1,8 +1,10 @@
 """The benchmark's smoke level (ADR-0007, #91, WF-97): no model, every task checked by Harbor.
 
-For every task of the suite (a folder of ``bench/tasks/`` holding ``task.toml``), three trials:
+For every task of the suite (a folder of ``bench/tasks/`` holding ``task.toml``), four trials:
 the reference solution must pass the hidden tests (``oracle``, reward 1), the starting repository
-must fail them (``nop``, reward 0), and an agent listing its container must not see them.
+must fail them (``nop``, reward 0), an agent listing its container must not see them (``hidden``),
+and the harness agent in no-model mode (WF-98, ``harness``) must install this checkout's harness
+unmodified, pass the cycle's preflight and, applying the reference solution, reach reward 1.
 
     python3 bench/smoke.py [--tasks DIR] [--harbor CMD] [--jobs-dir DIR]
 
@@ -30,12 +32,17 @@ class Trial(NamedTuple):
     trial_dir: Path | None    # <jobs_dir>/<job>/<task>__<id>, when Harbor wrote one
 
 
-def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR):
-    """One `harbor run` of ``task_dir`` with ``agent``; the trial read from its result.json."""
+def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None):
+    """One `harbor run` of ``task_dir`` with ``agent`` (its ``--ak`` ``kwargs`` and ``-m`` ``model``,
+    when given); the trial read from its result.json."""
     jobs_dir = Path(jobs_dir)
     jobs_dir.mkdir(parents=True, exist_ok=True)
     before = set(jobs_dir.glob("*/*/result.json"))
     cmd = shlex.split(harbor) + ["run", "-p", str(task_dir), "-a", agent, "-o", str(jobs_dir), "-q"]
+    if model:
+        cmd += ["-m", model]
+    for key, value in (kwargs or {}).items():
+        cmd += ["--ak", f"{key}={value}"]
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), env.get("PYTHONPATH")]))
     try:
@@ -66,6 +73,7 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR):
 
 
 LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported: it needs harbor
+HARNESS_AGENT = "bench.harbor_agents.harness:HarnessAgent"
 
 
 def hidden_paths(task_dir, listing):
@@ -86,8 +94,33 @@ def _trial_failure(trial):
     return trial.error or ("no verifier reward" if trial.reward is None else None)
 
 
+def _harness_failure(trial):
+    """Why a no-model harness trial fails smoke, or None. Its ``agent/harness.json`` must hold
+    this checkout's ``template/.harness/bin`` tree (installed unmodified) and a passed preflight."""
+    why = _trial_failure(trial)
+    if why is None and trial.reward != 1.0:
+        why = f"reward {trial.reward}, expected 1"
+    if why:
+        return why
+    path = trial.trial_dir / "agent" / "harness.json" if trial.trial_dir else None
+    if path is None or not path.is_file():
+        return "the harness agent wrote no harness.json"
+    try:
+        record = json.loads(path.read_text())
+        tree, preflight = record.get("harness_tree"), record.get("preflight_exit")
+    except (OSError, ValueError, AttributeError) as e:
+        return f"unreadable harness.json: {e}"
+    want = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:template/.harness/bin"],
+                          capture_output=True, text=True).stdout.strip()
+    if tree != want:
+        return f"harness_tree {tree}, expected {want or '(unresolved)'}: the installed harness is not HEAD's"
+    if preflight != 0:
+        return f"preflight_exit {preflight}, expected 0"
+    return None
+
+
 def check(task_dir, jobs_dir, harbor=HARBOR):
-    """The three smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure."""
+    """The four smoke trials of one task; one ``<task>: <check>: <detail>`` line per failure."""
     task_dir, jobs_dir = Path(task_dir), Path(jobs_dir)
     name = task_dir.name
     lines = []
@@ -113,6 +146,12 @@ def check(task_dir, jobs_dir, harbor=HARBOR):
             lines.append(f"{name}: hidden: the listing misses /app/wordfreq.py, so it proves nothing")
         elif seen:
             lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
+
+    t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
+                  kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())})
+    why = _harness_failure(t)
+    if why:
+        lines.append(f"{name}: harness: {why}")
     return lines
 
 
