@@ -3,7 +3,8 @@
 import subprocess
 import unittest
 
-from bench_harness_support import GIT, h, scratch_install, validate_single_review
+from bench_harness_support import (GIT, ROOT, TASK, RecordingEnv, h, run_steps, scratch_install,
+                                   trial_mod, validate_single_review)
 
 
 def _rev(repo, spec):
@@ -34,6 +35,21 @@ class FakeReviewer(unittest.TestCase):
         """@ac(WF-98:AC-03) The check is live: the same output against the previous commit fails."""
         out = validate_single_review(self, self.repo, self.head, self.previous)
         self.assertTrue([p for p in out["problems"] if "reviewed_sha" in p and "is not" in p], out["problems"])
+
+
+
+class ReviewerReachesTheContainer(unittest.TestCase):
+    def test_the_fake_reviewer_and_the_config_are_uploaded_where_the_config_says(self):
+        """@ac(WF-98:AC-03) The reviewer the config names is the one the agent puts there."""
+        mod = trial_mod(self)
+        env = RecordingEnv()
+        _, err = run_steps(self, env)
+        self.assertIsNone(err)
+        files = {dst: blob for kind, dst, blob in env.uploads() if kind == "upload_file"}
+        self.assertEqual(files.get(mod.REVIEWER_TARGET), (ROOT / "bench" / "fake_reviewer.py").read_bytes())
+        config = files.get(mod.CONFIG_TARGET)
+        self.assertEqual(config, (TASK / "harness.toml").read_bytes())
+        self.assertIn(mod.REVIEWER_TARGET.encode(), config)
 
 
 if __name__ == "__main__":
