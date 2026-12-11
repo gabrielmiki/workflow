@@ -47,7 +47,11 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from bench import compare, harness_trial, record, scrub, smoke
+  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root

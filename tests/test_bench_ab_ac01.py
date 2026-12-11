@@ -61,6 +61,16 @@ class QuickRun(unittest.TestCase):
         for name in want:
             self.assertTrue(any((jobs / name).rglob("result.json")), name)
 
+    def test_the_command_runs_as_a_script(self):
+        """@ac(WF-101:AC-01)  `python3 bench/ab.py`, as the owner runs it, from any folder."""
+        import subprocess
+        import sys
+        from bench_ab_support import ROOT
+        p = subprocess.run([sys.executable, str(ROOT / "bench" / "ab.py"), "--help"], cwd="/",
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--level", p.stdout)
+
     def test_a_taken_run_folder_name_gets_a_suffix(self):
         """@ac(WF-101:AC-01)"""
         ab = ab_mod(self)
