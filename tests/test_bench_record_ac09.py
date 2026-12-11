@@ -51,9 +51,6 @@ class UnreadableStore(unittest.TestCase):
         assert_missing(self, record, ["context_tokens_max", *PHASE_KEYS])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class HostileShapes(unittest.TestCase):
     """G2 tdd review: store content the agent controls never makes build raise."""
@@ -74,3 +71,7 @@ class HostileShapes(unittest.TestCase):
         root = tmpdir(self)
         record = build(self, trial(root, result='{"task_checksum": ' + "1" * 5000 + "}"), task(root))
         assert_missing(self, record, ["pass"])
+
+
+if __name__ == "__main__":
+    unittest.main()

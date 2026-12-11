@@ -41,9 +41,6 @@ class EveryVariable(unittest.TestCase):
         self.assertEqual(after, before)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class Forms(unittest.TestCase):
     """G2 security review: the JSON-escaped form, and a value too short to scrub."""
@@ -66,3 +63,7 @@ class Forms(unittest.TestCase):
         self.assertIn("ANTHROPIC_API_KEY", str(caught.exception))
         self.assertNotIn("short1", str(caught.exception))
         self.assertFalse((results / "records.jsonl").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

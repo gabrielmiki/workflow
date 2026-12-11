@@ -32,9 +32,6 @@ class FullRecord(unittest.TestCase):
         self.assertIsNone(record["error"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class RulesPinned(unittest.TestCase):
     """G2 tdd review: each rule of the measure table against the value that tells it apart."""
@@ -67,3 +64,7 @@ class RulesPinned(unittest.TestCase):
         record = self._build(store=store_text([pause, resolution("pz", stamp(5), "A"),
                                                resolution("pz", stamp(6), "  ")]))
         self.assertEqual(record["measures"]["pause_minutes"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
