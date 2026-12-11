@@ -30,9 +30,6 @@ class StoreCopy(unittest.TestCase):
         self.assertFalse((Path(logs) / "signals.jsonl").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PlantedLinks(unittest.TestCase):
     """The trial's logs folder is bind-mounted into the container (Harbor's agent dir): the agent
@@ -85,3 +82,19 @@ class HumanRaises(unittest.TestCase):
         logs, err = run_steps(self, env, mode="model", model=MODEL)
         self.assertIsNotNone(err)
         self.assertEqual((Path(logs) / "signals.jsonl").read_bytes(), STORE.encode())
+
+
+
+class NoChmodByName(unittest.TestCase):
+    def test_the_mode_is_set_through_the_descriptor(self):
+        from unittest import mock
+        mod = __import__("bench.harness_trial", fromlist=["os"])
+        with mock.patch.object(mod.os, "chmod", side_effect=AssertionError("chmod by name")):
+            env = RecordingEnv([("/app/work/signals", 0, STORE)])
+            logs, err = run_steps(self, env, mode="model", model=MODEL)
+        self.assertIsNone(err)
+        self.assertEqual((Path(logs) / "signals.jsonl").read_bytes(), STORE.encode())
+
+
+if __name__ == "__main__":
+    unittest.main()

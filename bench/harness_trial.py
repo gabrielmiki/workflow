@@ -176,7 +176,7 @@ def _write(logs_dir: Path, name: str, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.chmod(tmp, 0o644)
+            os.fchmod(f.fileno(), 0o644)  # through the descriptor: no name is resolved after mkstemp
         os.replace(tmp, logs_dir / name)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
