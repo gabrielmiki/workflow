@@ -39,5 +39,17 @@ class ExpectedQuestions(unittest.TestCase):
         assert_missing(self, record, ["expected_missed"])
 
 
+
+class OddAnswers(unittest.TestCase):
+    def test_an_answer_row_with_a_non_string_entry_is_ignored(self):
+        import copy
+        from bench_record_support import HARNESS
+        root = tmpdir(self)
+        harness = copy.deepcopy(HARNESS)
+        harness["human"]["answers"].append({"entry": ["q2"]})
+        record = build(self, trial(root, harness=harness), task(root))
+        self.assertEqual(record["measures"]["expected_missed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
