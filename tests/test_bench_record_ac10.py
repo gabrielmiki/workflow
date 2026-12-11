@@ -94,6 +94,9 @@ class NoChmodByName(unittest.TestCase):
             logs, err = run_steps(self, env, mode="model", model=MODEL)
         self.assertIsNone(err)
         self.assertEqual((Path(logs) / "signals.jsonl").read_bytes(), STORE.encode())
+        import stat
+        for name in ("signals.jsonl", "harness.json"):
+            self.assertEqual(stat.S_IMODE((Path(logs) / name).lstat().st_mode), 0o644, name)
 
 
 if __name__ == "__main__":
