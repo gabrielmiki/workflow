@@ -302,12 +302,12 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
       "status": "MISSING"
     },
     {
-      "notes": "Scope-sweep hit confirmed. Both paths must be in allowed_paths. The project checklist /home/gmiki/GitHub/workflow/.harness/checklists/scope-sweep.md has no S-ids, so no item results are owed.",
-      "requirement": "REPO_TREE row for bench/ in /home/gmiki/GitHub/workflow/tools/module_view.py:44 and a regenerated docs/architecture-implementation.md (checked by tests/test_module_view.py:308 and module_view --check at :771)",
+      "notes": "Scope-sweep hit confirmed. Both paths must be in allowed_paths. The project checklist .harness/checklists/scope-sweep.md has no S-ids, so no item results are owed.",
+      "requirement": "REPO_TREE row for bench/ in tools/module_view.py:44 and a regenerated docs/architecture-implementation.md (checked by tests/test_module_view.py:308 and module_view --check at :771)",
       "status": "INCOMPLETE"
     },
     {
-      "notes": "[runtime] and [mutant] are commented out in /home/gmiki/GitHub/workflow/.harness/config.toml:68-77, so G1 is N/A. No AC declares a Proof line, which is consistent. The unittest tests against the public seams (compare, render, main) are the proof. No mocks are planned. Correctly, none are needed: stdlib only, no external boundary.",
+      "notes": "[runtime] and [mutant] are commented out in .harness/config.toml:68-77, so G1 is N/A. No AC declares a Proof line, which is consistent. The unittest tests against the public seams (compare, render, main) are the proof. No mocks are planned. Correctly, none are needed: stdlib only, no external boundary.",
       "requirement": "Proof routes",
       "status": "EXISTS"
     }
@@ -335,20 +335,20 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
     {
       "dimension": "requirements-traceability",
       "evidence": "The REPO_TREE row for `tests/` says it holds the tests for 'the installer and `module_view`'. The plan adds tests/test_bench_compare.py, so this row becomes inaccurate. It is also rendered into docs/architecture-implementation.md, which makes the generated implementation view inaccurate too. The plan only adds a `bench/` row.",
-      "location": "/home/gmiki/GitHub/workflow/tools/module_view.py:52",
+      "location": "tools/module_view.py:52",
       "remediation": "In the same commit that adds the `bench/` row, widen the `tests/` description so it covers the benchmark's tests. Both files are already in allowed_paths.",
       "severity": "MINOR"
     },
     {
       "dimension": "boundaries",
       "evidence": "README.md has a repository layout table (lines 112-119) that lists every top-level folder, and REPO_TREE calls it 'the repository layout' (module_view.py:58). The plan adds a new top-level `bench/` but does not update this table. README.md is not in allowed_paths, so the hand-written layout table will stop matching the generated implementation view.",
-      "location": "/home/gmiki/GitHub/workflow/README.md:112",
+      "location": "README.md:112",
       "remediation": "Do one of two things: amend allowed_paths to include README.md and add a `bench/` row to the layout table, or record a follow-up in the handoff's Follow-ups table so the drift is tracked.",
       "severity": "MINOR"
     }
   ],
   "uncertain": [
-    "allowed_paths was not handed in at invocation. I read it from /home/gmiki/GitHub/workflow/work/tickets/WF-96.md:11 (bench/**, tests/test_bench_compare.py, tools/module_view.py, docs/architecture-implementation.md). Every file the plan touches is inside it.",
+    "allowed_paths was not handed in at invocation. I read it from work/tickets/WF-96.md:11 (bench/**, tests/test_bench_compare.py, tools/module_view.py, docs/architecture-implementation.md). Every file the plan touches is inside it.",
     "Python version: NFR-91-07 sets Python 3.12+ for the benchmark host, but tests/test_bench_compare.py runs in this repository's full local gate (AGENTS.md: stdlib Python 3.11+). bench/compare.py therefore has to stay 3.11-compatible, or the repo gate fails on a 3.11 interpreter. The plan does not say which version it targets.",
     "FR-91-14 requires every report to say 'not validated' until the known-bad separation holds. WF-96 traces only FR-91-12/13, and its Scope 'Out' list (WF-96.md:38-39) does not name which ticket owns this statement in the report that render() produces. Confirm that a later ticket owns it, so that render() does not need a second structural change without an owner.",
     "Nothing governs the internal structure of bench/: no ADR, and module_view does not check it. That is fine while it is one self-contained module. Once the driver, the simulated human and the fake reviewer (NFR-91-04) join bench/, an import rule or an ADR amendment may be needed. ADR-0007 decides the method, not the code layout.",
@@ -368,34 +368,34 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
       "blocking": false,
       "missing": "Weak observation, not a helper defect. `assertIn(field, err.getvalue())` also passes when stderr names every fingerprint key. For example, a refusal that dumps both fingerprint dicts on any mismatch would pass the model, harbor_version, machine, task_hash and harness_tree rows without identifying the field that differs. Only the `tasks` row would catch it. Suggest also checking that the other fingerprint field names do not appear in stderr, so the test proves the named field is the one that differs.",
       "suggested_name": "test_a_fingerprint_difference_is_refused_naming_the_field (strengthen: assertNotIn for the other example fields)",
-      "target": "/home/gmiki/GitHub/workflow/tests/test_bench_compare_ac04.py:66"
+      "target": "tests/test_bench_compare_ac04.py:66"
     },
     {
       "blocking": false,
       "missing": "The test fixes a report format that no AC states. It looks for one line starting with `| cost_usd |` and containing the cell `| inconclusive |`. The approved Gherkin fixes only the AC-06 per-task header. A GREEN render that formats the measure cell differently (for example `| `cost_usd` |`) would fail AC-08 even though its behaviour is right. That costs an attempt. Either record the measures-table row format (`| <measure> | ... | <verdict> |`) in the handoff plan before GREEN, or let the render conform to it deliberately. AC-05's `\"2 missing\"` check is free-text and fine.",
       "suggested_name": "test_two_runs_of_the_command_write_byte_identical_reports (document the row format it assumes)",
-      "target": "/home/gmiki/GitHub/workflow/tests/test_bench_compare_ac08.py:34-36"
+      "target": "tests/test_bench_compare_ac08.py:34-36"
     },
     {
       "blocking": false,
       "missing": "AC-02 says 'each of the six rows'. The test loops over the six expected measures and does not check that exactly these six rows exist. This is acceptable under the Gherkin and is only noted. An optional `assertEqual({r.measure for r in comparison.rows}, set(MEASURES))` would pin it.",
       "suggested_name": "test_every_measure_of_identical_sets_has_no_difference",
-      "target": "/home/gmiki/GitHub/workflow/tests/test_bench_compare_ac02.py:16"
+      "target": "tests/test_bench_compare_ac02.py:16"
     }
   ],
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_support.py:19-26. `record` builds a new fingerprint dict for each record, so the AC-04 mutations do not leak between records or subtests. `write_jsonl` uses json.dumps, a structured format.",
+      "notes": "tests/bench_support.py:19-26. `record` builds a new fingerprint dict for each record, so the AC-04 mutations do not leak between records or subtests. `write_jsonl` uses json.dumps, a structured format.",
       "requirement": "record builder that can omit a key (OMIT) and set it to null separately (AC-05)",
       "status": "EXISTS"
     },
     {
-      "notes": "test_bench_compare_ac01..ac08.py each carry exactly one tag, @ac(WF-96:AC-NN). This matches the [ac] tag pattern in /home/gmiki/GitHub/workflow/.harness/config.toml:31. Tests run from tests/ through the [ac] run cd, and the bench_support sys.path insert (tests/bench_support.py:10-14) makes `bench` importable without relying on PYTHONPATH.",
+      "notes": "test_bench_compare_ac01..ac08.py each carry exactly one tag, @ac(WF-96:AC-NN). This matches the [ac] tag pattern in .harness/config.toml:31. Tests run from tests/ through the [ac] run cd, and the bench_support sys.path insert (tests/bench_support.py:10-14) makes `bench` importable without relying on PYTHONPATH.",
       "requirement": "one AC per test file ([ac] run runs whole files)",
       "status": "EXISTS"
     },
     {
-      "notes": "Two per-ac-files scope amendments are recorded (/home/gmiki/GitHub/workflow/work/signals/signals.jsonl:11-12; handoff /home/gmiki/GitHub/workflow/work/handoffs/harness/WF-96-bench-compare.md:333-334). However, the ticket frontmatter /home/gmiki/GitHub/workflow/work/tickets/WF-96.md:11 still lists only tests/test_bench_compare.py, and the handoff plan (lines 85, 104, 146, 152) still names the single file. Before close, check that h scopecheck reads the amended globs. This does not block RED.",
+      "notes": "Two per-ac-files scope amendments are recorded (work/signals/signals.jsonl:11-12; handoff work/handoffs/harness/WF-96-bench-compare.md:333-334). However, the ticket frontmatter work/tickets/WF-96.md:11 still lists only tests/test_bench_compare.py, and the handoff plan (lines 85, 104, 146, 152) still names the single file. Before close, check that h scopecheck reads the amended globs. This does not block RED.",
       "requirement": "scope for the split test files",
       "status": "INCOMPLETE"
     }
@@ -405,7 +405,7 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
     "I checked each fixture against its AC's Given and found them consistent. AC-03: the t5 mean of B is 3.00 against A's 1.00, so the task diff is 2.00 and the mean over 5 tasks is 0.40, as the test asserts. AC-05: B's t1 and t2 keep 2 values each, so neither task is dropped; n = 30 - 2 = 28 and the diff is -100. AC-06: B fails only t1 repeat 2. AC-04 harness_tree: A's a[4] (t2 repeat 2) gets tree-A2, while B's expected tree-B difference is kept, so the test separates a difference within one side from the A/B variable.",
     "Exact-equality assertions on ci and diff for constant inputs (AC-01 (-1.0, -1.0), AC-02 (0, 0), AC-05 -100) are safe: means and percentiles of identical floats are exact. AC-03 uses assertAlmostEqual, as it should.",
     "Every Then is observed from outside the mechanism: report absence through the filesystem (ac04:59,67), stderr captured, and byte identity across two separate subprocesses, which exposes nondeterminism from a hash seed or an unfixed bootstrap seed (ac08:25-33).",
-    "The interface the tests expect matches the skeleton /home/gmiki/GitHub/workflow/bench/compare.py: compare(a, b, noise_floor=None), render, main(argv), and Row fields measure/diff/ci/verdict/n/missing. The tests construct no TaskPass directly. GREEN caveat, not a test defect: AC-08 runs bench/compare.py as a script, so sys.path[0] is bench/, and any `from bench import ...` inside compare.py will fail there.",
+    "The interface the tests expect matches the skeleton bench/compare.py: compare(a, b, noise_floor=None), render, main(argv), and Row fields measure/diff/ci/verdict/n/missing. The tests construct no TaskPass directly. GREEN caveat, not a test defect: AC-08 runs bench/compare.py as a script, so sys.path[0] is bench/, and any `from bench import ...` inside compare.py will fail there.",
     "Nothing in the tests needs more than Python 3.11."
   ],
   "traceability": {
@@ -421,15 +421,15 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
 {
   "blocked_reason": null,
   "compliance": [
-    "R-01 (ADR-0005, next-layer imports) cannot be reached by this change. /home/gmiki/GitHub/workflow/bench/compare.py:13-18 imports only the stdlib, and bench/ sits outside template/.harness/bin/, the only code that ADR-0005 and ADR-0006 govern. The one importer is tests/bench_support.py:10-14, which puts the repo root on sys.path and then imports `bench.compare`. The direction is test to code.",
-    "R-02 (nothing from private/, nothing naming the source project): the fixtures use generic labels only (/home/gmiki/GitHub/workflow/tests/bench_support.py:18: model-x, 0.0-test, bench-label-1; tree-A/tree-B; t1..t5). The machine label is not a hostname, consistent with ADR-0007's rule that committed data is scanned for personal paths.",
+    "R-01 (ADR-0005, next-layer imports) cannot be reached by this change. bench/compare.py:13-18 imports only the stdlib, and bench/ sits outside template/.harness/bin/, the only code that ADR-0005 and ADR-0006 govern. The one importer is tests/bench_support.py:10-14, which puts the repo root on sys.path and then imports `bench.compare`. The direction is test to code.",
+    "R-02 (nothing from private/, nothing naming the source project): the fixtures use generic labels only (tests/bench_support.py:18: model-x, 0.0-test, bench-label-1; tree-A/tree-B; t1..t5). The machine label is not a hostname, consistent with ADR-0007's rule that committed data is scanned for personal paths.",
     "R-03 (guard never weakens silently): not touched. The diff changes no Tier B entry, scope rule or hook.",
-    "ADR-0007 alignment. Verdict rule: /home/gmiki/GitHub/workflow/bench/compare.py:91-97 says better or worse only when the interval lies beyond the floor (with floor 0, the interval must exclude zero) and gives no difference within ± the floor, inclusive. Interval: a paired per-task bootstrap that resamples tasks and then repeats (:75-88), with a seed per measure for determinism. Fingerprint refusal covers model, harbor_version and machine across the sets, harness_tree constant within each set, the task set, and task_hash per task (:126-141). The benchmark lives outside template/, so the installed harness is unmodified. NFR-91-04 holds.",
-    "Plan-phase MINOR findings. (1) The tests/ row is widened in /home/gmiki/GitHub/workflow/tools/module_view.py:52-53, and the generated /home/gmiki/GitHub/workflow/docs/architecture-implementation.md:19-20 shows the change, so this one is resolved. (2) The README.md layout row for bench/ is still open. The handoff says it will be recorded at /ticket-close (/home/gmiki/GitHub/workflow/work/handoffs/harness/WF-96-bench-compare.md:146), but the Follow-ups table (:159-161) is still empty."
+    "ADR-0007 alignment. Verdict rule: bench/compare.py:91-97 says better or worse only when the interval lies beyond the floor (with floor 0, the interval must exclude zero) and gives no difference within ± the floor, inclusive. Interval: a paired per-task bootstrap that resamples tasks and then repeats (:75-88), with a seed per measure for determinism. Fingerprint refusal covers model, harbor_version and machine across the sets, harness_tree constant within each set, the task set, and task_hash per task (:126-141). The benchmark lives outside template/, so the installed harness is unmodified. NFR-91-04 holds.",
+    "Plan-phase MINOR findings. (1) The tests/ row is widened in tools/module_view.py:52-53, and the generated docs/architecture-implementation.md:19-20 shows the change, so this one is resolved. (2) The README.md layout row for bench/ is still open. The handoff says it will be recorded at /ticket-close (work/handoffs/harness/WF-96-bench-compare.md:146), but the Follow-ups table (:159-161) is still empty."
   ],
   "findings": [],
   "uncertain": [
-    "allowed_paths: the ticket frontmatter at /home/gmiki/GitHub/workflow/work/tickets/WF-96.md:11 still lists only tests/test_bench_compare.py. The per-AC test files and tests/bench_support.py are allowed only through the amendments recorded in the handoff (:395-397). Every changed file named in the invocation falls inside the amended list. I could not run git, so I did not check the actual changed-file list against it; `h scopecheck` passing at G0-scope (handoff :138) is the stronger evidence.",
+    "allowed_paths: the ticket frontmatter at work/tickets/WF-96.md:11 still lists only tests/test_bench_compare.py. The per-AC test files and tests/bench_support.py are allowed only through the amendments recorded in the handoff (:395-397). Every changed file named in the invocation falls inside the amended list. I could not run git, so I did not check the actual changed-file list against it; `h scopecheck` passing at G0-scope (handoff :138) is the stronger evidence.",
     "Record-format ownership: the handoff decision (:144) makes bench/compare.py the owner of the trial-record schema, the measure names and the direction table (compare.py:20-24), and WF-100 is to import from it. That is coherent for now. If WF-100 imports a module that also holds the statistics, rendering and CLI (compare.py:61-199) just to get the schema, split the schema into its own bench/ module at that point. Otherwise compare.py starts to accrete responsibilities.",
     "Structure inside bench/: no ADR or module_view rule governs bench/. That is fine while it is a single self-contained module. Once the driver, the simulated human and the fake reviewer (ADR-0007) are added, an import rule or an ADR amendment will likely be needed.",
     "FR-91-14 ('not validated' in every report): the handoff assigns it to WF-106 (:145). render() (compare.py:162-178) will need a second structural change when that ticket lands. The owner is recorded, so this is not a finding.",
@@ -449,49 +449,49 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
       "blocking": true,
       "missing": "deletion-insensitive: test_bench_compare_ac01, test_bench_compare_ac03 and test_bench_compare_ac08 all stay green if the noise floor is ignored, i.e. :154 replaced with 0.0 or :193 replaced with floor = None. AC-01 has ci (-1.00, -1.00), and with that ci the verdict is 'better' at floor 0 as well as at 0.20. In AC-03, every iteration that draws no t5 gives exactly 0, and those iterations are about 33% of the draws. So ci lo <= 0 < hi, and the verdict is 'inconclusive' at floor 0 as well as at 0.20. No test has a ci that sits inside a non-zero floor, so the noise-floor input to compare() and the --noise-floor flag of the command have no effect on any test.",
       "suggested_name": "test_a_difference_within_the_floor_is_no_difference_and_beyond_it_better (A cost 1.00, B 0.90 on every trial: floor {cost_usd: 0.20} gives 'no difference', no floor gives 'better'), plus test_the_command_applies_the_noise_floor_file (the same data through main with and without --noise-floor). The command test goes in the AC-08 file and the in-process test in the AC-01 or AC-03 file, so both carry an existing tag.",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:154 (floors.get(m, 0.0)) and :193 (--noise-floor load in main)"
+      "target": "bench/compare.py:154 (floors.get(m, 0.0)) and :193 (--noise-floor load in main)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: no test fails if \"completed\" is removed from HIGHER_IS_BETTER, which turns it into a lower-is-better measure. AC-07 only exercises pass, tests_passed and cost_usd. AC-02's completed row is identical on both sides, so its verdict is 'no difference' in either direction.",
       "suggested_name": "test_completed_dropping_is_worse (an extra AC-07 example row: completed true -> false gives 'worse')",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:23 (\"completed\" in HIGHER_IS_BETTER)"
+      "target": "bench/compare.py:23 (\"completed\" in HIGHER_IS_BETTER)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: no test has a task that has no value of a measure on one side. A union in place of the intersection passes every test. Deleting the `if not pairs` guard also passes every test, even though without it a measure that is null on every trial of one side raises ZeroDivisionError. The Description rule 'a task with no value on one side is dropped and its trials count as missing' is pinned by no test. The 'n/a' rendering of diff and ci at :159 and :172 is not pinned either.",
       "suggested_name": "test_a_task_missing_on_one_side_is_dropped_and_counted (B has no tokens for any t1 repeat: n 24, missing 6), test_a_measure_missing_on_one_side_is_inconclusive_with_na",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:102 (tasks = set(va) & set(vb)) and :106-107 (no-pairs row)"
+      "target": "bench/compare.py:102 (tasks = set(va) & set(vb)) and :106-107 (no-pairs row)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: replacing :117 with int(all(values)) for every length passes every test, and so does making :116 return (0.0, 0). AC-06 only has 3 repeats per task and only checks the t1 line. The Description rule 'pass^3 is n/a for a task with other than 3 values of pass' is pinned by no test. The :115 guard is pinned only incidentally: the measures in AC-01 have no pass, so _mean(None) would raise.",
       "suggested_name": "test_pass_cubed_is_na_for_a_task_with_two_pass_values",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:117 (len(values) == 3 -> else \"n/a\") and :115-116 (no pass values)"
+      "target": "bench/compare.py:117 (len(values) == 3 -> else \"n/a\") and :115-116 (no pass values)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: by reasoning on AC-03's data, both of these variants still give lo <= 0.20 < hi and the verdict 'inconclusive'. Dropping the repeat resampling (using the means of the task's values) gives about [0.00, 1.20]. Dropping the task resampling (using every task once) gives about [-0.20, 1.40]. So the 'tasks, then repeats' bootstrap the Description asks for is not pinned. Collapsing the interval to (diff, diff) is caught by AC-03, and swapping the sign of B - A is caught by AC-01.",
       "suggested_name": "test_bootstrap_interval_for_ac03_data_is_pinned (golden ci at 2 decimals under the fixed seed)",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:84 (two-level resampling: tasks, then each side's repeats)"
+      "target": "bench/compare.py:84 (two-level resampling: tasks, then each side's repeats)"
     },
     {
       "blocking": false,
       "missing": "probably sensitive, not proven (I did not run anything): an unseeded RNG should change ci hi in the AC-03 report at 2 decimals between the two subprocess runs, because the 97.5% quantile falls among many small atoms. The AC-08 test would then fail. If that tail lands on the same atom by chance, the test stays green. A golden ci (see the previous entry) would make this certain.",
       "suggested_name": "test_bootstrap_interval_for_ac03_data_is_pinned",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:77 (seeded random.Random)"
+      "target": "bench/compare.py:77 (seeded random.Random)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: no test reads the report's 'A `tree-A` · B `tree-B` · model …' line, so deleting it, or the Comparison.fingerprint field, passes every test. The same is true of the 'none' text at :173 and the sort orders at :64, :123 and :151. None of these is required by an AC.",
       "suggested_name": "test_report_names_both_trees_and_the_shared_fingerprint",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:152-153, :166-168 (fingerprint summary line of the report)"
+      "target": "bench/compare.py:152-153, :166-168 (fingerprint summary line of the report)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: `from bench import compare` still resolves as a namespace package without __init__.py, so deleting the file passes every test. It only holds a docstring; recorded for completeness.",
       "suggested_name": null,
-      "target": "/home/gmiki/GitHub/workflow/bench/__init__.py"
+      "target": "bench/__init__.py"
     }
   ],
   "deletion_map": {
@@ -525,7 +525,7 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
   },
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_support.py. It is not collected by unittest, and row() fails the test with an assertion when a row is missing. Each AC has its own file (test_bench_compare_ac01..08.py), each with one @ac(WF-96:AC-NN) tag that matches [ac] tag in .harness/config.toml.",
+      "notes": "tests/bench_support.py. It is not collected by unittest, and row() fails the test with an assertion when a row is missing. Each AC has its own file (test_bench_compare_ac01..08.py), each with one @ac(WF-96:AC-NN) tag that matches [ac] tag in .harness/config.toml.",
       "requirement": "trial-record fixtures (record, record_set, noisy_cost_sets, write_jsonl, row)",
       "status": "EXISTS"
     },
@@ -554,25 +554,25 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
       "blocking": false,
       "missing": "deletion-insensitive (carried over, deliberately not addressed): no golden interval. Dropping either resampling level still gives 'inconclusive' on AC-03's data. The seed is only probably pinned, through AC-08's byte-identical reports.",
       "suggested_name": "test_bootstrap_interval_for_ac03_data_is_pinned",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:84 (two-level resampling: tasks, then each side's repeats) and :77 (seeded RNG)"
+      "target": "bench/compare.py:84 (two-level resampling: tasks, then each side's repeats) and :77 (seeded RNG)"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive (carried over, deliberately not addressed): no test reads the report's 'A `tree-A` · B `tree-B` · model …' line. No AC requires it.",
       "suggested_name": "test_report_names_both_trees_and_the_shared_fingerprint",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:152-153, :166-168 (fingerprint summary line), :173 'none' text"
+      "target": "bench/compare.py:152-153, :166-168 (fingerprint summary line), :173 'none' text"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive: if :116 returns (0.0, 0) for a side with no pass values, every test stays green. No test renders a task that has no pass value on one side. The new AC-06 test covers the length-2 case only, which pins :117.",
       "suggested_name": "test_pass_rates_are_na_for_a_task_with_no_pass_values",
-      "target": "/home/gmiki/GitHub/workflow/bench/compare.py:115-116 (no pass values -> (None, 'n/a'))"
+      "target": "bench/compare.py:115-116 (no pass values -> (None, 'n/a'))"
     },
     {
       "blocking": false,
       "missing": "deletion-insensitive (carried over, deliberately not addressed): the file holds only a docstring, and the import resolves as a namespace package without it.",
       "suggested_name": null,
-      "target": "/home/gmiki/GitHub/workflow/bench/__init__.py"
+      "target": "bench/__init__.py"
     }
   ],
   "deletion_answer_for_previous_blocking_gap": {
@@ -582,13 +582,13 @@ that can omit a key or set it to `None`, repo root inserted on `sys.path`.
   },
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_support.py. The new tests use the same helpers, the AC-08 test runs in a TemporaryDirectory (hermetic), and each test file carries the tag of one AC only.",
+      "notes": "tests/bench_support.py. The new tests use the same helpers, the AC-08 test runs in a TemporaryDirectory (hermetic), and each test file carries the tag of one AC only.",
       "requirement": "trial-record fixtures (record, record_set, noisy_cost_sets, write_jsonl, row)",
       "status": "EXISTS"
     }
   ],
   "mode": "final",
-  "notes": "Verified by reading /home/gmiki/GitHub/workflow/bench/compare.py and the test files; I had no shell, so I did not run anything myself. The caller reports that `h trace WF-96` exits 0.",
+  "notes": "Verified by reading bench/compare.py and the test files; I had no shell, so I did not run anything myself. The caller reports that `h trace WF-96` exits 0.",
   "previously_non_blocking_now_pinned": [
     "compare.py:23 'completed' in HIGHER_IS_BETTER: test_bench_compare_ac07.py:9 (true->false must be 'worse'; without the entry it would be 'better')",
     "compare.py:102 intersection: test_bench_compare_ac05.py:29-36 (a union raises KeyError on t1; n 24, missing 6)",
