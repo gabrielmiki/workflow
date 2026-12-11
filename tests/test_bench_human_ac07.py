@@ -47,6 +47,37 @@ class Failures(unittest.TestCase):
         self.assertEqual(result["reason"], "resume failed: exit 2")
         self.assertEqual(len(agent.messages), 1)
 
+    def test_a_resume_that_raises_ends_the_trial(self):
+        """@ac(WF-99:AC-07) A resume that times out (Harbor raises) is a failed resume (review F-02)."""
+        repo = fresh_repo(self)
+        pause(repo, "routing", "Route the follow-up?")
+
+        async def resume(message):
+            raise RuntimeError("Command timed out after 5400 seconds")
+
+        s = script(self, entry("e1", "routing", ["follow-up"], "A: confirm as routed"))
+        result = drive(self, LocalEnv(repo), s, FakePersona(), resume)
+        self.assertFalse(result["completed"])
+        self.assertTrue(result["reason"].startswith("resume failed: "), result["reason"])
+        self.assertIn("timed out", result["reason"])
+
+    def test_a_failure_midway_through_a_round_keeps_the_earlier_answer(self):
+        """@ac(WF-99:AC-07) Review F-03: the first answer of the round stays; nothing resumes."""
+        for persona in (FakePersona(["  "]), FakePersona(error=RuntimeError("boom"))):
+            with self.subTest(persona=persona.answers if persona.error is None else "error"):
+                repo = fresh_repo(self)
+                p1 = pause(repo, "routing", "Route the follow-up?")
+                p2 = pause(repo, "technical", "design question?")
+                agent = FakeAgent(repo)
+                s = script(self, entry("e1", "routing", ["follow-up"], "A: confirm as routed"))
+                result = drive(self, LocalEnv(repo), s, persona, agent)
+                self.assertEqual([r["detail"]["resolution"] for r in resolutions(repo, p1)], ["A: confirm as routed"])
+                self.assertEqual(resolutions(repo, p2), [])
+                self.assertEqual([(a["pause"], a["by"]) for a in result["answers"]], [(p1, "script")])
+                self.assertEqual((result["scripted"], result["persona"], result["rounds"]), (1, 0, 0))
+                self.assertEqual(agent.messages, [])
+                self.assertFalse(result["completed"])
+
 
 if __name__ == "__main__":
     unittest.main()

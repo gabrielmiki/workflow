@@ -216,7 +216,10 @@ async def drive(env, script: Script, *, persona, resume, ticket: str = TICKET) -
                    "entry": entry_id, "answer": answer}
             out["answers"].append(row)
             answered.append(row)
-        rc = await resume(_message(answered, ticket))
+        try:
+            rc = await resume(_message(answered, ticket))
+        except Exception as exc:  # a timed-out or broken agent call ends the trial, not the benchmark
+            return end(f"resume failed: {exc}")
         out["rounds"] += 1
         if rc != 0:
             return end(f"resume failed: exit {rc}")

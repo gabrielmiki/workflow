@@ -47,6 +47,8 @@ CONFIG_TARGET = "/opt/bench/harness.toml"
 SOLUTION_TARGET = "/solution"
 MODES = ("model", "no-model")
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
+RESUME_TIMEOUT = 5400  # h cycle's default wall-clock cap, per resume; Harbor raises past it
+PERSONA_TIMEOUT = 300  # one persona answer
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 GIT = "git -c user.name=bench -c user.email=bench@localhost"
 H = "python3 .harness/bin/h"
@@ -206,13 +208,15 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         _record(logs_dir, record)
 
         async def persona(question: str, intent: str) -> str:
-            answer = await env.exec(persona_command(question, intent), cwd="/tmp")
+            answer = await env.exec(persona_command(question, intent), cwd="/tmp",
+                                    timeout_sec=PERSONA_TIMEOUT)
             if answer.return_code != 0:
                 raise RuntimeError(f"exit {answer.return_code}{_tail(answer)}")
             return (answer.stdout or "").strip()
 
         async def resume(message: str) -> int:
-            return (await env.exec(resume_command(message), cwd=APP, env=run_env)).return_code
+            return (await env.exec(resume_command(message), cwd=APP, env=run_env,
+                                   timeout_sec=RESUME_TIMEOUT)).return_code
 
         record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
                                                     ticket=TICKET)

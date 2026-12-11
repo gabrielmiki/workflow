@@ -26,6 +26,10 @@ class TrialEnv(RecordingEnv):
         self.resumed = False
 
     async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
+        self.timeouts = getattr(self, "timeouts", {})
+        for marker in ("--continue", "--no-session-persistence"):
+            if marker in command:
+                self.timeouts[marker] = timeout_sec
         if "--continue" in command:
             self.resumed = True
         if "state show" in command:
@@ -119,6 +123,14 @@ class ModelModeWiring(unittest.TestCase):
         for _, command, _, run_env in self.env.execs():
             self.assertNotIn("bypassPermissions", command)
             self.assertNotIn("bypassPermissions", " ".join(run_env.values()))
+
+    def test_the_persona_and_the_resume_have_deadlines(self):
+        """@ac(WF-99:AC-10) Review F-02: a stalled model call cannot eat the trial's budget."""
+        mod = trial_mod(self)
+        self.assertEqual(self.env.timeouts["--no-session-persistence"], mod.PERSONA_TIMEOUT)
+        self.assertEqual(self.env.timeouts["--continue"], mod.RESUME_TIMEOUT)
+        self.assertTrue(0 < mod.PERSONA_TIMEOUT <= 600)
+        self.assertTrue(0 < mod.RESUME_TIMEOUT <= 5400)  # h cycle's own default timeout
 
 
 class PersonaCommandFails(unittest.TestCase):
