@@ -1,0 +1,28 @@
+# The benchmark's smoke level (ADR-0007, #91, WF-97): every task's reference solution passes its
+# hidden tests, the starting repository fails them, and the agent cannot see them. No model calls.
+name: bench-smoke
+
+on:
+  pull_request:
+    paths:
+      - "template/**"
+      - "install.py"
+      - "bench/**"
+      - ".github/workflows/bench-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install uv (Harbor runs through uvx, pinned in bench/smoke.py)
+        uses: astral-sh/setup-uv@v6
+      - name: smoke
+        run: python3 bench/smoke.py
