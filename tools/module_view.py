@@ -54,8 +54,8 @@ REPO_TREE: list[tuple[str, str]] = [
     ("bench/", "The benchmark of harness versions (ADR-0007, #91), outside the installed template: "
                "`compare.py` turns two sets of trial records into a report; `smoke.py` checks every "
                "task of the suite `tasks/` with Harbor (no model); `harness_trial.py` holds the steps "
-               "of a trial that runs the real harness, and `fake_reviewer.py` the review a trial's "
-               "harness gets; `harbor_agents/` holds the agents Harbor loads, the only code that "
+               "of a trial that runs the real harness, `simulated_human.py` the human who answers its "
+               "questions, and `fake_reviewer.py` the review a trial's harness gets; `harbor_agents/` holds the agents Harbor loads, the only code that "
                "imports `harbor`."),
     ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
     ("examples/", "Filled configs for real stacks, optional extras, the friction log template; not installed."),
