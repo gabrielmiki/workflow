@@ -11,7 +11,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bench_smoke_support import FAKE_HARBOR, make_suite, run_smoke, smoke
+import subprocess
+import sys
+
+from bench_smoke_support import FAKE_HARBOR, SCRIPT, TIMEOUT, make_suite, run_smoke, smoke
 
 LIST = "bench.harbor_agents.list_files:ListFiles"  # the approved name, spelled out: AC-04 pins it
 CLEAN = ["/", "/app", "/app/wordfreq.py"]
@@ -96,6 +99,20 @@ class SmokeExitCode(unittest.TestCase):
                 t = smoke.run_trial(suite / PF, "oracle", tmp / "jobs", FAKE_HARBOR)
             self.assertIsNone(t.reward)
             self.assertEqual(t.error, "harbor timed out after 1 s")
+
+    def test_without_jobs_dir_smoke_uses_a_temporary_folder(self):
+        """@ac(WF-97:AC-04) the path CI takes: no --jobs-dir"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            suite = make_suite(tmp / "suite")
+            (tmp / "plan.json").write_text("{}")
+            p = subprocess.run([sys.executable, str(SCRIPT), "--tasks", str(suite),
+                                "--harbor", FAKE_HARBOR], capture_output=True, text=True,
+                               timeout=TIMEOUT, cwd=tmp,
+                               env=dict(os.environ, FAKE_HARBOR_PLAN=str(tmp / "plan.json")))
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertIn("smoke: 1 task(s), 0 failed expectation(s)", p.stdout.splitlines())
+            self.assertEqual(sorted(x.name for x in tmp.iterdir()), ["plan.json", "suite"])
 
     def test_an_empty_suite_fails(self):
         """@ac(WF-97:AC-04)"""
