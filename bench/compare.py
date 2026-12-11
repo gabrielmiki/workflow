@@ -10,13 +10,17 @@ Self-contained and stdlib-only, so it runs as ``python3 bench/compare.py`` and a
 
 from __future__ import annotations
 
+import argparse
+import json
 import random
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 ITERATIONS = 2000
 LEVEL = 0.95
 SEED = "WF-96"  # with the measure's name: the same records give the same report
+SHARED = ("model", "harbor_version", "machine")  # equal across both sets; harness_tree is what differs
 
 
 class FingerprintMismatch(Exception):
@@ -104,8 +108,30 @@ def _row(a: list[dict], b: list[dict], measure: str, floor: float) -> Row:
     return Row(measure, diff, (lo, hi), _verdict(lo, hi, floor), n, missing)
 
 
+def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
+    """Refuse two sets that are not comparable, naming the first field that differs."""
+    for side, records in (("A", a), ("B", b)):
+        trees = {r["fingerprint"]["harness_tree"] for r in records}
+        if len(trees) > 1:
+            raise FingerprintMismatch("harness_tree", f"{len(trees)} values within {side}")
+    for name in SHARED:
+        values = {r["fingerprint"][name] for r in a + b}
+        if len(values) > 1:
+            raise FingerprintMismatch(name, " vs ".join(sorted(map(str, values))))
+    tasks_a, tasks_b = {r["task"] for r in a}, {r["task"] for r in b}
+    if tasks_a != tasks_b:
+        raise FingerprintMismatch("tasks", f"only one side has {sorted(tasks_a ^ tasks_b)}")
+    for task in sorted(tasks_a):
+        if len({r["fingerprint"]["task_hash"] for r in a + b if r["task"] == task}) > 1:
+            raise FingerprintMismatch("task_hash", f"task {task}")
+
+
 def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None = None) -> Comparison:
-    """Per measure: the paired per-task difference B − A, its interval and its verdict."""
+    """Per measure: the paired per-task difference B − A, its interval and its verdict.
+
+    Raises ``FingerprintMismatch`` when the two sets are not comparable (FR-91-12).
+    """
+    _check_fingerprints(a, b)
     floors = noise_floor or {}
     measures = sorted({m for r in a + b for m in r["measures"]})
     return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures])
@@ -115,7 +141,22 @@ def render(comparison: Comparison) -> str:
     return ""
 
 
+def _load(path: str) -> list[dict]:
+    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="compare.py", description=__doc__.splitlines()[0])
+    parser.add_argument("a", help="version A's trial records (JSON Lines)")
+    parser.add_argument("b", help="version B's trial records (JSON Lines)")
+    parser.add_argument("--out", required=True, help="where to write the Markdown report")
+    args = parser.parse_args(argv)
+    try:
+        comparison = compare(_load(args.a), _load(args.b))
+    except FingerprintMismatch as e:
+        print(f"compare: refused: {e}", file=sys.stderr)
+        return 2
+    Path(args.out).write_text(render(comparison))
     return 0
 
 
