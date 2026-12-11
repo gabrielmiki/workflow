@@ -116,7 +116,15 @@ def store(repo):
     path = Path(repo) / STORE
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    out = []
+    for line in path.read_text().splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue  # a line a test made unreadable on purpose (AC-08)
+        if isinstance(rec, dict):
+            out.append(rec)
+    return out
 
 
 def resolutions(repo, ref=None):
