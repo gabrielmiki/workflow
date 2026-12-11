@@ -1,6 +1,7 @@
 """WF-101 AC-03: a broken environment is refused before any trial.  @ac(WF-101:AC-03)"""
 
 import unittest
+from pathlib import Path
 
 from bench_ab_support import ab_mod, harbor_calls, run, world, argv
 
@@ -90,6 +91,54 @@ class Refused(unittest.TestCase):
         w = world(self)
         self.refused(w, argv(w, "base", "head", "huge"), "level")
         self.refused(w, argv(w, "base", "head", "quick", "--auth", "password"), "auth")
+
+
+
+class Isolated(unittest.TestCase):
+    def test_the_scratch_install_runs_in_a_container_without_network(self):
+        """@ac(WF-101:AC-03)  Review F-01: a ref's installer never runs on the host."""
+        from bench_ab_support import tool_records
+        ab_mod(self)
+        w = world(self, tasks=("t1",))
+        code, _, err = run(self, w, argv(w, level="smoke"))
+        self.assertEqual(code, 0, err)
+        docker = [r["argv"] for r in tool_records(w, "docker")]
+        builds = [a for a in docker if a[:1] == ["build"]]
+        runs = [a for a in docker if a[:1] == ["run"]]
+        self.assertTrue(builds and all(a[-1] == str(w.suite / "t1" / "environment") for a in builds), builds)
+        self.assertEqual(len(runs), 2, "one containerised install per ref")
+        for a in runs:
+            self.assertIn("--rm", a)
+            self.assertEqual(a[a.index("--network") + 1], "none")
+            self.assertIn("--user", a)
+            mounts = [a[i + 1] for i, x in enumerate(a) if x == "-v"]
+            self.assertTrue(any(m.endswith(":/src:ro") for m in mounts), mounts)
+            self.assertFalse([x for x in a if any(v in x for v in ("TOKEN", "API_KEY"))])
+            self.assertIn("install.py", " ".join(a))
+
+    def test_a_malicious_installer_cannot_write_to_the_host(self):
+        """@ac(WF-101:AC-03)  Review F-01, against real Docker (BENCH_TRIALS=1)."""
+        import uuid
+        from bench_ab_support import _git, make_repo, rev
+        from bench_harness_support import trial_mod
+        from bench_smoke_support import TASK, require_docker
+        require_docker(self)
+        mod = trial_mod(self)
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix="wf101-evil-"))
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        repo = make_repo(tmp)
+        target = Path("/tmp") / f"wf101-evil-{uuid.uuid4().hex}"
+        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        _git(repo, "switch", "-qc", "evil")
+        (repo / "install.py").write_text(f"open({str(target)!r}, 'w').write('pwned')\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "evil")
+        mod.check_install(rev(repo, "evil"), root=repo, config=TASK / "harness.toml", ref="evil",
+                          image_dir=TASK / "environment")
+        self.assertFalse(target.exists(), "the installer wrote to the host")
+        mod.check_install(mod.resolve("HEAD"), config=TASK / "harness.toml", ref="HEAD",
+                          image_dir=TASK / "environment")
 
 
 if __name__ == "__main__":

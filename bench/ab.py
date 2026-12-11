@@ -10,7 +10,8 @@ Nothing in between waits for a person. In order:
    - the auth mode's credential, and that every credential variable can be scrubbed;
    - `docker info` and `harbor --version`;
    - both refs;
-   - each ref's installer, through a scratch install (`harness_trial.check_install`).
+   - each ref's installer, through a scratch install in a throwaway container of the first
+     task's image, with no network (`harness_trial.check_install`, review F-01).
 
    A failure exits 2 with `ab: refused: <reason>`.
 2. **The run folder**, `<results>/<UTC time>-<base sha7>-<head sha7>[-N]/`. Results default to
@@ -117,8 +118,9 @@ def preflight(args, root, environ) -> Ready:
     for ref in (args.base, args.head):
         try:
             sha = harness_trial.resolve(ref, root, env=environ)
-            harness_trial.check_install(sha, root=root, config=tasks[0] / "harness.toml", ref=ref,
-                                        env=environ)
+            harness_trial.check_install(sha, root=root, config=tasks[0] / "harness.toml",
+                                        image_dir=tasks[0] / "environment", ref=ref,
+                                        docker=args.docker, env=environ)
         except harness_trial.StepError as e:
             raise Refused(str(e)) from e
         shas.append(sha)

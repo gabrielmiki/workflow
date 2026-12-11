@@ -112,6 +112,38 @@ def rev(repo, ref):
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
+# The fake docker: `info` exits with the world's docker_exit; `build` prints an image id; `run`
+# runs the container's command on this machine with each `-v host:container[:ro]` path mapped
+# back (a stand-in for the container at the Docker boundary; WF-101 review F-01).
+FAKE_DOCKER = textwrap.dedent("""\
+    args = sys.argv[1:]
+    if args[:1] == ['build']:
+        print('sha256:' + 'f' * 64)
+        sys.exit(0)
+    if args[:1] == ['run']:
+        import subprocess
+        i, mounts = 1, {}
+        while args[i].startswith('-'):
+            if args[i] in ('-v', '--volume'):
+                host, ctr = args[i + 1].split(':')[:2]
+                mounts[ctr] = host
+                i += 2
+            elif args[i] == '--rm' or '=' in args[i]:
+                i += 1
+            else:
+                i += 2
+        def back(a):
+            for ctr, host in sorted(mounts.items(), key=lambda kv: -len(kv[0])):
+                if a == ctr or a.startswith(ctr + '/'):
+                    return host + a[len(ctr):]
+            return a
+        cmd = [back(a) for a in args[i + 1:]]
+        if cmd and cmd[0] == 'python3':
+            cmd[0] = sys.executable
+        sys.exit(subprocess.run(cmd).returncode)
+    """)
+
+
 class World:
     pass
 
@@ -134,7 +166,7 @@ def world(case, tasks=("t1", "t2", "t3"), plan=None, docker_exit=0, gh_exit=0, w
     (logs / "plan.json").write_text(json.dumps(plan or {}))
     bin_dir = tmp / "bin"
     bin_dir.mkdir()
-    w.docker = _tool(bin_dir / "d-prog", _env_line("docker", w.tool_log)
+    w.docker = _tool(bin_dir / "d-prog", _env_line("docker", w.tool_log) + FAKE_DOCKER
                      + f"sys.exit({docker_exit})\n")
     w.gh = _tool(bin_dir / "g-prog", _env_line("gh", w.tool_log) + textwrap.dedent(f"""\
         if '--body-file' in sys.argv:

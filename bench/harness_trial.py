@@ -58,6 +58,7 @@ H = "python3 .harness/bin/h"
 INSTALL_ARGS = ("--ci", "none", "--config")  # the installer's flags, before the config's path:
 # one definition for the trial's install step and the host's check_install (WF-101)
 HOST_TIMEOUT = 300  # seconds for one host git call: they run off the event loop, bounded
+BUILD_TIMEOUT = 1200  # seconds for building a task's image (check_install; cached after the first)
 
 
 class StepError(RuntimeError):
@@ -155,14 +156,17 @@ def _export(commit: str, dest: Path, root: Path = ROOT, env=None) -> None:
                    env=_host_env(env))
 
 
-def check_install(commit: str, *, root: Path = ROOT, config: Path, ref: str | None = None,
-                  env=None) -> None:
-    """The trial's install, on the host, before any trial (WF-101, NFR-91-08): ``commit``'s
-    installer, exported as a trial exports it, run with ``INSTALL_ARGS`` and ``config`` into a
-    scratch git repository. Raises ``StepError("install: <ref>: …")`` when the export or the
-    installer fails. No credential reaches git, tar or the installer."""
+def check_install(commit: str, *, root: Path = ROOT, config: Path, image_dir: Path,
+                  ref: str | None = None, docker: str = "docker", env=None) -> None:
+    """The trial's install, before any trial (WF-101, NFR-91-08), never on the host (review
+    F-01): ``commit``'s installer, exported as a trial exports it, runs in a throwaway container
+    of the task's image (built from ``image_dir``), with no network, its source read-only, this
+    user's uid, and ``INSTALL_ARGS`` and ``config``, into a scratch git repository. Raises
+    ``StepError("install: <ref>: …")`` when the export, the image or the installer fails. No
+    credential reaches git, tar, docker or the container."""
     name = ref or commit[:7]
     host = _host_env(env)
+    docker_cmd = shlex.split(docker)
     git = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
     with tempfile.TemporaryDirectory(prefix="bench-check-install-") as tmp:
         src, repo = Path(tmp) / "src", Path(tmp) / "repo"
@@ -177,8 +181,20 @@ def check_install(commit: str, *, root: Path = ROOT, config: Path, ref: str | No
         except (OSError, subprocess.SubprocessError) as e:
             raise StepError(f"install: {name}: the export failed: {e}") from e
         try:
-            p = subprocess.run(["python3", str(src / "install.py"), str(repo), *INSTALL_ARGS, str(config)],
-                               capture_output=True, text=True, timeout=HOST_TIMEOUT, env=host)
+            built = subprocess.run(docker_cmd + ["build", "-q", str(image_dir)], capture_output=True,
+                                   text=True, timeout=BUILD_TIMEOUT, env=host)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise StepError(f"install: {name}: the image could not be built: {e}") from e
+        image = built.stdout.strip().splitlines()[-1:] if built.returncode == 0 else []
+        if not image:
+            raise StepError(f"install: {name}: the image could not be built: exit {built.returncode}{_tail(built)}")
+        cmd = docker_cmd + [
+            "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-e", "HOME=/tmp", "-v", f"{src}:/src:ro", "-v", f"{Path(config).resolve()}:/cfg/harness.toml:ro",
+            "-v", f"{repo}:/repo", image[0],
+            "python3", "/src/install.py", "/repo", *INSTALL_ARGS, "/cfg/harness.toml"]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=HOST_TIMEOUT, env=host)
         except (OSError, subprocess.SubprocessError) as e:
             raise StepError(f"install: {name}: {e}") from e
         if p.returncode != 0:
