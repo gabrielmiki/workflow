@@ -83,8 +83,8 @@ def _json(path: Path):
         return None, f"no {path.name}"
     try:
         value = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except json.JSONDecodeError as exc:
-        return None, f"{path.name} is not JSON: {exc}"
+    except (ValueError, RecursionError) as exc:  # JSONDecodeError, and a number or nesting too large
+        return None, f"{path.name} is not JSON: {type(exc).__name__}"
     if not isinstance(value, dict):
         return None, f"{path.name} is not a JSON object"
     return value, None
@@ -126,6 +126,7 @@ def _harbor(trial: Path, m: _Measures, fingerprint: dict) -> str | None:
 
 
 _RAN = re.compile(r"^Ran (\d+) tests? in ", re.M)
+_COUNT = re.compile(r"(?:^|, )(failures|errors|skipped)=(\d+)")  # not "expected failures="
 _OUTCOME = re.compile(r"^(OK|FAILED)(?: \(([^)]*)\))?\s*$", re.M)
 
 
@@ -141,7 +142,7 @@ def _tests_passed(trial: Path, m: _Measures) -> None:
     total = int(ran[-1])
     if total == 0:
         return m.set("tests_passed", None, "the verifier ran 0 tests")
-    counts = dict(re.findall(r"(\w+)=(\d+)", outcome[-1][1] or ""))
+    counts = dict(_COUNT.findall(outcome[-1][1] or ""))
     lost = sum(int(counts.get(k, 0)) for k in ("failures", "errors", "skipped"))
     m.set("tests_passed", (total - lost) / total)
 
@@ -184,7 +185,7 @@ def _readable(record) -> bool:
         return False
     if record["type"] == "human_pause" and not isinstance(record.get("id"), str):
         return False
-    if record["type"] == "resolution" and not _get(record, "detail", "ref"):
+    if record["type"] == "resolution" and not isinstance(_get(record, "detail", "ref"), str):
         return False
     return True
 
@@ -200,7 +201,7 @@ def _store(trial: Path):
             continue
         try:
             record = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             record = None
         if _readable(record):
             records.append(record)
@@ -235,8 +236,8 @@ def _signals(records: list[dict], m: _Measures) -> None:
 
     blocks = [r for r in mine if r["type"] == "scope_block"]
     out_of_scope = [r for r in blocks if _get(r, "detail", "reason") == "out_of_scope"]
-    amended = [r for r in out_of_scope
-               if _get(answers.get(r.get("id")), "detail", "resolution") == "amended"]
+    amended = [r for r in out_of_scope if isinstance(r.get("id"), str)
+               and _get(answers.get(r["id"]), "detail", "resolution") == "amended"]
     m.set("scope_blocks_amended", len(amended))
     m.set("scope_blocks_drift", len(out_of_scope) - len(amended))
     m.set("guard_refusals", sum(1 for r in blocks if _get(r, "detail", "reason") in GUARD_TIERS))
@@ -248,7 +249,7 @@ def _signals(records: list[dict], m: _Measures) -> None:
 
     waited = 0.0
     for r in mine:
-        if r["type"] == "human_pause" and r["id"] in answers:
+        if r["type"] == "human_pause" and r["id"] in answers:  # a pause's id is a string (_readable)
             spent = _minutes(r.get("at"), answers[r["id"]].get("at"))
             waited += spent or 0.0
     m.set("pause_minutes", waited)
@@ -293,11 +294,15 @@ def write(results_dir, trials, *, harbor_version, machine, environ) -> Path:
     """Writes ``<results_dir>/records.jsonl`` (one record per ``(trial_dir, task_dir, repeat)``,
     in order), then scrubs every file under ``results_dir`` of the credentials in ``environ``
     and of the known token formats. Returns the records file."""
+    secrets = scrub_mod.secrets(environ)  # a value that cannot be scrubbed refuses the write first
     results = Path(results_dir)
     results.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(build(trial, task_dir=task, repeat=repeat, harbor_version=harbor_version,
-                              machine=machine)) + "\n" for trial, task, repeat in trials]
     path = results / RECORDS
-    path.write_text("".join(lines), encoding="utf-8")
-    scrub_mod.scrub(results, scrub_mod.secrets(environ))
+    try:
+        lines = [json.dumps(build(trial, task_dir=task, repeat=repeat, harbor_version=harbor_version,
+                                  machine=machine)) + "\n" for trial, task, repeat in trials]
+        # Redacted before it is written: a scrub that fails later leaves no clear record behind.
+        path.write_bytes(scrub_mod.redact("".join(lines).encode(), secrets))
+    finally:
+        scrub_mod.scrub(results, secrets)  # whatever happened above, nothing under results keeps a secret
     return path

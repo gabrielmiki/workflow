@@ -94,3 +94,61 @@ class NothingSurvives(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+OAT = "sk-ant-oat01-" + "Qw3_eR6-tY9uI2oP5aS8dF1gH4jK7lZ0xC3vB6nM9"
+
+
+class HardChannels(unittest.TestCase):
+    """G2 security review: what a plain rewrite or walk misses."""
+
+    def setUp(self):
+        self.results = tmpdir(self, "wf100-results-")
+        self.one = trial(self.results, name="t1")
+        self.trials = [(self.one, task(tmpdir(self)), 1)]
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "root lists a 0o000 folder anyway")
+    def test_a_folder_that_cannot_be_listed_fails_the_write(self):
+        locked = self.one / "agent" / ".root-only"
+        locked.mkdir()
+        (locked / "session.jsonl").write_text(f"token {V}\n")
+        os.chmod(locked, 0o000)
+        self.addCleanup(os.chmod, locked, 0o755)
+        error = copy.deepcopy(RESULT)
+        error["exception_info"] = {"exception_message": f"boom {V}"}
+        (self.one / "result.json").write_text(json.dumps(error))
+        with self.assertRaises(OSError):
+            write(self, self.results, self.trials, ENVIRON)
+        records = self.results / "records.jsonl"
+        if records.exists():
+            self.assertNotIn(V.encode(), records.read_bytes(), "the record was written in clear")
+
+    def test_names_are_redacted(self):
+        (self.one / "agent" / f"log-{V}.txt").write_text("x\n")
+        (self.one / "agent" / f"cache-{OAT}").mkdir()
+        (self.one / "agent" / f"cache-{OAT}" / "f").write_text("y\n")
+        write(self, self.results, self.trials, ENVIRON)
+        names = [p.name for p in self.results.rglob("*")]
+        self.assertFalse([n for n in names if V in n or "sk-ant-" in n], names)
+        files, _ = walk_bytes(self.results)
+        self.assertIn(b"x\n", files.values())
+        self.assertIn(b"y\n", files.values())
+
+    def test_a_hard_link_to_an_outside_file_is_not_written_through(self):
+        outside = tmpdir(self) / "creds.txt"
+        outside.write_text(f"token {V}\n")
+        before = outside.read_bytes()
+        os.link(outside, self.one / "agent" / "linked.txt")
+        write(self, self.results, self.trials, ENVIRON)
+        self.assertEqual(outside.read_bytes(), before)
+        self.assertEqual(holding(self.results, V), [])
+
+    def test_the_scrub_runs_even_when_a_record_cannot_be_built(self):
+        from unittest import mock
+
+        (self.one / "agent" / "claude.txt").write_text(f"saw {V}\n")
+        mod = __import__("bench.record", fromlist=["build"])
+        with mock.patch.object(mod, "build", side_effect=RuntimeError("cannot build")):
+            with self.assertRaises(RuntimeError):
+                write(self, self.results, self.trials, ENVIRON)
+        self.assertEqual(holding(self.results, V), [])

@@ -103,7 +103,7 @@ def full_store():
                 rec("scope_block", t, path=".harness/x", reason="harness")]
         out += [rec("review_verdict", t, outcome="published", findings=2),
                 rec("review_verdict", t, outcome="published", findings=3),
-                rec("review_verdict", t, outcome="blocked", reason="x")]
+                rec("review_verdict", t, outcome="blocked", reason="x", findings=7)]
         p1 = rec("human_pause", t, at=stamp(0), id=f"p1{ticket}", **{"class": "routing", "question": "q?"})
         p2 = rec("human_pause", t, at=stamp(2), id=f"p2{ticket}", **{"class": "technical", "question": "r?"})
         answered_at = stamp(0, hour=11) if big else stamp(5)
@@ -207,7 +207,10 @@ def assert_missing(case, record, names):
 def walk_bytes(folder):
     """``({relative path: bytes} of regular files, [relative paths of links])``, never following a link."""
     files, links = {}, []
-    for top, dirs, names in os.walk(folder, followlinks=False):
+    def _raise(exc):
+        raise exc
+
+    for top, dirs, names in os.walk(folder, followlinks=False, onerror=_raise):
         for n in dirs + names:
             p = Path(top) / n
             mode = os.lstat(p).st_mode
