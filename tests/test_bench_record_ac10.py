@@ -71,3 +71,17 @@ class PlantedLinks(unittest.TestCase):
             self.assertFalse((logs / name).is_symlink(), f"{name} is still a link")
             self.assertTrue((logs / name).is_file(), name)
         self.assertEqual((logs / "signals.jsonl").read_bytes(), STORE.encode())
+
+
+class HumanRaises(unittest.TestCase):
+    def test_the_store_is_copied_when_the_human_raises(self):
+        class Broken(RecordingEnv):
+            async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
+                if "state show" in command:
+                    raise RuntimeError("the container is gone")
+                return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec, user=user)
+
+        env = Broken([("/app/work/signals", 0, STORE)])
+        logs, err = run_steps(self, env, mode="model", model=MODEL)
+        self.assertIsNotNone(err)
+        self.assertEqual((Path(logs) / "signals.jsonl").read_bytes(), STORE.encode())
