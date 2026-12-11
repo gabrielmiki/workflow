@@ -94,7 +94,7 @@ def ticket_text(instruction: str) -> str:
         'complexity = "simple"',
         "+++",
     ])
-    return (f"{front}\n\n## Description\n" + "\n".join(lines) + "\n\n"
+    return (f"{front}\n\n## Description\n\n" + "\n".join(lines) + "\n\n"
             "## Scope\nIn: what the description asks for.\nOut: anything else.\n\n"
             "## Acceptance criteria\n### AC-01: The change the description asks for\n"
             "Given the project as it is\nWhen the change the description asks for is made\n"
