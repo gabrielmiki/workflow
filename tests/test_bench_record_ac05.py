@@ -43,3 +43,26 @@ class EveryVariable(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Forms(unittest.TestCase):
+    """G2 security review: the JSON-escaped form, and a value too short to scrub."""
+
+    def test_the_json_escaped_form_is_scrubbed(self):
+        import json
+        value = 'abc"def\\ghi123456'
+        results = tmpdir(self, "wf100-results-")
+        one = trial(results, name="t1")
+        (one / "agent" / "dump.json").write_text(json.dumps({"key": value}))
+        write(self, results, [(one, task(tmpdir(self)), 1)], {"ANTHROPIC_API_KEY": value})
+        self.assertEqual(holding(results, value), [])
+        self.assertEqual(holding(results, json.dumps(value)[1:-1]), [])
+
+    def test_a_value_too_short_to_scrub_refuses_the_write(self):
+        results = tmpdir(self, "wf100-results-")
+        one = trial(results, name="t1")
+        with self.assertRaises(ValueError) as caught:
+            write(self, results, [(one, task(tmpdir(self)), 1)], {"ANTHROPIC_API_KEY": "short1"})
+        self.assertIn("ANTHROPIC_API_KEY", str(caught.exception))
+        self.assertNotIn("short1", str(caught.exception))
+        self.assertFalse((results / "records.jsonl").exists())
