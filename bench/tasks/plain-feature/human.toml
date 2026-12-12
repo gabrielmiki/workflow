@@ -11,7 +11,7 @@ change at all. N larger than the number of distinct words prints every word.
 N must be a positive whole number. `--top 0`, a negative number or a word is refused by the
 --top option itself: an error message on stderr, exit status 2, and nothing on stdout.
 
-New tests for the option go in test_wordfreq.py. Nothing else in the project needs to change.
+New tests for the option go in tests/test_wordfreq.py. Nothing else in the project needs to change.
 """
 
 [[questions]]

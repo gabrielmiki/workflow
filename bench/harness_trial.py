@@ -13,6 +13,10 @@ installed with its own ``install.py``. What a hands-off run needs lives in the b
 project. The task configs are written against the config schema of v1.0-era refs; a ref with
 another schema fails at the ``install`` step, and the error carries the installer's output.
 
+The project gets what a ticket needs from git (WF-126): its own identity (``IDENTITY``), for the
+agent's commits as for the trial's, and an ``origin`` (``ORIGIN``), a bare repository in the same
+container, cloned once the ticket is committed. Nothing leaves the container.
+
 Model mode reads the task's ``human.toml`` first (a bad one fails before anything runs), and
 after the cycle hands the run to the simulated human (``simulated_human.drive``): it answers each
 question and resumes the session with ``resume_command``; its persona runs ``persona_command``
@@ -67,7 +71,12 @@ USAGE_FAILED = "the transcripts could not be read: the reader failed"
 #: Claude Code keeps the sessions of a folder under its path with every ``/`` as ``-``.
 TRANSCRIPTS = "~/.claude/projects/" + APP.replace("/", "-")
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
-GIT = "git -c user.name=bench -c user.email=bench@localhost"
+#: The practice project's own identity: the agent's commits need an author too, not only the trial's.
+IDENTITY = "git config user.name bench && git config user.email bench@localhost"
+#: The remote the ticket loop fetches from and pushes to: a bare repository in the container.
+ORIGIN = "/opt/origin.git"
+ADD_ORIGIN = (f"git clone -q --bare . {ORIGIN} && git remote add origin {ORIGIN} && git fetch -q origin "
+              "&& git branch -q --set-upstream-to=origin/main main")
 H = "python3 .harness/bin/h"
 INSTALL_ARGS = ("--ci", "none", "--config")  # the installer's flags, before the config's path:
 # one definition for the trial's install step and the host's check_install (WF-101)
@@ -331,10 +340,10 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         await env.upload_file(REVIEWER, REVIEWER_TARGET)
         await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
 
-        await _step(env, "start", f"git init -q -b main && {GIT} add -A && {GIT} commit -qm start")
+        await _step(env, "start", f"git init -q -b main && {IDENTITY} && git add -A && git commit -qm start")
         await _step(env, "install", f"python3 {SRC}/install.py {APP} {' '.join(INSTALL_ARGS)} {CONFIG_TARGET}")
         await _step(env, "render", f"{H} render")
-        done = await _step(env, "commit-install", f"{GIT} add -A && {GIT} commit -qm 'the harness, installed' "
+        done = await _step(env, "commit-install", "git add -A && git commit -qm 'the harness, installed' "
                                                   "&& git rev-parse HEAD:.harness/bin")
         record = {"ref": ref, "commit": commit, "harness_tree": done.stdout.strip(), "mode": mode,
                   "preflight_exit": None, "cycle_exit": None}
@@ -343,7 +352,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         ticket = Path(tmp) / f"{TICKET}.md"
         ticket.write_text(text)
         await env.upload_file(ticket, f"{APP}/work/tickets/{TICKET}.md")
-        await _step(env, "ticket", f"{GIT} add work/tickets/{TICKET}.md && {GIT} commit -qm 'the ticket'")
+        await _step(env, "ticket", f"git add work/tickets/{TICKET}.md && git commit -qm 'the ticket' && {ADD_ORIGIN}")
 
     if mode == "model":
         command, run_env = cycle_command(model)
