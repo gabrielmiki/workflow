@@ -1,0 +1,26 @@
+Prototype 2026-12-11: the task image with Claude Code pinned (bootstrap installer, the route Harbor 0.28.0's own claude-code agent uses, harbor/agents/installed/claude_code.py install()).
+
+$ cat Dockerfile
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s -- 2.1.346
+ENV PATH=/root/.local/bin:$PATH
+
+$ docker build -q -t bench-proto . && docker run --rm --network none bench-proto sh -c "claude --version; ls -la /root/.local/bin; ls -a /root"
+2.1.346 (Claude Code)
+total 8
+drwxr-xr-x 2 root root 4096 Dec 11 22:04 .
+drwxr-xr-x 5 root root 4096 Dec 11 22:04 ..
+lrwxrwxrwx 1 root root   42 Dec 11 22:04 claude -> /root/.local/share/claude/versions/2.1.346
+.
+..
+.bashrc
+.cache
+.claude
+.claude.json
+.local
+.profile
+.wget-hsts
+
+$ docker images bench-proto --format {{.Size}}
+782MB

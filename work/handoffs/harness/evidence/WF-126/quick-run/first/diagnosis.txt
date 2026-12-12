@@ -1,0 +1,65 @@
+# Why both trials stopped after 8 messages (2026-12-12)
+One trial repeated in a throwaway container, transcript kept (cost $0.11). The agent's calls and last message:
+CALL {"command": "python3 .harness/bin/h preflight; echo \"exit=$?\""}
+RESULT True This Bash command contains multiple operations. The following part requires approval: echo "exit=$?"
+CALL {"command": "python3 .harness/bin/h preflight"}
+CALL {"skill": "ticket-load", "args": "BENCH-1"}
+CALL {"command": "python3 .harness/bin/h ticket show BENCH-1"}
+CALL {"command": "git remote -v; grep -n -A3 -E \"default_branch|\\[areas\" .harness/config.toml | head -60"}
+CALL {"command": "python3 .harness/bin/h ticket show BENCH-1"}
+CALL {"command": "git remote -v; grep -n -A3 -E \"default_branch|\\[areas\" .harness/config.toml | head -60"}
+CALL {"command": "git fetch origin 2>&1; git branch -a; ls; ls work/handoffs 2>&1; grep -n -i -E \"branch\" .harness/config.toml"}
+RESULT True This Bash command contains multiple operations. The following part requires approval: git fetch origin
+CALL {"command": "git branch -a"}
+CALL {"command": "ls"}
+CALL {"command": "git branch -a"}
+CALL {"command": "ls"}
+CALL {"command": "git switch -c bench-1-top-n"}
+RESULT True This command requires approval
+CALL {"command": "cat wordfreq.py; grep -n \"def test\" test_wordfreq.py | head -30"}
+CALL {"command": "git switch -c bench-1-top-n"}
+CALL {"command": "cat wordfreq.py; grep -n \"def test\" test_wordfreq.py | head -30"}
+RESULT True This command requires approval
+
+assistant TEXT I loaded BENCH-1, but I didn't create the branch. The `git switch -c bench-1-top-n` command needed approval and I didn't get it. I also couldn't fetch, because the repo has no `origin` remote (`git branch -a` shows only `main`).
+
+## Summary
+
+**Goal:** Add a `--top N` option to `wordfreq.py`.
+- With `--top N`, it prints only the N most frequent words, in the current order (most frequent first, ties alphabetical).
+- Without the option, the output is unchanged.
+- N must be a positive whole number. Anything else prints an error, exits with status 2 and prints no counts.
+- Tests for the option go in `test_wordfreq.py`.
+
+**Dependencies:** none declared (no blocked-by links). The only public interface I need is the existing code in `wordfreq.py`:
+- `count(text)` returns a `Counter`.
+- `ranked(counts)` returns `(word, count)` pairs in the order the ticket describes.
+- `main(argv=None)` parses the arguments with `argparse`.
+
+**Area:** `app` (paths `*.py` and `README.md`), loop `tdd`.
+- The handoff will be `work/handoffs/app/BENCH-1-add-a-top-n-option-to-wordfreq-py.md`, created in `/ticket-normalize`.
+- The ticket gives no branch name. I'd use `bench-1-top-n`.
+
+**Reviewers at `/gate`:**
+- `tdd-reviewer` runs at plan, RED and final.
+- `architecture-reviewer` and `security-reviewer` look unnecessary: it's a single-file CLI change with no structural paths or sensitive surfaces.
+- G1 is `N/A (not configured)`.
+
+**Dependency manifest:**
+
+| Dependency | Kind | Declared in | Present? | Action |
+|---|---|---|---|---|
+| (none) | – | – | – | proceed |
+
+**Ask-once gate:** not triggered, so nothing is waiting on an answer.
+
+**Open points:**
+1. **Branch not cut.** I'm still on `main`, which is clean at `5a22914`. I need approval for `git switch -c bench-1-top-n`, or a different branch name.
+2. **No remote.** "Base is the tip of `origin/main`" can't be checked here. `/ticket-close` has the same dependency (merge-base check, PR). Should I treat local `main` as the base, or will you add a remote?
+3. **AC-01 is a placeholder.** It doesn't state the behaviour. `/ticket-normalize` has to split it into real Gherkin ACs (valid N, no option, and invalid N → exit 2 with no counts), and you approve them there.
+
+I've stopped here, as `/ticket-load` requires. Once you answer the two points above, I'll continue to `/ticket-normalize BENCH-1`.
+
+# Installed settings: [permissions] allow is absent from bench/tasks/plain-feature/harness.toml, so h render writes only:
+"allow": ["Bash(python3 .harness/bin/h:*)"]
+The same 'git switch -c' with the template's settings.json (11 entries): allowed, 5 of 5 variants (trusted or not).

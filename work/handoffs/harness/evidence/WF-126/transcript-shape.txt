@@ -1,0 +1,8 @@
+Claude Code 2.1.346 session transcript (a local session of this machine; content omitted, only the shape).
+Each line is one record; an assistant message is written once per content block, every copy carrying the same message.id and usage:
+
+{'type': 'assistant', 'message.id': 'msg_…jqvDzs', 'message.model': 'claude-opus-5-5', 'usage': {'input_tokens': 2, 'cache_creation_input_tokens': 22258, 'cache_read_input_tokens': 23623, 'output_tokens': 274, 'cache_creation': {'ephemeral_1h_input_tokens': 22258, 'ephemeral_5m_input_tokens': 0}}}
+{'type': 'assistant', 'message.id': 'msg_…jqvDzs', 'message.model': 'claude-opus-5-5', 'usage': {'input_tokens': 2, 'cache_creation_input_tokens': 22258, 'cache_read_input_tokens': 23623, 'output_tokens': 274, 'cache_creation': {'ephemeral_1h_input_tokens': 22258, 'ephemeral_5m_input_tokens': 0}}}
+{'type': 'assistant', 'message.id': 'msg_…wPy4X4', 'message.model': 'claude-opus-5-5', 'usage': {'input_tokens': 2, 'cache_creation_input_tokens': 3903, 'cache_read_input_tokens': 45881, 'output_tokens': 169, 'cache_creation': {'ephemeral_1h_input_tokens': 3903, 'ephemeral_5m_input_tokens': 0}}}
+
+assistant messages: 159; written on more than one line: 101; lines: 296

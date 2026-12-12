@@ -1,0 +1,301 @@
+$ (every real flag on, after the review fixes) h trace WF-126
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 21
+      },
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 25
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 35
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 45
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 60
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 75
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 84
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 95
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 105
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 111
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 118
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 125
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 132
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 139
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 148
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 162
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 171
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 180
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 187
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 192
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 199
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 39
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 46
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 54
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 72
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 76
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 99
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 111
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 123
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 140
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 146
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 150
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 154
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 161
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 171
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 179
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 187
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 198
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 241
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 252
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 256
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 265
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 314
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 322
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 65
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 76
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 84
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 94
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 112
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 119
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 136
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_real_ac05.py",
+        "line": 32
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_real_ac06.py",
+        "line": 16
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 29
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 56
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 66
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 92
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 153
+      }
+    ]
+  },
+  "declared": [
+    "AC-01",
+    "AC-02",
+    "AC-03",
+    "AC-04",
+    "AC-05",
+    "AC-06",
+    "AC-07"
+  ],
+  "expect": "green",
+  "gate": "G0",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 0,
+  "run_log": ".harness/run/logs/20261212T201452540380-G0.log",
+  "run_tail": "--- tail ---\nOK\n----------------------------------------------------------------------\nRan 7 tests in 1.972s\nOK",
+  "ticket": "WF-126",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}
+exit 0

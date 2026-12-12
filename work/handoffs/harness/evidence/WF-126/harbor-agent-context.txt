@@ -1,0 +1,24 @@
+Harbor 0.28.0 (uvx --from harbor==0.28.0), harbor/models/agent/context.py lines 21-33:
+class AgentContext(BaseModel):
+    n_input_tokens: int | None = Field(
+        default=None, description="The number of input tokens used including cache."
+    )
+    n_cache_tokens: int | None = Field(
+        default=None, description="The number of cache tokens used."
+    )
+    n_output_tokens: int | None = Field(
+        default=None, description="The number of output tokens used."
+    )
+    cost_usd: float | None = Field(
+        default=None, description="The cost in USD for the agent execution."
+    )
+
+harbor/trial/trial.py line 729 and 800-806 (the context a custom agent's run() receives is the trial's agent_result):
+        target.agent_result = AgentContext()
+                                await wait_for_real_time(
+                                    run(
+                                        instruction=instruction,
+                                        environment=self.agent_environment,
+                                        context=target.agent_result,
+                                    ),
+                                    timeout=timeout_sec,
