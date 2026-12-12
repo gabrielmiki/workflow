@@ -13,6 +13,11 @@ installed with its own ``install.py``. What a hands-off run needs lives in the b
 project. The task configs are written against the config schema of v1.0-era refs; a ref with
 another schema fails at the ``install`` step, and the error carries the installer's output.
 
+The project gets what a ticket needs from git (WF-126): its own identity (``IDENTITY``), for the
+agent's commits as for the trial's, and an ``origin`` (``ORIGIN``), a bare repository in the same
+container, cloned once the ticket is committed: the loop's pushes stay there. The container's
+network is open (the model needs it), so this is not a limit on what the agent can reach.
+
 Model mode reads the task's ``human.toml`` first (a bad one fails before anything runs), and
 after the cycle hands the run to the simulated human (``simulated_human.drive``): it answers each
 question and resumes the session with ``resume_command``; its persona runs ``persona_command``
@@ -24,6 +29,13 @@ the install commit), ``mode``, ``preflight_exit`` (null in model mode) and ``cyc
 no-model mode). It is written once the install is committed, and again after the preflight or
 the cycle. In model mode the trial's signal store is copied to ``<logs_dir>/signals.jsonl``
 after the simulated human, even when it raised (WF-100: the record reads it).
+
+Then the session transcripts are read in the container and summarized (``bench/usage.py``,
+WF-126): harness.json's ``usage`` is that summary plus ``skipped_files``, ``prices_as_of`` and
+``error`` (null, or why nothing was read), and ``context``, Harbor's agent context (anything with
+the settable fields ``usage.TOTALS``), gets the totals. Both happen however the model part ends,
+Harbor's own timeout included. The cost is the harness's: the cycle, its resumes and their
+subagents. The persona saves no session, so its few answers are not in it.
 """
 
 from __future__ import annotations
@@ -37,6 +49,7 @@ import tempfile
 from pathlib import Path
 
 from bench import scrub, simulated_human
+from bench import usage as usage_mod
 from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,8 +65,19 @@ MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 RESUME_TIMEOUT = 5400  # h cycle's default wall-clock cap, per resume; Harbor raises past it
 PERSONA_TIMEOUT = 300  # one persona answer
 STORE_TIMEOUT = 60  # the store copy (WF-100)
+USAGE_TIMEOUT = 120  # reading the transcripts (WF-126)
+USAGE_TIMED_OUT = "the transcripts could not be read: the read timed out"
+USAGE_LOST = "the transcripts could not be read: the container did not answer"
+USAGE_FAILED = "the transcripts could not be read: the reader failed"
+#: Claude Code keeps the sessions of a folder under its path with every ``/`` as ``-``.
+TRANSCRIPTS = "~/.claude/projects/" + APP.replace("/", "-")
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
-GIT = "git -c user.name=bench -c user.email=bench@localhost"
+#: The practice project's own identity: the agent's commits need an author too, not only the trial's.
+IDENTITY = "git config user.name bench && git config user.email bench@localhost"
+#: The remote the ticket loop fetches from and pushes to: a bare repository in the container.
+ORIGIN = "/opt/origin.git"
+ADD_ORIGIN = (f"git clone -q --bare . {ORIGIN} && git remote add origin {ORIGIN} && git fetch -q origin "
+              "&& git branch -q --set-upstream-to=origin/main main")
 H = "python3 .harness/bin/h"
 INSTALL_ARGS = ("--ci", "none", "--config")  # the installer's flags, before the config's path:
 # one definition for the trial's install step and the host's check_install (WF-101)
@@ -228,6 +252,32 @@ async def _copy_store(env, logs_dir: Path) -> None:
     _write(logs_dir, "signals.jsonl", (got.stdout or "").encode())
 
 
+def usage_command(per_file: int = usage_mod.PER_FILE, total: int = usage_mod.TOTAL) -> str:
+    """The command that prints the trial's session transcripts (``usage.usage_command``)."""
+    return usage_mod.usage_command(TRANSCRIPTS, per_file, total)
+
+
+async def _read_usage(env, secrets: list[str]) -> dict:
+    """harness.json's ``usage``. A failed read is a missing usage with a fixed sentence, never the
+    exec's output and never an error of the trial. File and model names are the agent's, so the
+    result is redacted as a whole. The exec gets no environment: it needs no credential."""
+    texts, skipped, error = [], [], None
+    try:
+        got = await env.exec(usage_command(), cwd="/tmp", timeout_sec=USAGE_TIMEOUT)
+        if got.return_code != 0:
+            error = USAGE_FAILED
+        else:
+            texts, skipped = usage_mod.read_output(got.stdout or "")
+    except ValueError:
+        error = USAGE_FAILED
+    except Exception as exc:  # Harbor's docker exec raises RuntimeError("Command timed out after …")
+        timed_out = isinstance(exc, TimeoutError) or str(exc).startswith("Command timed out")
+        error = USAGE_TIMED_OUT if timed_out else USAGE_LOST
+    found = {**usage_mod.summarize(texts), "skipped_files": skipped,
+             "prices_as_of": usage_mod.PRICES_AS_OF, "error": error}
+    return json.loads(scrub.redact(json.dumps(found).encode(), secrets))
+
+
 def _write(logs_dir: Path, name: str, data: bytes) -> None:
     """``data`` as ``<logs_dir>/<name>``, never through a link. Harbor bind-mounts the logs folder
     into the container, so the agent can plant a link there pointing anywhere on the host: the
@@ -251,23 +301,27 @@ def _record(logs_dir: Path, record: dict) -> None:
 
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
-              logs_dir: Path, auth: str | None = None, environ=None) -> dict:
+              logs_dir: Path, auth: str | None = None, environ=None, context=None) -> dict:
     """One trial's steps against ``env``; returns the final ``harness.json`` record. Raises
     ``StepError`` naming what failed; nothing after it runs. In model mode the cycle's exit code
     is recorded, never raised: a run that stops short is a result, not an infrastructure error.
 
     ``auth`` (WF-101): the run's auth mode. In model mode its credential, read from ``environ``
     (default the process's), goes to the cycle, resume and persona execs only, never to a setup
-    step and never on a command line. ``None`` forwards no credential."""
+    step and never on a command line. ``None`` forwards no credential.
+
+    ``context`` (WF-126): Harbor's agent context, filled with the trial's cost and tokens however
+    the model part ends; untouched in no-model mode and when a setup step fails."""
     if mode not in MODES:
         raise StepError(f"mode {mode!r}: expected one of {MODES}")
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
     text = ticket_text(instruction)
-    cred = {}
+    cred, hidden = {}, []  # hidden: every credential set here, also one this run does not use
     if mode == "model" and auth is not None:
+        source = os.environ if environ is None else environ
         try:
-            cred = scrub.credential(auth, os.environ if environ is None else environ)
+            cred, hidden = scrub.credential(auth, source), scrub.secrets(source)
         except scrub.ScrubError as exc:
             raise StepError(str(exc)) from exc
     script = None
@@ -288,10 +342,10 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         await env.upload_file(REVIEWER, REVIEWER_TARGET)
         await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
 
-        await _step(env, "start", f"git init -q -b main && {GIT} add -A && {GIT} commit -qm start")
+        await _step(env, "start", f"git init -q -b main && {IDENTITY} && git add -A && git commit -qm start")
         await _step(env, "install", f"python3 {SRC}/install.py {APP} {' '.join(INSTALL_ARGS)} {CONFIG_TARGET}")
         await _step(env, "render", f"{H} render")
-        done = await _step(env, "commit-install", f"{GIT} add -A && {GIT} commit -qm 'the harness, installed' "
+        done = await _step(env, "commit-install", "git add -A && git commit -qm 'the harness, installed' "
                                                   "&& git rev-parse HEAD:.harness/bin")
         record = {"ref": ref, "commit": commit, "harness_tree": done.stdout.strip(), "mode": mode,
                   "preflight_exit": None, "cycle_exit": None}
@@ -300,14 +354,11 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         ticket = Path(tmp) / f"{TICKET}.md"
         ticket.write_text(text)
         await env.upload_file(ticket, f"{APP}/work/tickets/{TICKET}.md")
-        await _step(env, "ticket", f"{GIT} add work/tickets/{TICKET}.md && {GIT} commit -qm 'the ticket'")
+        await _step(env, "ticket", f"git add work/tickets/{TICKET}.md && git commit -qm 'the ticket' && {ADD_ORIGIN}")
 
     if mode == "model":
         command, run_env = cycle_command(model)
         run_env = {**run_env, **cred}
-        result = await env.exec(command, cwd=APP, env=run_env)
-        record["cycle_exit"] = result.return_code
-        _record(logs_dir, record)
 
         async def persona(question: str, intent: str) -> str:
             answer = await env.exec(persona_command(question, intent), cwd="/tmp", env=dict(cred),
@@ -321,11 +372,18 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
                                    timeout_sec=RESUME_TIMEOUT)).return_code
 
         try:
+            result = await env.exec(command, cwd=APP, env=run_env)
+            record["cycle_exit"] = result.return_code
+            _record(logs_dir, record)
             record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
                                                         ticket=TICKET)
-        finally:
+        finally:  # also when Harbor cancels the trial at its timeout: what was spent was spent
             await _copy_store(env, logs_dir)
-        _record(logs_dir, record)
+            record["usage"] = await _read_usage(env, hidden)
+            if context is not None:
+                for name in usage_mod.TOTALS:
+                    setattr(context, name, record["usage"][name])
+            _record(logs_dir, record)
         return record
 
     result = await env.exec(f"{H} cycle --preflight-only", cwd=APP)

@@ -30,7 +30,7 @@ from bench import scrub  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HARBOR = "uvx --from harbor==0.28.0 harbor"
-TRIAL_TIMEOUT = 1200  # seconds for one `harbor run`: an image build plus the agent and verifier
+TRIAL_TIMEOUT = 4800  # seconds for one `harbor run`: past a task's build, agent and verifier limits together
 TERM_GRACE = 60  # seconds a timed-out Harbor gets to stop its environment before it is killed
 
 
