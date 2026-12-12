@@ -157,6 +157,7 @@ def _report(args, ready, run_dir, outcomes, spend) -> str:
     if a or b:
         text += "\n" + compare.render(compare.compare(a, b, unfinished=unfinished))
     text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
+    text += _section("Errors", [f"{o.label}: {o.error}" for o in outcomes if o.error], LEFT_OUT)
     text += _section("Not started: the run cap", [o.label for o in outcomes if not o.started], str(spend), LEFT_OUT)
     return text
 
@@ -169,6 +170,8 @@ class Outcome(NamedTuple):
     trial_dir: Path | None = None  # the recorded attempt's folder, or None
     capped: str | None = None      # "cost" or "time" when the trial was stopped there
     started: bool = True           # False: the run cap left no room for it
+    error: str | None = None       # why it is in no record: the reasons of its attempts
+    retried: bool = False          # it ran twice
 
     @property
     def label(self) -> str:
@@ -176,8 +179,27 @@ class Outcome(NamedTuple):
 
     @property
     def unfinished(self) -> bool:
-        """The run cap kept the run from finishing this trial."""
-        return not self.started
+        """The run cap kept the run from finishing this trial: it never ran, or its retry did not.
+        An error alone, retried, leaves nothing unfinished."""
+        return not self.started or (self.error is not None and not self.retried)
+
+
+def _trial(task, repeat, side, attempt, spend) -> Outcome:
+    """One scheduled trial: an attempt, and one more when that was an error and the run cap has room
+    (FR-91-16). ``attempt(suffix)`` runs Harbor once and returns the trial's folder, or None."""
+    folder = attempt("")
+    spend.add(record.cost(folder))
+    why, retried = record.failure(folder), False
+    if why and not spend.fits():
+        why += "; not retried: the run cap"
+    elif why:
+        folder, retried = attempt("-retry"), True
+        spend.add(record.cost(folder))
+        again = record.failure(folder)
+        why = f"{why}; retried: {again}" if again else None
+    if why:
+        return Outcome(task, repeat, side, error=why, retried=retried)
+    return Outcome(task, repeat, side, folder, record.capped(folder), retried=retried)
 
 
 def _trials(args, ready, run_dir, environ, spend) -> list[Outcome]:
@@ -191,15 +213,22 @@ def _trials(args, ready, run_dir, environ, spend) -> list[Outcome]:
         if not spend.fits():  # nor will it for any later one: what is spent only grows
             outcomes.append(Outcome(task, repeat, side, started=False))
             continue
-        t = smoke.run_trial(task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}",
-                            args.harbor, model=args.model, env=env,
-                            kwargs={"ref": sha[side], "mode": "model", "auth": args.auth,
-                                    "cost_cap": spend.trial_cap, "task_dir": str(task.resolve())})
-        spend.add(record.cost(t.trial_dir))
-        capped = record.capped(t.trial_dir) if t.trial_dir else None
-        print(f"{n:02d} {side} {task.name} r{repeat}: "
-              + ("capped" if capped else "error" if t.error or t.reward is None else f"reward {t.reward}"), flush=True)
-        outcomes.append(Outcome(task, repeat, side, t.trial_dir, capped))
+        reward = None
+
+        def attempt(suffix):
+            nonlocal reward
+            t = smoke.run_trial(
+                task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}{suffix}",
+                args.harbor, model=args.model, env=env,
+                kwargs={"ref": sha[side], "mode": "model", "auth": args.auth, "cost_cap": spend.trial_cap,
+                        "task_dir": str(task.resolve())})
+            reward = t.reward
+            return t.trial_dir
+
+        o = _trial(task, repeat, side, attempt, spend)
+        said = "error" if o.error else "capped" if o.capped else "no reward" if reward is None else f"reward {reward}"
+        print(f"{n:02d} {side} {task.name} r{repeat}: {said}", flush=True)
+        outcomes.append(o)
     return outcomes
 
 

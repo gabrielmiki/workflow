@@ -23,7 +23,7 @@ WF-101 additions:
     trial's agent/echo.txt, printed to stderr and appended to the exception message, as a
     misbehaving agent could.
   linger     {"pidfile": P, "after": S, "lock": bool}: a Harbor that will not stop. It ignores SIGTERM, starts a
-             child in its own process group (its pid written to P) and one in a new session (as a
+             child in its own process group (its pid added to P) and one in a new session (as a
              container outlives Harbor) that writes every credential value into the trial's
              agent/late.txt after S seconds, then sleeps. With lock, agent/locked/ holds a file
              in a folder made read-only, so it cannot be removed.
@@ -104,7 +104,8 @@ def _linger(trial, knob):
     subprocess.Popen([sys.executable, "-c", code], start_new_session=True, **quiet)
     if knob.get("term"):  # the children were started with SIGTERM ignored and stay so
         signal.signal(signal.SIGTERM, lambda *_: Path(knob["term"]).write_text("SIGTERM"))
-    Path(knob["pidfile"]).write_text(str(child.pid))  # last: the test acts once it appears
+    with open(knob["pidfile"], "a") as f:  # last: the test acts once it appears; a line per attempt
+        f.write(f"{child.pid}\n")
     end = time.monotonic() + 120
     while time.monotonic() < end:  # a handled signal cuts no sleep short for good
         time.sleep(1)

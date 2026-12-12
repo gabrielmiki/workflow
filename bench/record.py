@@ -54,6 +54,16 @@ RECORDS = "records.jsonl"
 # harness.json's ``capped`` (WF-102): the trial writes these words, this module checks them.
 BY_COST, BY_TIME = "cost", "time"
 STOPPED = "stopped at its cap"  # human.reason of a capped trial
+# Why a trial is an error, not a result (FR-91-16): fixed sentences, so that nothing Harbor or the
+# agent wrote reaches the report. The last three are the trial's to find (harness.json's ``error``).
+NO_RESULT = "no result from Harbor"
+NOT_RUN = "the trial could not run"
+PREFLIGHT_FAILED = "the preflight failed"
+NOT_STARTED = "the cycle did not start"
+PROVIDER_FAILED = "the provider failed"
+ERRORS = frozenset({NO_RESULT, NOT_RUN, PREFLIGHT_FAILED, NOT_STARTED, PROVIDER_FAILED})
+# Harbor's exceptions that are the trial's own doing: it ran out of time, or its code hung the tests.
+RESULT_EXCEPTIONS = frozenset({"AgentTimeoutError", "VerifierTimeoutError"})
 MAX_READ = 64 * 1024 * 1024  # a trial file larger than this is not read
 
 
@@ -211,6 +221,24 @@ def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None
         return m.set("expected_missed", None, "human.answers is not recorded")
     asked = {row["entry"] for row in answers if isinstance(row, dict) and isinstance(row.get("entry"), str)}
     m.set("expected_missed", sum(1 for e in script.entries if e.expected and e.id not in asked))
+
+
+def failure(trial_dir) -> str | None:
+    """Why the trial is an error (one of ``ERRORS``), or None when it is a result. In order: no
+    readable result.json; Harbor's exception; what the trial itself found. The agent can write
+    harness.json: an ``error`` that is none of the sentences is an error, and is never repeated."""
+    result, _ = _json(Path(trial_dir) / "result.json") if trial_dir else (None, None)
+    if result is None:
+        return NO_RESULT
+    raised = result.get("exception_info")
+    if raised:
+        kind = _get(raised, "exception_type")
+        return None if isinstance(kind, str) and kind in RESULT_EXCEPTIONS else NOT_RUN
+    harness, _ = _json(Path(trial_dir) / "agent" / "harness.json")
+    error = _get(harness, "error")
+    if error is None:
+        return None
+    return error if isinstance(error, str) and error in ERRORS else NOT_RUN
 
 
 def cost(trial_dir) -> float | None:
