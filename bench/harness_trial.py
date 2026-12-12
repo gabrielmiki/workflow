@@ -15,7 +15,8 @@ another schema fails at the ``install`` step, and the error carries the installe
 
 The project gets what a ticket needs from git (WF-126): its own identity (``IDENTITY``), for the
 agent's commits as for the trial's, and an ``origin`` (``ORIGIN``), a bare repository in the same
-container, cloned once the ticket is committed. Nothing leaves the container.
+container, cloned once the ticket is committed: the loop's pushes stay there. The container's
+network is open (the model needs it), so this is not a limit on what the agent can reach.
 
 Model mode reads the task's ``human.toml`` first (a bad one fails before anything runs), and
 after the cycle hands the run to the simulated human (``simulated_human.drive``): it answers each

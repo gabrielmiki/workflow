@@ -83,15 +83,16 @@ def doc(*texts, skipped=()):
 
 class UsageEnv(RecordingEnv):
     """``usage``: ``("out", stdout)``, ``("rc", code, stderr)`` or ``("raise", exception)``.
-    ``block_resume``: the resume exec waits until the task is cancelled. ``store``: the signal
+    ``block_resume`` / ``block_cycle``: that exec waits until the task is cancelled
+    (``blocked`` is set once it runs). ``store``: the signal
     store's content (one open question by default, so the persona and a resume run)."""
 
-    def __init__(self, usage=("out", None), *, block_resume=False, store=PAUSE + "\n", script=()):
+    def __init__(self, usage=("out", None), *, block_resume=False, block_cycle=False, store=PAUSE + "\n", script=()):
         super().__init__([("signals.jsonl", 0, store), ("--no-session-persistence", 0, "blue"), *script])
         self.usage = usage
-        self.block_resume = block_resume
+        self.block = "--continue" if block_resume else CYCLE if block_cycle else None
         self.raw = []  # (command, cwd, env as given)
-        self.resuming = asyncio.Event() if block_resume else None
+        self.blocked = asyncio.Event() if self.block else None
 
     async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
         self.raw.append((command, cwd, env, timeout_sec))
@@ -104,9 +105,9 @@ class UsageEnv(RecordingEnv):
                 return types.SimpleNamespace(return_code=self.usage[1], stdout="", stderr=self.usage[2])
             out = self.usage[1] if self.usage[1] is not None else doc()
             return types.SimpleNamespace(return_code=0, stdout=out, stderr="")
-        if self.block_resume and "--continue" in command:
+        if self.block and self.block in command:
             self.calls.append(("exec", command, cwd, dict(env or {})))
-            self.resuming.set()
+            self.blocked.set()
             await asyncio.Event().wait()  # until cancelled
         return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec, user=user)
 

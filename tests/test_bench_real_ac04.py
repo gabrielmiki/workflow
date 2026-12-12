@@ -76,6 +76,8 @@ class UsageChannels(unittest.TestCase):
         for mode, var in AUTH_VAR.items():
             env, _, _, err = self.trial(mode, ("out", doc(ECHO)))
             self.assertIsNone(err)
+            for marker in ("h cycle BENCH-1", "--continue", "--no-session-persistence"):
+                self.assertIsNotNone(env.index(marker), f"{marker}: no such exec ran")
             for command, _, run_env, _ in env.raw:
                 self.assertEqual(leaks(command), [], command[:80])
                 if any(m in command for m in ("h cycle BENCH-1", "--continue", "--no-session-persistence")):

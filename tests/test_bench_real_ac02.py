@@ -15,6 +15,8 @@ M = 1_000_000
 SONNET = (2.00, 2.50, 4.00, 0.10, 10.00)
 HAIKU = (0.10, 0.125, 0.20, 0.01, 0.50)
 HAIKU_LONG = (0.50, 0.625, 1.00, 0.05, 2.50)
+PAGE = {"claude-fable-5-2": (8.00, 10.00, 16.00, 0.20, 40.00), "claude-opus-5-5": (4.00, 5.00, 8.00, 0.20, 20.00),
+        "claude-sonnet-5-5": SONNET, "claude-haiku-5-5": HAIKU}
 
 
 def cost(rates, input=0, w5=0, w1=0, read=0, output=0):
@@ -77,6 +79,47 @@ class Summarize(unittest.TestCase):
         r_at = self.summarize(text(at))
         self.assertAlmostEqual(r_over["cost_usd"], cost(HAIKU_LONG, input=1, read=100_000, output=10), places=9)
         self.assertAlmostEqual(r_at["cost_usd"], cost(HAIKU, read=100_000, output=10), places=9)
+
+    def test_every_price_entry_matches_the_pricing_page(self):
+        """@ac(WF-126:AC-02)"""
+        self.assertEqual(set(usage_mod(self).PRICES), set(PAGE))
+        kinds = {"input": {"input": 1000}, "w5": {"cache_write": 1000, "split": (1000, 0)},
+                 "w1": {"cache_write": 1000, "split": (0, 1000)}, "read": {"cache_read": 1000}, "output": {"output": 1000}}
+        for model, rates in PAGE.items():
+            for kind, fields in kinds.items():
+                with self.subTest(model=model, kind=kind):
+                    r = self.summarize(text(assistant("m1", model, **fields)))
+                    self.assertAlmostEqual(r["cost_usd"], cost(rates, **{kind: 1000}), places=9)
+
+    def test_cache_writes_count_toward_the_long_prompt_threshold(self):
+        """@ac(WF-126:AC-02)"""
+        r = self.summarize(text(assistant("h1", "claude-haiku-5-5", cache_write=110_000, split=(60_000, 50_000))))
+        self.assertAlmostEqual(r["cost_usd"], cost(HAIKU_LONG, w5=60_000, w1=50_000), places=9)
+
+    def test_a_split_over_the_total_is_taken_as_it_is(self):
+        """@ac(WF-126:AC-02)"""
+        s = self.model(self.summarize(text(assistant("m1", cache_write=100, split=(80, 70)))), "claude-sonnet-5-5")
+        self.assertEqual((s["cache_write_5m"], s["cache_write_1h"]), (80, 70))
+
+    def test_a_synthetic_record_with_usage_is_not_counted(self):
+        """@ac(WF-126:AC-02)"""
+        r = self.summarize(text(assistant("m1", output=5), assistant("syn1", "<synthetic>", input=9, output=9)))
+        self.assertEqual(set(r["models"]), {"claude-sonnet-5-5"})
+        self.assertEqual((r["n_input_tokens"], r["n_output_tokens"], r["skipped"]), (0, 5, 0))
+
+    def test_a_boolean_or_an_impossible_count_makes_the_line_unreadable(self):
+        """@ac(WF-126:AC-02)"""
+        boolean = assistant("b1", input=1).replace('"input_tokens": 1', '"input_tokens": true')
+        self.assertIn("true", boolean)
+        r = self.summarize(text(boolean, assistant("b2", output=10**12 + 1), assistant("m1", output=10**12)))
+        self.assertEqual((r["skipped"], r["n_output_tokens"]), (2, 10**12))
+
+    def test_a_line_separator_inside_a_message_does_not_split_it(self):
+        """@ac(WF-126:AC-02)"""
+        line = assistant("m1", output=5, text="SEP").replace("SEP", "a\u2028b")
+        self.assertIn("\u2028", line)
+        r = self.summarize(text(line))
+        self.assertEqual((r["skipped"], r["n_output_tokens"]), (0, 5))
 
     def test_cache_writes_without_a_split_are_priced_as_1h(self):
         """@ac(WF-126:AC-02)"""

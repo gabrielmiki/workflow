@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
+import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -67,15 +70,23 @@ class HandOff(unittest.TestCase):
 
     def test_a_trial_cancelled_during_a_resume_still_hands_the_usage_over(self):
         """@ac(WF-126:AC-03)"""
-        mod = trial_mod(self)
-        env, ctx = UsageEnv(("out", doc(MAIN, SUB)), block_resume=True), Ctx()
+        self.check_cancelled(UsageEnv(("out", doc(MAIN, SUB)), block_resume=True))
+
+    def test_a_trial_cancelled_during_the_cycle_still_hands_the_usage_over(self):
+        """@ac(WF-126:AC-03)"""
+        env = UsageEnv(("out", doc(MAIN, SUB)), block_cycle=True)
+        self.check_cancelled(env)
+        self.assertIsNone(env.index("--continue"))
+
+    def check_cancelled(self, env):
+        mod, ctx = trial_mod(self), Ctx()
         logs = logs_dir(self)
         kwargs = trial_kwargs(self, mod, ctx, None, None)
 
         async def go():
             task = asyncio.create_task(mod.run(env, INSTRUCTION, ref="HEAD", task_dir=TASK, mode="model",
                                                model="claude-sonnet-5-5", logs_dir=logs, **kwargs))
-            await asyncio.wait_for(env.resuming.wait(), 60)
+            await asyncio.wait_for(env.blocked.wait(), 60)
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
@@ -139,6 +150,31 @@ class HandOff(unittest.TestCase):
         """@ac(WF-126:AC-03)"""
         self.check_missing(("rc", 1, "python3: boom"), "USAGE_FAILED")
 
+    def test_unreadable_usage_output_is_a_failed_read(self):
+        """@ac(WF-126:AC-03)"""
+        whole = doc(MAIN)
+        for out in ("", whole[:-5], "[]", '{"files": [{"path": "a", "text": 1}], "skipped_files": []}'):
+            with self.subTest(out=out[:40]):
+                self.check_missing(("out", out), "USAGE_FAILED")
+
+    def test_an_oversized_usage_output_is_a_failed_read(self):
+        """@ac(WF-126:AC-03)"""
+        usage, whole = usage_mod(self), doc(MAIN)
+        self.assertGreaterEqual(getattr(usage, "OUTPUT", 0), usage.TOTAL)  # the reader's own cap fits
+        with mock.patch.object(usage, "OUTPUT", len(whole) - 1):
+            self.check_missing(("out", whole), "USAGE_FAILED")
+        with mock.patch.object(usage, "OUTPUT", len(whole)):
+            logs, _ = model_trial(self, UsageEnv(("out", whole)), Ctx())
+        self.assertIsNone(harness_json(logs)["usage"]["error"])
+
+    def test_the_names_of_skipped_files_are_bounded_and_the_rest_counted(self):
+        """@ac(WF-126:AC-03)"""
+        usage = usage_mod(self)
+        _, skipped = usage.read_output(doc(skipped=[("p" * 5000, "w" * 5000)] * 150))
+        self.assertEqual(len(skipped), 101)
+        self.assertTrue(all(len(v) <= 300 for s in skipped for v in s.values()))
+        self.assertEqual(skipped[-1]["why"], "50 more not listed")
+
     def test_a_failed_setup_step_reads_no_usage(self):
         """@ac(WF-126:AC-03)"""
         env, ctx = UsageEnv(("out", doc(MAIN)), script=[("install.py", 1, "")]), Ctx()
@@ -188,6 +224,58 @@ class AgentPassesContext(unittest.TestCase):
                 self.assertIs(calls[0].get("context"), ctx)
         finally:
             sys.modules.pop("bench.harbor_agents.harness", None)
+
+
+# ── the usage command on this host (its reader is stdlib Python) ─────────────────
+
+
+class UsageCommandHere(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="wf126-reader-")
+        self.addCleanup(tmp.cleanup)
+        self.store, self.cwd = Path(tmp.name) / "store", Path(tmp.name) / "cwd"
+        self.store.mkdir()
+        self.cwd.mkdir()
+
+    def test_the_total_cap_adds_up_over_the_files(self):
+        """@ac(WF-126:AC-03)"""
+        usage = usage_mod(self)
+        for name, size in (("a", 600), ("b", 600), ("c", 100)):
+            (self.store / f"{name}.jsonl").write_text(name * size)
+        p = subprocess.run(usage.usage_command(str(self.store), per_file=1000, total=1000), shell=True,
+                           cwd=self.cwd, capture_output=True, text=True, timeout=60)
+        texts, skipped = usage.read_output(p.stdout)
+        self.assertEqual(texts, ["a" * 600, "c" * 100])
+        self.assertEqual(skipped, [{"path": "b.jsonl", "why": "over the total cap"}])
+
+    def test_the_default_caps_are_64_and_256_mib(self):
+        """@ac(WF-126:AC-03)"""
+        self.assertTrue(usage_mod(self).usage_command("x").endswith(f" x {64 * 2**20} {256 * 2**20}"))
+
+    def test_the_reader_ignores_a_module_planted_where_it_runs(self):
+        """@ac(WF-126:AC-03)"""
+        usage = usage_mod(self)
+        (self.cwd / "json.py").write_text("print('PLANTED')\ndef dumps(x): return 'PLANTED'\n")
+        p = subprocess.run(usage.usage_command(str(self.store)), shell=True, cwd=self.cwd,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(usage.read_output(p.stdout), ([], []))
+
+    def test_the_reader_writes_everything_to_a_non_blocking_stdout(self):
+        """@ac(WF-126:AC-03)"""
+        usage = usage_mod(self)
+        (self.store / "a.jsonl").write_text("x" * 2_000_000)  # far more than a pipe holds
+        r, w = os.pipe()
+        os.set_blocking(w, False)  # as Claude Code leaves the stdout it shared
+        with open(r, "rb") as out:
+            p = subprocess.Popen(usage.usage_command(str(self.store)), shell=True, cwd=self.cwd, stdout=w,
+                                 stderr=subprocess.PIPE)
+            os.close(w)
+            time.sleep(0.5)  # the pipe fills before anything is read
+            body = out.read().decode()
+            _, err = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, err.decode()[-500:])
+        self.assertEqual(usage.read_output(body), (["x" * 2_000_000], []))
 
 
 # ── the usage command in the task image (real Docker, no model) ──────────────────

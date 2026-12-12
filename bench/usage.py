@@ -55,6 +55,10 @@ _LARGEST = 10**12  # a count past this is not a count, and would overflow the pr
 
 PER_FILE = 64 * 1024 * 1024
 TOTAL = 256 * 1024 * 1024
+# The host's own limits on the reply: the reader runs where the agent has been root.
+OUTPUT = 2 * TOTAL  # characters; JSON escapes make the reply longer than the files
+NAMED = 100  # skipped files listed, each field cut to SHOWN characters
+SHOWN = 300
 
 # Runs in the container as `python3 -I -c`: -I, because the agent can write where it runs.
 _READER = '''
@@ -98,7 +102,10 @@ def usage_command(folder: str, per_file: int = PER_FILE, total: int = TOTAL) -> 
 
 
 def read_output(stdout: str) -> tuple[list[str], list[dict]]:
-    """``(texts, skipped_files)`` from the command's output; ``ValueError`` when it is not that."""
+    """``(texts, skipped_files)`` from the command's output; ``ValueError`` when it is not that or is
+    over ``OUTPUT``. Past ``NAMED`` skipped files, a last entry says how many more there were."""
+    if len(stdout) > OUTPUT:
+        raise ValueError("the usage command's output is over the cap")
     try:
         found = json.loads(stdout)
         texts = [f["text"] for f in found["files"]]
@@ -107,6 +114,10 @@ def read_output(stdout: str) -> tuple[list[str], list[dict]]:
         raise ValueError("not the usage command's output") from exc
     if not all(isinstance(v, str) for v in texts + [v for s in skipped for v in s.values()]):
         raise ValueError("not the usage command's output")
+    more = len(skipped) - NAMED
+    skipped = [{k: v[:SHOWN] for k, v in s.items()} for s in skipped[:NAMED]]
+    if more > 0:
+        skipped.append({"path": "", "why": f"{more} more not listed"})
     return texts, skipped
 
 
