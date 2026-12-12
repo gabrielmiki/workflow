@@ -1,10 +1,12 @@
 """The benchmark's one command (WF-101, ADR-0007, FR-91-01): two refs and a level in, a report out.
 
     python3 bench/ab.py BASE HEAD --level smoke|quick|full [--auth subscription|api-key]
-        [--model M] [--pr N] [--results DIR] [--machine LABEL] [--tasks DIR]
+        [--model M] [--trial-cap USD] [--run-cap USD]
+        [--pr N] [--results DIR] [--machine LABEL] [--tasks DIR]
         [--harbor CMD] [--docker CMD] [--gh CMD]
 
 Nothing in between waits for a person. In order:
+0. **The caps** (FR-91-15): a trial cap over the run cap, or a model with no price, is refused.
 1. **Preflight** (NFR-91-08). Nothing runs before it passes. It checks:
    - the suite;
    - the auth mode's credential, and that every credential variable can be scrubbed;
@@ -18,12 +20,18 @@ Nothing in between waits for a person. In order:
    `<repo>/bench/results/`, ignored by git: transcripts and logs stay local (NFR-91-03).
 3. **Smoke** (`smoke.check` per task, against this checkout). A failure prints its lines and
    exits 1. Level `smoke` stops there.
-4. **The model trials** follow `schedule`. Each trial prints one line, `<NN> <a|b> <task> r<k>:
-   reward <x>` or `: error`. A trial with no result has no record. A (task, repeat) left without a
-   record on one side or both is dropped from both sides, and the report lists it.
+4. **The model trials** follow `schedule`, while the run cap has room for one more (`budget.py`).
+   - A trial is stopped at the trial cap or its time limit (`harness_trial.py`). It is a result: not
+     passed, not completed, with its cost.
+   - An infrastructure error (`record.failure`) is retried once, in `<folder>-retry`. The retry
+     replaces it when it is a result.
+   - Each trial prints one line, `<NN> <a|b> <task> r<k>: ` and `reward <x>`, `no reward`, `capped`
+     or `error`.
+   - A (task, repeat) left without a result on one side or both is left out of both sides.
 5. **The records** (`record.write`, once per side after the last trial; WF-100 FU-2) are compared.
    A fingerprint mismatch exits 2 and writes no report.
-6. **The report**, `report.md`: a header line, then `compare.render`.
+6. **The report**, `report.md`: a header line, `compare.render`, then the capped trials, the errors
+   and the trials the run cap kept from starting. When it kept any, every verdict is inconclusive.
 7. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
 8. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
    `gh pr comment`. A failed post is printed, and the exit stays 0.
@@ -50,7 +58,7 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import budget, compare, harness_trial, record, scrub, smoke  # noqa: E402
+from bench import budget, compare, harness_trial, record, scrub, smoke, usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
@@ -99,6 +107,18 @@ def _call(argv, environ, what):
     if p.returncode != 0:
         raise Refused(f"{what} failed: exit {p.returncode}")
     return p
+
+
+def check_caps(args) -> None:
+    """``Refused`` when the caps could not hold: no trial fits the run, or the model's cost is not
+    known. Smoke runs no model, so nothing is capped there."""
+    if args.level == "smoke":
+        return
+    if args.trial_cap > args.run_cap:
+        raise Refused(f"the trial cap (${args.trial_cap:.2f}) is over the run cap (${args.run_cap:.2f}): "
+                      "no trial could start")
+    if args.model not in usage.PRICES:
+        raise Refused(f"model {args.model!r} has no price in bench/usage.py: its cost could not be capped")
 
 
 def preflight(args, root, environ) -> Ready:
@@ -285,6 +305,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     results = Path(args.results) if args.results else Path(root) / RESULTS
 
     try:
+        check_caps(args)
         ready = preflight(args, Path(root), environ)
         secrets = scrub.secrets(environ)
         run_dir = _run_folder(results, ready.base, ready.head)
