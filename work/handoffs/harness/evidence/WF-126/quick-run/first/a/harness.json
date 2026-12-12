@@ -1,0 +1,37 @@
+{
+  "ref": "81c0fc0d94e022eb39a416795b2ac5b7da9f138e",
+  "commit": "81c0fc0d94e022eb39a416795b2ac5b7da9f138e",
+  "harness_tree": "3d2d88fddeba174e9f9a7527952bdaa57ef73d4e",
+  "mode": "model",
+  "preflight_exit": null,
+  "cycle_exit": 3,
+  "human": {
+    "completed": false,
+    "reason": "stopped without a question",
+    "rounds": 0,
+    "scripted": 0,
+    "persona": 0,
+    "answers": []
+  },
+  "usage": {
+    "models": {
+      "claude-sonnet-5-5": {
+        "messages": 8,
+        "input": 18,
+        "cache_write_5m": 0,
+        "cache_write_1h": 18399,
+        "cache_read": 215335,
+        "output": 2181
+      }
+    },
+    "cost_usd": 0.1169755,
+    "n_input_tokens": 233752,
+    "n_cache_tokens": 215335,
+    "n_output_tokens": 2181,
+    "cost_missing": null,
+    "skipped": 0,
+    "skipped_files": [],
+    "prices_as_of": "2026-12-11",
+    "error": null
+  }
+}

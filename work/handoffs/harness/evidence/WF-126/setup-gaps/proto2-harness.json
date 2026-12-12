@@ -1,0 +1,60 @@
+{
+  "ref": "HEAD",
+  "commit": "992bce92fc230b3f03ea08190fdc4743ff9343ce",
+  "harness_tree": "3d2d88fddeba174e9f9a7527952bdaa57ef73d4e",
+  "mode": "model",
+  "preflight_exit": null,
+  "cycle_exit": 3,
+  "human": {
+    "completed": false,
+    "reason": "stopped without a question",
+    "rounds": 2,
+    "scripted": 0,
+    "persona": 1,
+    "answers": [
+      {
+        "pause": "9efb89be3dc5",
+        "class": "ac_approval",
+        "by": "approve",
+        "entry": null,
+        "answer": "approve"
+      },
+      {
+        "pause": "e088e5d469f5",
+        "class": "technical",
+        "by": "persona",
+        "entry": null,
+        "answer": "A: Fix the crash so `h gate g0b BENCH-1` runs for real. I'd change the glob handling in `.harness/bin/commands/gates/gate.py` (line 91) so that a `test_dirs` entry of `\".\"` is treated as a directory to scan, rather than as a pattern passed to `Path.glob`. That keeps the `[areas.app]` config unchanged, and then you re-run the gate. The manual `unittest discover` run is useful evidence that the six tests pass, but it isn't G0b, so I won't record it as an exception (B). I'm not stopping the run (C) because the crash is a tooling bug with a small, clear fix."
+      }
+    ]
+  },
+  "usage": {
+    "models": {
+      "claude-sonnet-5-5": {
+        "messages": 50,
+        "input": 112,
+        "cache_write_5m": 0,
+        "cache_write_1h": 73718,
+        "cache_read": 2908210,
+        "output": 26928
+      },
+      "claude-opus-5-5": {
+        "messages": 8,
+        "input": 16,
+        "cache_write_5m": 20791,
+        "cache_write_1h": 0,
+        "cache_read": 68968,
+        "output": 8066
+      }
+    },
+    "cost_usd": 1.1343295999999998,
+    "n_input_tokens": 3071815,
+    "n_cache_tokens": 2977178,
+    "n_output_tokens": 34994,
+    "cost_missing": null,
+    "skipped": 0,
+    "skipped_files": [],
+    "prices_as_of": "2026-12-11",
+    "error": null
+  }
+}

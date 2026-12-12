@@ -1,0 +1,27 @@
+--- bench/tasks/plain-feature/harness.toml
++++ task/harness.toml
+@@ -16,7 +16,7 @@
+ [areas.app]
+ paths     = ["*.py", "README.md"]
+ loop      = "tdd"
+-test_dirs = ["."]
++
+ 
+ [paths]
+ foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
+@@ -29,6 +29,7 @@
+ no_tests_exit_codes = [5]
+ 
+ [gates]
++area_always = ["."]
+ light = []
+ area  = "python3 -m unittest discover -s ."
+ full  = ["python3 -m unittest discover -s ."]
+@@ -38,3 +39,7 @@
+ forge   = "none"
+ command = "python3 /opt/bench/fake_reviewer.py {output} {worktree}"
+ model   = "fake"
++
++[permissions]
++allow = ["git status", "git diff", "git log", "git show", "git branch", "git remote", "git rev-parse", "git add", "git fetch", "git switch",
++         "git pull --ff-only", "git merge-base", "git rebase", "git worktree", "git push", "python3 -m unittest", "python3 wordfreq.py"]

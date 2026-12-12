@@ -1,0 +1,60 @@
+{
+  "ref": "HEAD",
+  "commit": "992bce92fc230b3f03ea08190fdc4743ff9343ce",
+  "harness_tree": "3d2d88fddeba174e9f9a7527952bdaa57ef73d4e",
+  "mode": "model",
+  "preflight_exit": null,
+  "cycle_exit": 3,
+  "human": {
+    "completed": false,
+    "reason": "stopped without a question",
+    "rounds": 2,
+    "scripted": 0,
+    "persona": 1,
+    "answers": [
+      {
+        "pause": "561261c3d5d6",
+        "class": "ac_approval",
+        "by": "approve",
+        "entry": null,
+        "answer": "approve"
+      },
+      {
+        "pause": "58226aa8f6a9",
+        "class": "mechanical",
+        "by": "persona",
+        "entry": null,
+        "answer": "C: set a repo-local `user.name` and `user.email` to `bench <bench@localhost>`, then re-run `h commit`. This matches the authorship of the existing commits, and a repo-local setting changes nothing outside this repository. I'm not picking B, since that option was refused for approval. The GREEN work is done and traced (BENCH-1, AC-01, exit 0, 9 tests OK), so once the identity is set, the commit should be the only remaining step. Please don't change the global git config."
+      }
+    ]
+  },
+  "usage": {
+    "models": {
+      "claude-sonnet-5-5": {
+        "messages": 53,
+        "input": 120,
+        "cache_write_5m": 0,
+        "cache_write_1h": 70859,
+        "cache_read": 3134050,
+        "output": 23886
+      },
+      "claude-opus-5-5": {
+        "messages": 22,
+        "input": 44,
+        "cache_write_5m": 63512,
+        "cache_write_1h": 0,
+        "cache_read": 320827,
+        "output": 19324
+      }
+    },
+    "cost_usd": 1.6043223999999998,
+    "n_input_tokens": 3589412,
+    "n_cache_tokens": 3454877,
+    "n_output_tokens": 43210,
+    "cost_missing": null,
+    "skipped": 0,
+    "skipped_files": [],
+    "prices_as_of": "2026-12-11",
+    "error": null
+  }
+}

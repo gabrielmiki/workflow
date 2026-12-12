@@ -1,0 +1,6 @@
+One real claude -p call with a subagent, in the task image (Claude Code 2.1.346), 2026-12-12.
+transcript files: 2 [False, True]
+Claude Code's own total_cost_usd: 0.0647294
+bench.usage over its transcripts: 0.0647294
+CLI per model: {"claude-sonnet-5-5": {"inputTokens": 8, "outputTokens": 542, "cacheReadInputTokens": 40754, "cacheCreationInputTokens": 18480, "webSearchRequests": 0, "costUSD": 0.0647294, "contextWindow": 1000000, "maxOutputTokens": 128000, "thinkingTokens": 0, "cacheCreationEphemeral5mInputTokens": 12468, "cacheCreationEphemeral1hInputTokens": 6012, "canonicalModel": "claude-sonnet-5-5", "provider": "firstParty", "costBasis": "list"}}
+ours: {"models": {"claude-sonnet-5-5": {"messages": 4, "input": 8, "cache_write_5m": 12468, "cache_write_1h": 6012, "cache_read": 40754, "output": 542}}, "cost_usd": 0.0647294, "n_input_tokens": 59242, "n_cache_tokens": 40754, "n_output_tokens": 542, "cost_missing": null, "skipped": 0} skipped files: []

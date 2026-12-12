@@ -1,0 +1,202 @@
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 21
+      },
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 25
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 32
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 42
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 50
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 57
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 72
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 95
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 117
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 126
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 135
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 142
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 147
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 154
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 43
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 69
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 110
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 127
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 133
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 137
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 141
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 149
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 160
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 224
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 232
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 63
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 79
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 86
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 103
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_real_ac05.py",
+        "line": 32
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_real_ac06.py",
+        "line": 14
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 30
+      }
+    ]
+  },
+  "declared": [
+    "AC-02"
+  ],
+  "expect": "red",
+  "gate": "RED:AC-02",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 1,
+  "run_log": ".harness/run/logs/20261211T233653928420-RED-AC-02.log",
+  "run_tail": "FAIL: test_a_haiku_prompt_over_100000_tokens_pays_the_long_rates (test_bench_real_ac02.Summarize.test_a_haiku_prompt_over_100000_tokens_pays_the_long_rates)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_a_last_line_without_a_newline_is_counted (test_bench_real_ac02.Summarize.test_a_last_line_without_a_newline_is_counted)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_a_message_id_in_two_files_counts_once (test_bench_real_ac02.Summarize.test_a_message_id_in_two_files_counts_once)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_a_message_written_on_three_lines_counts_once (test_bench_real_ac02.Summarize.test_a_message_written_on_three_lines_counts_once)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_a_model_name_outside_the_pattern_counts_as_other_with_cost_missing (test_bench_real_ac02.Summarize.test_a_model_name_outside_the_pattern_counts_as_other_with_cost_missing)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_a_short_split_prices_the_remainder_as_1h (test_bench_real_ac02.Summarize.test_a_short_split_prices_the_remainder_as_1h)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_an_unpriced_model_counts_tokens_and_marks_the_cost_missing (test_bench_real_ac02.Summarize.test_an_unpriced_model_counts_tokens_and_marks_the_cost_missing)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_cache_writes_without_a_split_are_priced_as_1h (test_bench_real_ac02.Summarize.test_cache_writes_without_a_split_are_priced_as_1h)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_differing_copies_take_each_fields_largest_value (test_bench_real_ac02.Summarize.test_differing_copies_take_each_fields_largest_value)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_no_usage_is_missing_never_zero (test_bench_real_ac02.Summarize.test_no_usage_is_missing_never_zero)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\n\u2026 16 more failure lines in the log\n--- tail ---\n----------------------------------------------------------------------\nRan 15 tests in 0.004s\nFAILED (failures=15)",
+  "ticket": "WF-126",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}
+AC-02 exit 0

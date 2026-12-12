@@ -1,0 +1,30 @@
+# 14 mutants run on a copy of the tree, 2026-12-12, before the G2 fix commit; no opt-in flag set.
+# Each: one edit, then: python3 -m unittest discover -s tests -p 'test_bench_real_ac0[23].py'
+# Result: 14 killed, 0 survived.
+
+import subprocess,sys
+from pathlib import Path
+R=Path(sys.argv[1]); U="bench/usage.py"; H="bench/harness_trial.py"
+M=[("opus output price",U,'"cache_read": 0.20, "output": 20.00','"cache_read": 0.20, "output": 25.00'),
+("fable 1h price",U,'"cache_write_1h": 16.00','"cache_write_1h": 15.00'),
+("writes not in threshold",U,'sum(counts[k] for k in PROMPT) > long','counts["input"] + counts["cache_read"] > long'),
+("no synthetic check",U,'found is None or found[1] == SYNTHETIC','found is None'),
+("total not accumulated",U,'used += len(data)','pass'),
+("no -I",U,'["python3", "-I", "-c"','["python3", "-c"'),
+("no set_blocking",U,'os.set_blocking(1, True)','pass'),
+("splitlines",U,'text.split("\\n")','text.splitlines()'),
+("bool counts",U,'type(value) is not int','not isinstance(value, int)'),
+("no largest",U,'0 <= value <= _LARGEST','0 <= value'),
+("negative remainder",U,'max(0, counts["cache_write"] - covered)','counts["cache_write"] - covered'),
+("no output cap",U,'if len(stdout) > OUTPUT:','if False:'),
+("ValueError not caught",H,'    except ValueError:\n        error = USAGE_FAILED\n',''),
+("cycle outside try",H,'''        try:
+            result = await env.exec(command, cwd=APP, env=run_env)
+''','''        result = await env.exec(command, cwd=APP, env=run_env)
+        try:
+''')]
+for name,f,a,b in M:
+    p=R/f; t=p.read_text(); assert t.count(a)==1,(name,t.count(a))
+    p.write_text(t.replace(a,b))
+    q=subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-p","test_bench_real_ac0[23].py"],cwd=R,capture_output=True,text=True)
+    p.write_text(t); print("killed  " if q.returncode else "SURVIVED",name)

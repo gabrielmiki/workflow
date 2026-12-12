@@ -1,0 +1,202 @@
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 21
+      },
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 25
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 32
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 42
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 50
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 57
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 72
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 95
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 117
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 126
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 135
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 142
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 147
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 154
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 43
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 69
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 110
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 127
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 133
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 137
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 141
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 149
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 160
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 224
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 232
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 63
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 79
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 86
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 103
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_real_ac05.py",
+        "line": 32
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_real_ac06.py",
+        "line": 14
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 30
+      }
+    ]
+  },
+  "declared": [
+    "AC-01"
+  ],
+  "expect": "red",
+  "gate": "RED:AC-01",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 1,
+  "run_log": ".harness/run/logs/20261211T233653787090-RED-AC-01.log",
+  "run_tail": "FAIL: test_the_image_runs_the_pinned_cli_offline_with_updates_and_traffic_off (test_bench_real_ac01.PinnedCli.test_the_image_runs_the_pinned_cli_offline_with_updates_and_traffic_off)\nAssertionError: unexpectedly None : the Dockerfile pins no ARG CLAUDE_CODE_VERSION\nFAIL: test_the_pin_is_an_exact_version (test_bench_real_ac01.PinnedCli.test_the_pin_is_an_exact_version)\nAssertionError: unexpectedly None : the Dockerfile pins no ARG CLAUDE_CODE_VERSION\nFAILED (failures=2)\n--- tail ---\n----------------------------------------------------------------------\nRan 2 tests in 0.267s\nFAILED (failures=2)",
+  "ticket": "WF-126",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}
+AC-01 exit 0

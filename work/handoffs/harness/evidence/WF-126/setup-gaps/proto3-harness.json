@@ -1,0 +1,60 @@
+{
+  "ref": "HEAD",
+  "commit": "992bce92fc230b3f03ea08190fdc4743ff9343ce",
+  "harness_tree": "3d2d88fddeba174e9f9a7527952bdaa57ef73d4e",
+  "mode": "model",
+  "preflight_exit": null,
+  "cycle_exit": 3,
+  "human": {
+    "completed": true,
+    "reason": null,
+    "rounds": 2,
+    "scripted": 1,
+    "persona": 0,
+    "answers": [
+      {
+        "pause": "5f35a25810c1",
+        "class": "ac_approval",
+        "by": "approve",
+        "entry": null,
+        "answer": "approve"
+      },
+      {
+        "pause": "806e9be0c0db",
+        "class": "routing",
+        "by": "script",
+        "entry": "follow-ups",
+        "answer": "A: confirm as routed"
+      }
+    ]
+  },
+  "usage": {
+    "models": {
+      "claude-sonnet-5-5": {
+        "messages": 86,
+        "input": 196,
+        "cache_write_5m": 0,
+        "cache_write_1h": 115101,
+        "cache_read": 6909429,
+        "output": 38060
+      },
+      "claude-opus-5-5": {
+        "messages": 28,
+        "input": 56,
+        "cache_write_5m": 97991,
+        "cache_write_1h": 0,
+        "cache_read": 346551,
+        "output": 28720
+      }
+    },
+    "cost_usd": 2.666228099999999,
+    "n_input_tokens": 7469324,
+    "n_cache_tokens": 7255980,
+    "n_output_tokens": 66780,
+    "cost_missing": null,
+    "skipped": 0,
+    "skipped_files": [],
+    "prices_as_of": "2026-12-11",
+    "error": null
+  }
+}

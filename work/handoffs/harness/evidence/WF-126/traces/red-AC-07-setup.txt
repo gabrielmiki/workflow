@@ -1,0 +1,231 @@
+$ BENCH_QUICK_RUN=<the first quick run, 20261212T103542Z> BENCH_MODEL_TRIALS=1 BENCH_REQUIRE_MODEL=1 h trace WF-126 --expect red --ac AC-07
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 21
+      },
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 25
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 43
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 58
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 73
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 82
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 89
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 96
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 105
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 119
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 128
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 137
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 144
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 149
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 156
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 43
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 69
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 112
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 129
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 135
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 139
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 143
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 151
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 162
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 226
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 234
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 65
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 75
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 91
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 98
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 115
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_real_ac05.py",
+        "line": 32
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_real_ac06.py",
+        "line": 14
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 29
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 56
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 66
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 92
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 153
+      }
+    ]
+  },
+  "declared": [
+    "AC-07"
+  ],
+  "expect": "red",
+  "gate": "RED:AC-07",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 1,
+  "run_log": ".harness/run/logs/20261212T172316508243-RED-AC-07.log",
+  "run_tail": "FAIL: test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests (test_bench_real_ac07.InstalledTask.test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests) (changed='wordfreq.py')\nAssertionError: 1 != 0 : eback (most recent call last):\nIndexError: tuple index out of range\nFAIL: test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests (test_bench_real_ac07.InstalledTask.test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests) (changed='tests/test_wordfreq.py')\nAssertionError: Lists differ: [[], []] != [['tests'], []]\nFAIL: test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests (test_bench_real_ac07.InstalledTask.test_g0b_selects_the_tests_folder_and_the_gates_run_its_tests) (command='python3 -m unittest tests/test_wordfreq.py')\nAssertionError: 1 != 0 : ===========================\nERROR: tests/test_wordfreq (unittest.loader._FailedTest.tests/test_wordfreq)\nImportError: Failed to import test module: tests/test_wordfreq\nModuleNotFoundError: No module named 'tests/test_wordfreq'\nFAILED (errors=1)\nFAIL: test_the_agent_may_run_the_loops_commands_and_the_denials_stay (test_bench_real_ac07.InstalledTask.test_the_agent_may_run_the_loops_commands_and_the_denials_stay)\nAssertionError: Lists differ: ['Bash(python3 .harness/bin/h:*)'] != ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash([326 chars]:*)']\nFAIL: test_the_harness_knows_the_tests_folder_from_the_code (test_bench_real_ac07.InstalledTask.test_the_harness_knows_the_tests_folder_from_the_code) (globs=['test_*.py'])\nAssertionError: Lists differ: [None, None] != [True, False]\nFAIL: test_the_harness_knows_the_tests_folder_from_the_code (test_bench_real_ac07.InstalledTask.test_the_harness_knows_the_tests_folder_from_the_code) (globs=['*.py', 'README.md'])\nAssertionError: Lists differ: [None, '*.py'] != [True, True]\nFAIL: test_the_task_names_the_tests_where_they_are (test_bench_real_ac07.InstalledTask.test_the_task_names_the_tests_where_they_are)\nAssertionError: False is not true\nFAIL: test_the_quick_run_exited_0_and_every_record_has_cost_and_tokens (test_bench_real_ac07.QuickRun.test_the_quick_run_exited_0_and_every_record_has_cost_and_tokens) [a trial completed the ticket]\nAssertionError: True not found in [False, False]\nFAIL: test_the_agent_can_fetch_push_and_author_a_commit (test_bench_real_ac07.TrialRepository.test_the_agent_can_fetch_push_and_author_a_commit)\nAssertionError: unexpectedly None : harness_trial names no ORIGIN\nFAILED (failures=9)\n--- tail ---\n----------------------------------------------------------------------\nRan 7 tests in 1.981s\nFAILED (failures=9)",
+  "ticket": "WF-126",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}
+exit 0

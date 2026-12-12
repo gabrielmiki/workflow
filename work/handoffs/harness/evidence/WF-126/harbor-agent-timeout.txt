@@ -1,0 +1,34 @@
+Harbor 0.28.0: what an agent timeout keeps.
+
+harbor/trial/trial.py 729 (the context object is created once, on the trial result):
+        target.agent_result = AgentContext()
+
+harbor/trial/trial.py 800-816 (run() is awaited under wait_for_real_time; a timeout becomes AgentTimeoutError; the same agent_result object stays on target):
+                                await wait_for_real_time(
+                                    run(
+                                        instruction=instruction,
+                                        environment=self.agent_environment,
+                                        context=target.agent_result,
+                                    ),
+                                    timeout=timeout_sec,
+                                )
+        except asyncio.TimeoutError as exc:
+            raise AgentTimeoutError(
+                f"Agent execution timed out after {timeout_sec} seconds"
+            ) from exc
+        finally:
+            if self.user_agent is not None:
+                await self._close_bridge(user=user)
+            target.agent_execution.finished_at = self._now()
+            await self._emit(TrialEvent.AGENT_END)
+
+harbor/trial/deadline.py 43 (the deadline is asyncio.timeout around the awaited run(): the run's own task is cancelled once, its finally blocks run, then TimeoutError is raised):
+    async with asyncio.timeout(timeout) as cm:
+
+harbor/trial/trial.py 1196-1201 (after the run Harbor fills the context itself only if the agent left it empty):
+    def _populate_agent_context(self, agent_result: AgentContext | None) -> None:
+        if agent_result is None or not agent_result.is_empty():
+            return
+
+        running_agent = self.user_agent or self.agent
+        running_agent.populate_context_post_run(agent_result)

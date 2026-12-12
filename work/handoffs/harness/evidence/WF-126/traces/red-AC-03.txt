@@ -1,0 +1,202 @@
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 21
+      },
+      {
+        "file": "tests/test_bench_real_ac01.py",
+        "line": 25
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 32
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 42
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 50
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 57
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 72
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 95
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 117
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 126
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 135
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 142
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 147
+      },
+      {
+        "file": "tests/test_bench_real_ac02.py",
+        "line": 154
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 43
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 69
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 110
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 127
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 133
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 137
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 141
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 149
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 160
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 224
+      },
+      {
+        "file": "tests/test_bench_real_ac03.py",
+        "line": 232
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 53
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 63
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 79
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 86
+      },
+      {
+        "file": "tests/test_bench_real_ac04.py",
+        "line": 103
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_real_ac05.py",
+        "line": 32
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_real_ac06.py",
+        "line": 14
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_real_ac07.py",
+        "line": 30
+      }
+    ]
+  },
+  "declared": [
+    "AC-03"
+  ],
+  "expect": "red",
+  "gate": "RED:AC-03",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 1,
+  "run_log": ".harness/run/logs/20261211T233654480087-RED-AC-03.log",
+  "run_tail": "FAIL: test_the_harness_agent_passes_harbors_context (test_bench_real_ac03.AgentPassesContext.test_the_harness_agent_passes_harbors_context)\nAssertionError: None is not <bench_real_support.Ctx object at 0x749a6154b530>\nFAIL: test_a_cycle_exiting_non_zero_still_hands_the_usage_over (test_bench_real_ac03.HandOff.test_a_cycle_exiting_non_zero_still_hands_the_usage_over)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_failed_setup_step_reads_no_usage (test_bench_real_ac03.HandOff.test_a_failed_setup_step_reads_no_usage)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_lost_container_leaves_the_usage_missing (test_bench_real_ac03.HandOff.test_a_lost_container_leaves_the_usage_missing)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_normal_end_records_the_usage_and_fills_the_context (test_bench_real_ac03.HandOff.test_a_normal_end_records_the_usage_and_fills_the_context)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_raising_human_reads_the_usage_after_the_store_then_propagates (test_bench_real_ac03.HandOff.test_a_raising_human_reads_the_usage_after_the_store_then_propagates)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_trial_cancelled_during_a_resume_still_hands_the_usage_over (test_bench_real_ac03.HandOff.test_a_trial_cancelled_during_a_resume_still_hands_the_usage_over)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_usage_exec_exiting_non_zero_leaves_the_usage_missing (test_bench_real_ac03.HandOff.test_a_usage_exec_exiting_non_zero_leaves_the_usage_missing)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_a_usage_exec_timing_out_leaves_the_usage_missing (test_bench_real_ac03.HandOff.test_a_usage_exec_timing_out_leaves_the_usage_missing)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_harness_json_carries_skipped_files_the_line_count_and_the_price_date (test_bench_real_ac03.HandOff.test_harness_json_carries_skipped_files_the_line_count_and_the_price_date)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\nFAIL: test_no_model_mode_reads_no_usage (test_bench_real_ac03.HandOff.test_no_model_mode_reads_no_usage)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_the_usage_exec_is_bounded_and_runs_outside_the_project (test_bench_real_ac03.HandOff.test_the_usage_exec_is_bounded_and_runs_outside_the_project)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_without_a_context_the_usage_is_still_recorded (test_bench_real_ac03.HandOff.test_without_a_context_the_usage_is_still_recorded)\nAssertionError: harness_trial.run takes no context keyword\nFAIL: test_files_past_the_total_cap_are_skipped_and_named (test_bench_real_ac03.UsageCommandInTheImage.test_files_past_the_total_cap_are_skipped_and_named)\nModuleNotFoundError: No module named 'bench.usage'\nAssertionError: bench.usage is not importable: No module named 'bench.usage'\n\u2026 4 more failure lines in the log\n--- tail ---\n----------------------------------------------------------------------\nRan 15 tests in 0.410s\nFAILED (failures=15)",
+  "ticket": "WF-126",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}
+AC-03 exit 0
