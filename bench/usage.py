@@ -86,6 +86,7 @@ for folder, folders, names in os.walk(top):
         else:
             used += len(data)
             files.append({"path": shown, "text": data.decode("utf-8", "replace")})
+os.set_blocking(1, True)  # Claude Code leaves a stdout it shared non-blocking: a long write would fail
 sys.stdout.write(json.dumps({"files": files, "skipped_files": skipped}))
 '''
 
