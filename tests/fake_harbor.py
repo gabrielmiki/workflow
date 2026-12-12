@@ -27,6 +27,14 @@ WF-101 additions:
              container outlives Harbor) that writes every credential value into the trial's
              agent/late.txt after S seconds, then sleeps. With lock, agent/locked/ holds a file
              in a folder made read-only, so it cannot be removed.
+WF-102 additions:
+  "*:model": a list in the plan, the outcome of the n-th model-mode call of the run, over the
+    agent's defaults (null or past its end: the rules above). The trials run one after another, so a call's place is its line in
+    FAKE_HARBOR_ARGV.
+  cost       agent_result.cost_usd of a model-mode trial (default 0.5); null: Harbor reported none
+  agent_started  false: no agent_execution, as when the environment never built
+  exception_type  exception_info's type (default FakeError)
+  linger.term  a file written when the lingering Harbor gets SIGTERM (it still does not stop)
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -84,7 +92,6 @@ def _linger(trial, knob):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], **quiet)
-    Path(knob["pidfile"]).write_text(str(child.pid))
     if knob.get("lock"):  # a folder this user cannot empty, as a container's root-owned files
         locked = trial / "agent" / "locked"
         locked.mkdir()
@@ -95,7 +102,18 @@ def _linger(trial, knob):
     code = (f"import time\ntime.sleep({knob['after']})\n"
             f"open({str(late)!r}, 'w').write({values!r})\n")
     subprocess.Popen([sys.executable, "-c", code], start_new_session=True, **quiet)
-    time.sleep(120)
+    if knob.get("term"):  # the children were started with SIGTERM ignored and stay so
+        signal.signal(signal.SIGTERM, lambda *_: Path(knob["term"]).write_text("SIGTERM"))
+    Path(knob["pidfile"]).write_text(str(child.pid))  # last: the test acts once it appears
+    end = time.monotonic() + 120
+    while time.monotonic() < end:  # a handled signal cuts no sleep short for good
+        time.sleep(1)
+
+
+def _nth_model_call():
+    """How many model-mode calls came before this one (its own argv line is already written)."""
+    lines = Path(os.environ["FAKE_HARBOR_ARGV"]).read_text().splitlines()
+    return sum("mode=model" in json.loads(line) for line in lines) - 1
 
 
 def main(argv):
@@ -123,6 +141,10 @@ def main(argv):
     if kwargs.get("mode") == "model":
         outcome = plan.get(f"{task.name}:model:{kwargs.get('ref')}",
                            plan.get(f"{task.name}:model", outcome))
+        if "*:model" in plan:
+            n = _nth_model_call()
+            given = plan["*:model"][n] if n < len(plan["*:model"]) else None
+            outcome = outcome if given is None else {**default(a.agent), **given}
     echo = [os.environ[k] for k in VARS if os.environ.get(k)] if os.environ.get("FAKE_HARBOR_ECHO") == "1" else []
     time.sleep(outcome.get("sleep", 0))
 
@@ -156,10 +178,16 @@ def main(argv):
         "config": {"agent": {"model_name": outcome.get("model", a.model)}},
         "verifier_result": None if reward is None else {"rewards": {"reward": reward}},
         "exception_info": None if exc is None else {
-            "exception_type": "FakeError", "exception_message": exc,
+            "exception_type": outcome.get("exception_type", "FakeError"), "exception_message": exc,
             "exception_traceback": "Traceback (most recent call last):\nFakeError: " + exc,
             "occurred_at": "2026-01-01T00:00:00"},
     }
+    if kwargs.get("mode") == "model":
+        result["agent_result"] = {"cost_usd": outcome.get("cost", 0.5)}
+        if outcome.get("agent_started", True):
+            result["agent_execution"] = {"started_at": "2026-01-01T00:00:00", "finished_at": "2026-01-01T00:10:00"}
+        else:
+            result["agent_result"] = result["agent_execution"] = None
     text = outcome["corrupt"] if "corrupt" in outcome else json.dumps(result)
     (trial / "result.json").write_text(text)
     return 0

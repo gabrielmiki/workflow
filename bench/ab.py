@@ -56,6 +56,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
 MODEL = "claude-sonnet-5-5"  # NFR-91-06
 LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
+TRIAL_CAP = 8.0  # USD (FR-91-15)
 CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and the gh post
 
 
@@ -140,44 +141,68 @@ def _run_folder(results: Path, base: str, head: str) -> Path:
     raise Refused(f"no free run folder name under {results}")
 
 
-def _report(args, ready, run_dir, dropped) -> str:
+def _section(title: str, lines: list[str], *opening: str) -> str:
+    """A section of the report, or nothing without a line."""
+    if not lines:
+        return ""
+    head = "".join(f"{line}\n" for line in opening) + ("\n" if opening else "")
+    return f"\n## {title}\n{head}" + "".join(f"- {line}\n" for line in lines)
+
+
+def _report(args, ready, run_dir, outcomes) -> str:
     text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
     a, b = compare.load(run_dir / "a" / record.RECORDS), compare.load(run_dir / "b" / record.RECORDS)
     if a or b:
         text += "\n" + compare.render(compare.compare(a, b))
-    if dropped:
-        text += "\n## Trials without a result\n" + "".join(f"- {t} r{k}\n" for t, k in dropped)
+    text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
     return text
 
 
-def _trials(args, ready, run_dir, environ):
-    """Runs the model trials; returns ``(records per side, dropped (task, repeat) pairs)``."""
+class Outcome(NamedTuple):
+    """What became of one scheduled trial."""
+    task: Path
+    repeat: int
+    side: str
+    trial_dir: Path | None    # the recorded attempt's folder, or None
+    capped: str | None        # "cost" or "time" when the trial was stopped there
+
+    @property
+    def label(self) -> str:
+        return f"{self.task.name} r{self.repeat} {self.side}"
+
+
+def _trials(args, ready, run_dir, environ) -> list[Outcome]:
+    """Runs the model trials, one outcome per scheduled trial."""
     count, repeats = LEVELS[args.level]
     tasks = ready.tasks[:count] if count else ready.tasks
-    var = scrub.AUTH_VARS[args.auth]
-    env = scrub.without_secrets(environ, keep=(var,))
+    env = scrub.without_secrets(environ, keep=(scrub.AUTH_VARS[args.auth],))
     sha = {"a": ready.base, "b": ready.head}
-    done = {}
+    outcomes = []
     for n, (task, repeat, side) in enumerate(schedule(tasks, repeats), 1):
-        label = f"{n:02d} {side} {task.name} r{repeat}"
         t = smoke.run_trial(task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}",
                             args.harbor, model=args.model, env=env,
                             kwargs={"ref": sha[side], "mode": "model", "auth": args.auth,
-                                    "task_dir": str(task.resolve())})
-        print(f"{label}: error" if t.error or t.reward is None else f"{label}: reward {t.reward}",
-              flush=True)
-        done[(task, repeat, side)] = t.trial_dir
-    dropped, sides = [], {"a": [], "b": []}
-    for repeat in range(1, repeats + 1):  # the pairs in schedule order: repeat-major
-        for task in tasks:
-            dirs = {s: done[(task, repeat, s)] for s in ("a", "b")}
-            if any(d is None for d in dirs.values()):
-                dropped.append((task.name, repeat))
-                continue
-            for s in ("a", "b"):
-                sides[s].append((dirs[s], task, repeat))
-    return sides, dropped
+                                    "cost_cap": TRIAL_CAP, "task_dir": str(task.resolve())})
+        capped = record.capped(t.trial_dir) if t.trial_dir else None
+        print(f"{n:02d} {side} {task.name} r{repeat}: "
+              + ("capped" if capped else "error" if t.error or t.reward is None else f"reward {t.reward}"), flush=True)
+        outcomes.append(Outcome(task, repeat, side, t.trial_dir, capped))
+    return outcomes
+
+
+def _pairs(outcomes) -> dict[str, list]:
+    """``{side: [(trial folder, task, repeat), …]}`` for ``record.write``, in schedule order. A (task,
+    repeat) stays only when both versions have a trial to record."""
+    sides = {"a": [], "b": []}
+    by_pair: dict[tuple, dict] = {}
+    for o in outcomes:
+        by_pair.setdefault((o.task, o.repeat), {})[o.side] = o.trial_dir
+    for (task, repeat), dirs in by_pair.items():
+        if dirs.get("a") and dirs.get("b"):
+            for side in ("a", "b"):
+                sides[side].append((dirs[side], task, repeat))
+    return sides
 
 
 def _post(args, report: Path, environ) -> None:
@@ -233,12 +258,13 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
         if args.level == "smoke":
             print(f"smoke: {len(ready.tasks)} task(s) passed")
             return 0
-        sides, dropped = _trials(args, ready, run_dir, environ)
+        outcomes = _trials(args, ready, run_dir, environ)
+        sides = _pairs(outcomes)
         for side in ("a", "b"):
             record.write(run_dir / side, sides[side], harbor_version=ready.harbor_version,
                          machine=args.machine, environ=environ)
         try:
-            text = _report(args, ready, run_dir, dropped)
+            text = _report(args, ready, run_dir, outcomes)
         except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
             print(f"ab: refused: {e}", file=sys.stderr)
             code = 2

@@ -4,7 +4,9 @@ FR-91-08, FR-91-09, NFR-91-02. A record is the format ``bench/compare.py`` reads
 per line: ``{"task", "repeat", "fingerprint": {"model", "harness_tree", "task_hash",
 "harbor_version", "machine"}, "measures": {…}}``, plus three keys compare ignores: ``missing``
 (measure → why it could not be read), ``store`` (the signal store's readable and unreadable line
-counts, or ``null`` without a store) and ``error`` (Harbor's exception message).
+counts, or ``null`` without a store), ``error`` (Harbor's exception message) and ``capped`` (``cost``
+or ``time`` when the benchmark stopped the trial there, WF-102; such a trial neither passed nor
+completed, whatever its hidden tests say).
 
 A measure that cannot be read is ``null`` with a reason, never ``0``: every name of ``MEASURES``
 is always a key. ``build`` never raises on a trial's content.
@@ -49,6 +51,9 @@ HUMAN_MEASURES = ("completed", "scripted", "persona", "expected_missed")
 MEASURES = ("pass", "tests_passed", "cost_usd", "tokens", "minutes", *HUMAN_MEASURES,
             *SIGNAL_MEASURES)
 RECORDS = "records.jsonl"
+# harness.json's ``capped`` (WF-102): the trial writes these words, this module checks them.
+BY_COST, BY_TIME = "cost", "time"
+STOPPED = "stopped at its cap"  # human.reason of a capped trial
 MAX_READ = 64 * 1024 * 1024  # a trial file larger than this is not read
 
 
@@ -208,6 +213,14 @@ def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None
     m.set("expected_missed", sum(1 for e in script.entries if e.expected and e.id not in asked))
 
 
+def capped(trial_dir) -> str | None:
+    """``cost`` or ``time`` when harness.json says the trial was stopped there, else None. The agent
+    can write that file: any other value is no cap, and is never repeated."""
+    harness, _ = _json(Path(trial_dir) / "agent" / "harness.json")
+    by = _get(harness, "capped", "by")
+    return by if isinstance(by, str) and by in (BY_COST, BY_TIME) else None
+
+
 # ── the signal store ───────────────────────────────────────────────────────────────────────
 
 
@@ -314,13 +327,18 @@ def build(trial_dir, *, task_dir, repeat, harbor_version, machine) -> dict:
     error = _harbor(trial, m, fingerprint)
     _tests_passed(trial, m)
     _human(trial, task_dir, m, fingerprint)
+    by = capped(trial)
+    if by is not None:
+        m.set("pass", False)
+        m.set("completed", False)
     records, counts, why = _store(trial)
     if records is None:
         m.lack(SIGNAL_MEASURES, why)
     else:
         _signals(records, m)
     return {"task": task_dir.name, "repeat": repeat, "fingerprint": fingerprint,
-            "measures": m.values, "missing": m.missing, "store": counts, "error": error}
+            "measures": m.values, "missing": m.missing, "store": counts, "error": error,
+            "capped": by}
 
 
 def write(results_dir, trials, *, harbor_version, machine, environ) -> Path:

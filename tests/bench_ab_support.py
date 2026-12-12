@@ -239,6 +239,18 @@ def run(case, w, args, root=None):
     return code, out.getvalue() + fd_out[0], err.getvalue() + fd_err[0]
 
 
+def ctrl_c(case):
+    """A function that sends this process a real SIGINT, from any thread: ``_thread.interrupt_main``
+    only sets a flag and does not wake a main thread waiting on a child. The handler is Python's
+    own for the test, also when this process was started with SIGINT ignored."""
+    import signal
+    import threading
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    case.addCleanup(signal.signal, signal.SIGINT, before)
+    main = threading.main_thread().ident
+    return lambda: signal.pthread_kill(main, signal.SIGINT)
+
+
 def _lines(path):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
 
@@ -297,15 +309,28 @@ def header(w, base, head, level="quick", model=MODEL, auth="subscription", machi
             f"auth {auth}, machine {machine}")
 
 
-def expected_report(w, run_dir, base="base", head="head", dropped=(), **kw):
-    """The report's exact text, recomputed from the run's written records (ACs 01, 12)."""
+LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
+
+
+def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), unstarted=(), budget=None,
+                    unfinished=False, **kw):
+    """The report's exact text, recomputed from the run's written records (WF-101 ACs 01, 12) and the
+    lines of the three sections (WF-102). ``budget``: the ``Spent …`` line of ``## Not started``."""
+    import inspect
+
     from bench import compare
+    if unfinished and "unfinished" not in inspect.signature(compare.compare).parameters:
+        raise AssertionError("compare.compare takes no unfinished keyword")
     a, b = records(run_dir / "a" / "records.jsonl"), records(run_dir / "b" / "records.jsonl")
     text = header(w, base, head, **kw) + "\n"
     if a or b:
-        text += "\n" + compare.render(compare.compare(a, b))
-    if dropped:
-        text += "\n## Trials without a result\n" + "".join(f"- {t} r{k}\n" for t, k in dropped)
+        text += "\n" + compare.render(compare.compare(a, b, **({"unfinished": True} if unfinished else {})))
+    if capped:
+        text += "\n## Capped trials\n" + "".join(f"- {line}\n" for line in capped)
+    if errors:
+        text += f"\n## Errors\n{LEFT_OUT}\n\n" + "".join(f"- {line}\n" for line in errors)
+    if unstarted:
+        text += f"\n## Not started: the run cap\n{budget}\n{LEFT_OUT}\n\n" + "".join(f"- {line}\n" for line in unstarted)
     return text
 
 

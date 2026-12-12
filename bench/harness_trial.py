@@ -36,6 +36,13 @@ WF-126): harness.json's ``usage`` is that summary plus ``skipped_files``, ``pric
 the settable fields ``usage.TOTALS``), gets the totals. Both happen however the model part ends,
 Harbor's own timeout included. The cost is the harness's: the cycle, its resumes and their
 subagents. The persona saves no session, so its few answers are not in it.
+
+The model part runs under a watch (``_Watch``, WF-102). It reads the trial's cost every
+``COST_POLL`` seconds and stops the trial at ``cost_cap``, or at ``WORK_LIMIT`` seconds from the
+start of ``run``: everything in the container is killed (``STOP_COMMAND``), nothing more of the
+agent's runs, and harness.json's ``capped`` says ``by`` what, at which ``limit``. The limits nest:
+the cycle's own ``CYCLE_TIMEOUT``, then ``WORK_LIMIT``, then Harbor's limit for the agent, with
+room between them for the stop and the closing reads.
 """
 
 from __future__ import annotations
@@ -46,8 +53,10 @@ import os
 import shlex
 import subprocess
 import tempfile
+import types
 from pathlib import Path
 
+from bench import record as record_mod
 from bench import scrub, simulated_human
 from bench import usage as usage_mod
 from bench.simulated_human import PERSONA_MODEL, persona_command  # noqa: F401  (the trial's seams)
@@ -62,7 +71,12 @@ CONFIG_TARGET = "/opt/bench/harness.toml"
 SOLUTION_TARGET = "/solution"
 MODES = ("model", "no-model")
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
-RESUME_TIMEOUT = 5400  # h cycle's default wall-clock cap, per resume; Harbor raises past it
+COST_POLL = 15  # seconds between two reads of the trial's cost
+WORK_LIMIT = 3300  # seconds from the start of run() to the trial's own time stop
+CYCLE_TIMEOUT = 3240  # h cycle's own limit, inside WORK_LIMIT: the harness records its own timeout
+CYCLE_TIMED_OUT = 124  # and then exits with this
+RESUME_TIMEOUT = WORK_LIMIT  # per resume; a backstop, the watch stops the trial first
+STOP_WAIT = 30  # seconds from a stop for the stop command and for the exec it interrupts
 PERSONA_TIMEOUT = 300  # one persona answer
 STORE_TIMEOUT = 60  # the store copy (WF-100)
 USAGE_TIMEOUT = 120  # reading the transcripts (WF-126)
@@ -71,6 +85,18 @@ USAGE_LOST = "the transcripts could not be read: the container did not answer"
 USAGE_FAILED = "the transcripts could not be read: the reader failed"
 #: Claude Code keeps the sessions of a folder under its path with every ``/`` as ``-``.
 TRANSCRIPTS = "~/.claude/projects/" + APP.replace("/", "-")
+#: Ends every process of the container but its PID 1 and itself. Three times, a second apart: an exec
+#: that was just being started is caught too. `exec`, so that no shell of ours is there to be killed.
+_KILL_ALL = """import os, signal, time
+for n in range(3):
+    if n:
+        time.sleep(1)
+    try:
+        os.kill(-1, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+"""
+STOP_COMMAND = "exec " + shlex.join(["python3", "-I", "-c", _KILL_ALL])
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 #: The practice project's own identity: the agent's commits need an author too, not only the trial's.
 IDENTITY = "git config user.name bench && git config user.email bench@localhost"
@@ -156,7 +182,8 @@ def ticket_text(instruction: str) -> str:
 def cycle_command(model: str) -> tuple[str, dict[str, str]]:
     """The cycle's command and environment. ``h cycle`` passes no model, so the pinned model
     reaches Claude Code through ``ANTHROPIC_MODEL``."""
-    return f"{H} cycle {TICKET}", {"ANTHROPIC_MODEL": model, "PERMISSION_MODE": PERMISSION_MODE}
+    return f"{H} cycle {TICKET}", {"ANTHROPIC_MODEL": model, "PERMISSION_MODE": PERMISSION_MODE,
+                                   "CYCLE_TIMEOUT": str(CYCLE_TIMEOUT)}
 
 
 def resume_command(message: str) -> str:
@@ -257,10 +284,10 @@ def usage_command(per_file: int = usage_mod.PER_FILE, total: int = usage_mod.TOT
     return usage_mod.usage_command(TRANSCRIPTS, per_file, total)
 
 
-async def _read_usage(env, secrets: list[str]) -> dict:
-    """harness.json's ``usage``. A failed read is a missing usage with a fixed sentence, never the
-    exec's output and never an error of the trial. File and model names are the agent's, so the
-    result is redacted as a whole. The exec gets no environment: it needs no credential."""
+async def _read_transcripts(env) -> tuple[list[str], list[dict], str | None]:
+    """``(texts, skipped files, error)`` of the trial's transcripts. A failed read is a fixed
+    sentence, never the exec's output and never an error of the trial. The exec gets no
+    environment: it needs no credential."""
     texts, skipped, error = [], [], None
     try:
         got = await env.exec(usage_command(), cwd="/tmp", timeout_sec=USAGE_TIMEOUT)
@@ -273,9 +300,108 @@ async def _read_usage(env, secrets: list[str]) -> dict:
     except Exception as exc:  # Harbor's docker exec raises RuntimeError("Command timed out after …")
         timed_out = isinstance(exc, TimeoutError) or str(exc).startswith("Command timed out")
         error = USAGE_TIMED_OUT if timed_out else USAGE_LOST
+    return texts, skipped, error
+
+
+def _usage(texts, skipped, error, secrets: list[str]) -> dict:
+    """harness.json's ``usage``. File and model names are the agent's, so the result is redacted as
+    a whole."""
     found = {**usage_mod.summarize(texts), "skipped_files": skipped,
              "prices_as_of": usage_mod.PRICES_AS_OF, "error": error}
     return json.loads(scrub.redact(json.dumps(found).encode(), secrets))
+
+
+async def _end(*tasks) -> None:
+    """Cancels ``tasks`` and waits until each is over, whatever it ended with."""
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class _Watch:
+    """Stops a trial at its cost cap or its time limit (WF-102).
+
+    The trial's model part runs its execs through ``exec``, which is Harbor's until the trial is
+    capped. From then on nothing is started: the exec in flight gets until ``STOP_WAIT`` after the
+    cap to end (the stop kills it), and it and every later one is an ordinary failed result, so the
+    simulated human ends by itself and keeps its counts.
+
+    ``capped`` is harness.json's value; the first cap wins. The stop command is never cancelled:
+    ``close`` waits for it, because its later kills would end whatever runs in the container next."""
+
+    def __init__(self, env, cost_cap: float | None, deadline: float):
+        self._env, self._cost_cap, self._deadline = env, cost_cap, deadline
+        self._loop = asyncio.get_running_loop()
+        self._fired, self._fired_at = asyncio.Event(), 0.0
+        self._stop = None
+        self.capped: dict | None = None
+        self._watching = asyncio.create_task(self._watch())
+
+    async def _watch(self) -> None:
+        while (left := self._deadline - self._loop.time()) > 0:
+            if self._cost_cap is None:
+                await asyncio.sleep(left)
+                continue
+            await asyncio.sleep(min(COST_POLL, left))
+            cost = await self._cost()
+            if cost is not None and cost >= self._cost_cap:
+                self.cap(record_mod.BY_COST, self._cost_cap)
+                return
+        self.cap(record_mod.BY_TIME, WORK_LIMIT)
+
+    async def _cost(self) -> float | None:
+        """The cost so far, or None when it cannot be read. The time limit does not wait for it."""
+        try:
+            async with asyncio.timeout(min(USAGE_TIMEOUT, self._deadline - self._loop.time())):
+                texts, _, _ = await _read_transcripts(self._env)
+                # Off the event loop: a long session's transcripts take a while to parse.
+                return (await asyncio.to_thread(usage_mod.summarize, texts))["cost_usd"]
+        except TimeoutError:
+            return None
+
+    def cap(self, by: str, limit: float | None) -> None:
+        """Caps the trial, unless it is capped already, and starts the stop."""
+        if self.capped is None:
+            self.capped = {"by": by, "limit": limit}
+            self._fired_at = self._loop.time()
+            self._fired.set()
+            self._stop = asyncio.create_task(self._kill())
+
+    async def _kill(self) -> None:
+        try:
+            async with asyncio.timeout(STOP_WAIT):
+                await self._env.exec(STOP_COMMAND, cwd="/", timeout_sec=STOP_WAIT)
+        except Exception:  # a lost container has nothing left to stop; Harbor removes the others
+            pass
+
+    async def exec(self, command, **kwargs):
+        if self.capped is None:
+            call = asyncio.create_task(self._env.exec(command, **kwargs))
+            fired = asyncio.create_task(self._fired.wait())
+            try:
+                await asyncio.wait({call, fired}, return_when=asyncio.FIRST_COMPLETED)
+                if self.capped is None:
+                    return await call
+                await asyncio.wait({call}, timeout=max(0.0, self._fired_at + STOP_WAIT - self._loop.time()))
+            finally:  # also when Harbor cancels the trial: nothing of ours goes on beside the closing reads
+                await _end(call, fired)
+        return types.SimpleNamespace(return_code=137, stdout="", stderr="")
+
+    async def close(self) -> None:
+        """Ends the watch. A stop in flight is waited for; a cost read in flight is dropped."""
+        await _end(self._watching)
+        if self._stop is not None:
+            await asyncio.wait({self._stop})
+
+
+def _ended(capped: dict | None, human: dict | None) -> tuple[dict | None, dict | None]:
+    """harness.json's ``(capped, human)``. A run that had reached in_review ended by itself, even if a
+    cap came just after. Any other capped trial is not completed, whatever the simulated human
+    made of the failed execs; its counts and answers are kept."""
+    if capped is None or (human or {}).get("completed"):
+        return None, human
+    zero = {"rounds": 0, "scripted": 0, "persona": 0, "answers": []}
+    return capped, {**zero, **(human or {}), "completed": False, "reason": record_mod.STOPPED}
 
 
 def _write(logs_dir: Path, name: str, data: bytes) -> None:
@@ -301,7 +427,8 @@ def _record(logs_dir: Path, record: dict) -> None:
 
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
-              logs_dir: Path, auth: str | None = None, environ=None, context=None) -> dict:
+              logs_dir: Path, auth: str | None = None, environ=None, context=None,
+              cost_cap: float | None = None) -> dict:
     """One trial's steps against ``env``; returns the final ``harness.json`` record. Raises
     ``StepError`` naming what failed; nothing after it runs. In model mode the cycle's exit code
     is recorded, never raised: a run that stops short is a result, not an infrastructure error.
@@ -311,7 +438,11 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     step and never on a command line. ``None`` forwards no credential.
 
     ``context`` (WF-126): Harbor's agent context, filled with the trial's cost and tokens however
-    the model part ends; untouched in no-model mode and when a setup step fails."""
+    the model part ends; untouched in no-model mode and when a setup step fails.
+
+    ``cost_cap`` (WF-102): in model mode, the cost in USD at which the trial is stopped; ``None``
+    reads no cost while it runs. A stopped trial is a result: nothing is raised."""
+    deadline = asyncio.get_running_loop().time() + WORK_LIMIT
     if mode not in MODES:
         raise StepError(f"mode {mode!r}: expected one of {MODES}")
     if mode == "model" and not model:
@@ -360,26 +491,45 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         command, run_env = cycle_command(model)
         run_env = {**run_env, **cred}
 
+        watch = _Watch(env, cost_cap, deadline)
+
         async def persona(question: str, intent: str) -> str:
-            answer = await env.exec(persona_command(question, intent), cwd="/tmp", env=dict(cred),
-                                    timeout_sec=PERSONA_TIMEOUT)
+            answer = await watch.exec(persona_command(question, intent), cwd="/tmp", env=dict(cred),
+                                      timeout_sec=PERSONA_TIMEOUT)
             if answer.return_code != 0:
                 raise RuntimeError(f"exit {answer.return_code}{_tail(answer)}")
             return (answer.stdout or "").strip()
 
         async def resume(message: str) -> int:
-            return (await env.exec(resume_command(message), cwd=APP, env=run_env,
-                                   timeout_sec=RESUME_TIMEOUT)).return_code
+            return (await watch.exec(resume_command(message), cwd=APP, env=run_env,
+                                     timeout_sec=RESUME_TIMEOUT)).return_code
 
-        try:
-            result = await env.exec(command, cwd=APP, env=run_env)
+        async def work() -> dict | None:
+            """The cycle, then the simulated human; its result, or None when it never ran."""
+            result = await watch.exec(command, cwd=APP, env=run_env)
+            if watch.capped is not None:
+                return None
             record["cycle_exit"] = result.return_code
             _record(logs_dir, record)
-            record["human"] = await simulated_human.drive(env, script, persona=persona, resume=resume,
-                                                        ticket=TICKET)
-        finally:  # also when Harbor cancels the trial at its timeout: what was spent was spent
+            if result.return_code == CYCLE_TIMED_OUT:
+                watch.cap(record_mod.BY_TIME, CYCLE_TIMEOUT)
+                return None
+            return await simulated_human.drive(watch, script, persona=persona, resume=resume, ticket=TICKET)
+
+        human = None
+        try:
+            human = await work()
+            await watch.close()
+        except asyncio.CancelledError:  # Harbor's own timeout: the agent would go on in the container
+            watch.cap(record_mod.BY_TIME, None)
+            raise
+        finally:  # however it ended: what was spent was spent
+            await watch.close()
+            record["capped"], human = _ended(watch.capped, human)
+            if human is not None:
+                record["human"] = human
             await _copy_store(env, logs_dir)
-            record["usage"] = await _read_usage(env, hidden)
+            record["usage"] = _usage(*await _read_transcripts(env), hidden)
             if context is not None:
                 for name in usage_mod.TOTALS:
                     setattr(context, name, record["usage"][name])
