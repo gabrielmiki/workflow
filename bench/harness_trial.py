@@ -317,10 +317,11 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
     text = ticket_text(instruction)
-    cred = {}
+    cred, hidden = {}, []  # hidden: every credential set here, also one this run does not use
     if mode == "model" and auth is not None:
+        source = os.environ if environ is None else environ
         try:
-            cred = scrub.credential(auth, os.environ if environ is None else environ)
+            cred, hidden = scrub.credential(auth, source), scrub.secrets(source)
         except scrub.ScrubError as exc:
             raise StepError(str(exc)) from exc
     script = None
@@ -378,7 +379,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
                                                         ticket=TICKET)
         finally:  # also when Harbor cancels the trial at its timeout: what was spent was spent
             await _copy_store(env, logs_dir)
-            record["usage"] = await _read_usage(env, list(cred.values()))
+            record["usage"] = await _read_usage(env, hidden)
             if context is not None:
                 for name in usage_mod.TOTALS:
                     setattr(context, name, record["usage"][name])

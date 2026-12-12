@@ -61,6 +61,25 @@ class UsageChannels(unittest.TestCase):
             self.assertIn("skipped_files", body)
             self.assertNotIn(value, body, mode)
 
+    def test_the_credential_the_run_does_not_use_is_redacted_too(self):
+        """@ac(WF-126:AC-04)"""
+        for mode, var in AUTH_VAR.items():
+            for value in VALUES:
+                with self.subTest(mode=mode, own=value == TOKENS[var]):
+                    out = doc(ECHO, skipped=[(f"{value}.jsonl", "a link")])
+                    _, ctx, logs, err = self.trial(mode, ("out", out))
+                    self.assertIsNone(err)
+                    self.assertEqual(len(harness_json(logs)["usage"]["skipped_files"]), 1)
+                    self.check_clean(logs, ctx)
+
+    def test_a_credential_too_short_to_redact_stops_the_trial_before_it_starts(self):
+        """@ac(WF-126:AC-04)"""
+        env = UsageEnv()
+        _, err = model_trial(self, env, Ctx(), auth="subscription",
+                             environ={**TOKENS, "ANTHROPIC_API_KEY": "short"})
+        self.assertIsInstance(err, trial_mod(self).StepError)
+        self.assertEqual(env.raw, [])
+
     def test_a_failing_usage_exec_leaks_nothing_through_its_error(self):
         """@ac(WF-126:AC-04)"""
         echo = " ".join(VALUES)
