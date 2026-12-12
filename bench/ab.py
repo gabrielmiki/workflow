@@ -50,13 +50,13 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import compare, harness_trial, record, scrub, smoke  # noqa: E402
+from bench import budget, compare, harness_trial, record, scrub, smoke  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
 MODEL = "claude-sonnet-5-5"  # NFR-91-06
 LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
-TRIAL_CAP = 8.0  # USD (FR-91-15)
+LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
 CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and the gh post
 
 
@@ -149,13 +149,15 @@ def _section(title: str, lines: list[str], *opening: str) -> str:
     return f"\n## {title}\n{head}" + "".join(f"- {line}\n" for line in lines)
 
 
-def _report(args, ready, run_dir, outcomes) -> str:
+def _report(args, ready, run_dir, outcomes, spend) -> str:
     text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
     a, b = compare.load(run_dir / "a" / record.RECORDS), compare.load(run_dir / "b" / record.RECORDS)
+    unfinished = any(o.unfinished for o in outcomes)
     if a or b:
-        text += "\n" + compare.render(compare.compare(a, b))
+        text += "\n" + compare.render(compare.compare(a, b, unfinished=unfinished))
     text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
+    text += _section("Not started: the run cap", [o.label for o in outcomes if not o.started], str(spend), LEFT_OUT)
     return text
 
 
@@ -164,26 +166,36 @@ class Outcome(NamedTuple):
     task: Path
     repeat: int
     side: str
-    trial_dir: Path | None    # the recorded attempt's folder, or None
-    capped: str | None        # "cost" or "time" when the trial was stopped there
+    trial_dir: Path | None = None  # the recorded attempt's folder, or None
+    capped: str | None = None      # "cost" or "time" when the trial was stopped there
+    started: bool = True           # False: the run cap left no room for it
 
     @property
     def label(self) -> str:
         return f"{self.task.name} r{self.repeat} {self.side}"
 
+    @property
+    def unfinished(self) -> bool:
+        """The run cap kept the run from finishing this trial."""
+        return not self.started
 
-def _trials(args, ready, run_dir, environ) -> list[Outcome]:
-    """Runs the model trials, one outcome per scheduled trial."""
+
+def _trials(args, ready, run_dir, environ, spend) -> list[Outcome]:
+    """Runs the model trials while ``spend`` has room for one more; one outcome per scheduled trial."""
     count, repeats = LEVELS[args.level]
     tasks = ready.tasks[:count] if count else ready.tasks
     env = scrub.without_secrets(environ, keep=(scrub.AUTH_VARS[args.auth],))
     sha = {"a": ready.base, "b": ready.head}
     outcomes = []
     for n, (task, repeat, side) in enumerate(schedule(tasks, repeats), 1):
+        if not spend.fits():  # nor will it for any later one: what is spent only grows
+            outcomes.append(Outcome(task, repeat, side, started=False))
+            continue
         t = smoke.run_trial(task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}",
                             args.harbor, model=args.model, env=env,
                             kwargs={"ref": sha[side], "mode": "model", "auth": args.auth,
-                                    "cost_cap": TRIAL_CAP, "task_dir": str(task.resolve())})
+                                    "cost_cap": spend.trial_cap, "task_dir": str(task.resolve())})
+        spend.add(record.cost(t.trial_dir))
         capped = record.capped(t.trial_dir) if t.trial_dir else None
         print(f"{n:02d} {side} {task.name} r{repeat}: "
               + ("capped" if capped else "error" if t.error or t.reward is None else f"reward {t.reward}"), flush=True)
@@ -226,6 +238,11 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     parser.add_argument("--level", required=True, choices=("smoke", "quick", "full"))
     parser.add_argument("--auth", default="subscription", choices=tuple(scrub.AUTH_VARS))
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--trial-cap", type=budget.amount, default=budget.TRIAL_CAP, metavar="USD",
+                        help="a trial is stopped at this cost (default: %(default).2f)")
+    parser.add_argument("--run-cap", type=budget.amount, metavar="USD",
+                        help="no trial starts that could take the run past this cost (default: "
+                             + ", ".join(f"{cap:.2f} {level}" for level, cap in budget.RUN_CAPS.items()) + ")")
     parser.add_argument("--pr", type=int, help="post the report as a comment on this PR")
     parser.add_argument("--results", help="the results folder (default: <repo>/bench/results)")
     parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE or 'unlabelled')")
@@ -235,6 +252,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     parser.add_argument("--gh", default="gh", help="the GitHub CLI command")
     args = parser.parse_args(argv)
     args.machine = args.machine or environ.get("BENCH_MACHINE") or "unlabelled"
+    args.run_cap = args.run_cap or budget.RUN_CAPS.get(args.level)
     results = Path(args.results) if args.results else Path(root) / RESULTS
 
     try:
@@ -258,13 +276,14 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
         if args.level == "smoke":
             print(f"smoke: {len(ready.tasks)} task(s) passed")
             return 0
-        outcomes = _trials(args, ready, run_dir, environ)
+        spend = budget.Budget(args.trial_cap, args.run_cap)
+        outcomes = _trials(args, ready, run_dir, environ, spend)
         sides = _pairs(outcomes)
         for side in ("a", "b"):
             record.write(run_dir / side, sides[side], harbor_version=ready.harbor_version,
                          machine=args.machine, environ=environ)
         try:
-            text = _report(args, ready, run_dir, outcomes)
+            text = _report(args, ready, run_dir, outcomes, spend)
         except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
             print(f"ab: refused: {e}", file=sys.stderr)
             code = 2

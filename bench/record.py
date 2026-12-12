@@ -213,6 +213,18 @@ def _human(trial: Path, task_dir: Path, m: _Measures, fingerprint: dict) -> None
     m.set("expected_missed", sum(1 for e in script.entries if e.expected and e.id not in asked))
 
 
+def cost(trial_dir) -> float | None:
+    """What an attempt spent, in USD: its reported cost, 0 when its agent never started, or None
+    when it is not known (no folder, no readable result.json, or no cost reported)."""
+    result, _ = _json(Path(trial_dir) / "result.json") if trial_dir else (None, None)
+    if result is None:
+        return None
+    value = _get(result, "agent_result", "cost_usd")
+    if _number(value) and value >= 0:
+        return value
+    return None if _get(result, "agent_execution", "started_at") else 0.0
+
+
 def capped(trial_dir) -> str | None:
     """``cost`` or ``time`` when harness.json says the trial was stopped there, else None. The agent
     can write that file: any other value is no cap, and is never repeated."""
