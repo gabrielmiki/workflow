@@ -30,7 +30,10 @@ from bench import scrub  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HARBOR = "uvx --from harbor==0.28.0 harbor"
-TRIAL_TIMEOUT = 4800  # seconds for one `harbor run`: past a task's build, agent and verifier limits together
+# Seconds for one `harbor run`: past a task's build, agent and verifier limits together, and the
+# trial's closing reads, so that it fires only on a Harbor that hangs.
+TRIAL_TIMEOUT = 5400
+SMOKE_TIMEOUT = 1200  # the same for a smoke trial, which runs no model: the build, the verifier and room
 TERM_GRACE = 60  # seconds a timed-out Harbor gets to stop its environment before it is killed
 
 
@@ -40,11 +43,12 @@ class Trial(NamedTuple):
     trial_dir: Path | None    # <jobs_dir>/<job>/<task>__<id>, when Harbor wrote one
 
 
-def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None, env=None):
+def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None, env=None, timeout=None):
     """One `harbor run` of ``task_dir`` with ``agent`` (its ``--ak`` ``kwargs`` and ``-m`` ``model``,
     when given); the trial read from its result.json. ``env`` is the base of Harbor's environment
     (default: the process's without any credential variable, WF-101); the repository root is
-    prepended to its ``PYTHONPATH``."""
+    prepended to its ``PYTHONPATH``. ``timeout``: its limit in seconds (default ``TRIAL_TIMEOUT``)."""
+    timeout = TRIAL_TIMEOUT if timeout is None else timeout
     jobs_dir = Path(jobs_dir)
     jobs_dir.mkdir(parents=True, exist_ok=True)
     before = set(jobs_dir.glob("*/*/result.json"))
@@ -62,12 +66,12 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
     except FileNotFoundError as e:
         return Trial(None, f"harbor not runnable: {e}", None)
     try:
-        stdout, stderr = proc.communicate(timeout=TRIAL_TIMEOUT)
+        stdout, stderr = proc.communicate(timeout=timeout)
     except BaseException as exc:  # a timeout, an interrupt (Ctrl-C reaches only this process), …
         _stop(proc)
         _remove_new(jobs_dir, jobs_before)
         if isinstance(exc, subprocess.TimeoutExpired):
-            return Trial(None, f"harbor timed out after {TRIAL_TIMEOUT} s", None)
+            return Trial(None, f"harbor timed out after {timeout} s", None)
         raise
     proc = subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
     found = sorted(set(jobs_dir.glob("*/*/result.json")) - before)
@@ -180,14 +184,14 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
     lines = []
 
     for check_name, agent, want in (("oracle", "oracle", 1.0), ("nop", "nop", 0.0)):
-        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor, env=env)
+        t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor, env=env, timeout=SMOKE_TIMEOUT)
         why = _trial_failure(t)
         if why is None and t.reward != want:
             why = f"reward {t.reward}, expected {want:g}"
         if why:
             lines.append(f"{name}: {check_name}: {why}")
 
-    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor, env=env)
+    t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor, env=env, timeout=SMOKE_TIMEOUT)
     listing_file = t.trial_dir / "agent" / "files.txt" if t.trial_dir else None
     if t.error:
         lines.append(f"{name}: hidden: {t.error}")
@@ -202,7 +206,8 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
             lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
 
     t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
-                  kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env)
+                  kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env,
+                  timeout=SMOKE_TIMEOUT)
     why = _harness_failure(t, env)
     if why:
         lines.append(f"{name}: harness: {why}")
