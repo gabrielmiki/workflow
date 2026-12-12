@@ -13,6 +13,8 @@ is the cache reads, ``n_output_tokens``, ``cost_usd``), ``cost_missing`` (why th
 null) and ``skipped`` (unreadable lines). No usage at all is missing (null), never zero, and one
 unpriced model makes the whole cost missing: a partial sum would understate it.
 
+``provider_error(texts)`` says whether the session ended on a failure of the model's provider (WF-102).
+
 ``usage_command(folder)`` is the command that reads the transcripts where they are, inside the
 container, and ``read_output`` parses what it prints: this module owns both ends of that format,
 ``{"files": [{"path", "text"}], "skipped_files": [{"path", "why"}]}``. Only regular ``*.jsonl``
@@ -155,6 +157,35 @@ def _message(line: str):
               "cache_write_5m": _count(split, "ephemeral_5m_input_tokens"),
               "cache_write_1h": _count(split, "ephemeral_1h_input_tokens")}
     return message["id"], message.get("model"), counts
+
+
+#: The HTTP statuses of a provider that refused or failed the call, beside 5xx: the credential, the
+#: billing or the rate. Any other status (400, 413) is about what was sent: the agent's own doing.
+PROVIDER_STATUS = frozenset({401, 402, 403, 408, 429})
+
+
+def provider_error(texts) -> bool:
+    """Whether the last assistant record of the main session, by time over all the texts, is a call
+    the provider failed (``isApiErrorMessage``). With no reply at all there is no status, and Claude
+    Code names the failure ``server_error``."""
+    last, at = None, ""
+    for text in texts:
+        for line in text.split("\n"):
+            try:
+                rec = json.loads(line) if line.strip() else None
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(rec, dict) or rec.get("type") != "assistant" or rec.get("isSidechain") is True:
+                continue
+            when = rec.get("timestamp")
+            if isinstance(when, str) and when >= at:
+                last, at = rec, when
+    if last is None or last.get("isApiErrorMessage") is not True:
+        return False
+    status = last.get("apiErrorStatus")
+    if status is None:
+        return last.get("error") == "server_error"
+    return type(status) is int and (status in PROVIDER_STATUS or 500 <= status < 600)
 
 
 def _name(model) -> str:

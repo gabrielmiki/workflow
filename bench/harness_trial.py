@@ -43,6 +43,9 @@ start of ``run``: everything in the container is killed (``STOP_COMMAND``), noth
 agent's runs, and harness.json's ``capped`` says ``by`` what, at which ``limit``. The limits nest:
 the cycle's own ``CYCLE_TIMEOUT``, then ``WORK_LIMIT``, then Harbor's limit for the agent, with
 room between them for the stop and the closing reads.
+
+harness.json's ``error`` says whether the trial failed for a reason that is not the harness's work
+(``_error``; FR-91-16): one of ``bench/record.py``'s sentences, or null.
 """
 
 from __future__ import annotations
@@ -404,6 +407,19 @@ def _ended(capped: dict | None, human: dict | None) -> tuple[dict | None, dict |
     return capped, {**zero, **(human or {}), "completed": False, "reason": record_mod.STOPPED}
 
 
+def _error(record: dict, output: str, texts: list[str]) -> str | None:
+    """harness.json's ``error``: why this trial says nothing about the harness, or None when it is a
+    result. ``h cycle`` exits 1 both for a failed preflight and with its agent's own 1, and 2 both
+    when it cannot start and with its agent's own 2, so each needs a second sign."""
+    if record["capped"] is not None or (record.get("human") or {}).get("completed"):
+        return None
+    if record["cycle_exit"] == 1 and "PREFLIGHT OK" not in output:
+        return record_mod.PREFLIGHT_FAILED
+    if record["cycle_exit"] == 2 and not record["usage"]["models"]:
+        return record_mod.NOT_STARTED
+    return record_mod.PROVIDER_FAILED if usage_mod.provider_error(texts) else None
+
+
 def _write(logs_dir: Path, name: str, data: bytes) -> None:
     """``data`` as ``<logs_dir>/<name>``, never through a link. Harbor bind-mounts the logs folder
     into the container, so the agent can plant a link there pointing anywhere on the host: the
@@ -509,6 +525,8 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
             result = await watch.exec(command, cwd=APP, env=run_env)
             if watch.capped is not None:
                 return None
+            nonlocal output
+            output = result.stdout or ""
             record["cycle_exit"] = result.return_code
             _record(logs_dir, record)
             if result.return_code == CYCLE_TIMED_OUT:
@@ -516,7 +534,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
                 return None
             return await simulated_human.drive(watch, script, persona=persona, resume=resume, ticket=TICKET)
 
-        human = None
+        human, output = None, ""
         try:
             human = await work()
             await watch.close()
@@ -529,7 +547,9 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
             if human is not None:
                 record["human"] = human
             await _copy_store(env, logs_dir)
-            record["usage"] = _usage(*await _read_transcripts(env), hidden)
+            texts, skipped, unread = await _read_transcripts(env)
+            record["usage"] = _usage(texts, skipped, unread, hidden)
+            record["error"] = _error(record, output, texts)
             if context is not None:
                 for name in usage_mod.TOTALS:
                     setattr(context, name, record["usage"][name])
