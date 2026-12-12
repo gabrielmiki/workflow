@@ -13,6 +13,12 @@ is the cache reads, ``n_output_tokens``, ``cost_usd``), ``cost_missing`` (why th
 null) and ``skipped`` (unreadable lines). No usage at all is missing (null), never zero, and one
 unpriced model makes the whole cost missing: a partial sum would understate it.
 
+``usage_command(folder)`` is the command that reads the transcripts where they are, inside the
+container, and ``read_output`` parses what it prints: this module owns both ends of that format,
+``{"files": [{"path", "text"}], "skipped_files": [{"path", "why"}]}``. Only regular ``*.jsonl``
+files are opened, never a link or a FIFO, under a cap per file and a cap in all; what is left out
+is named.
+
 Stdlib only; it imports nothing from ``bench``.
 """
 
@@ -20,6 +26,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 
 #: USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing.
 #: ``long``: the rates of a request whose whole prompt (cache included) is over ``above`` tokens.
@@ -44,6 +51,62 @@ OTHER = "other"  # a model name that is not one: counted, never repeated
 SYNTHETIC = "<synthetic>"  # Claude Code's own placeholder for a failed API call
 _MODEL = re.compile(r"claude-[a-z0-9.-]{1,64}")
 _LARGEST = 10**12  # a count past this is not a count, and would overflow the price
+
+
+PER_FILE = 64 * 1024 * 1024
+TOTAL = 256 * 1024 * 1024
+
+# Runs in the container as `python3 -I -c`: -I, because the agent can write where it runs.
+_READER = '''
+import json, os, stat, sys
+top, per_file, total = os.path.expanduser(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+files, skipped, used = [], [], 0
+for folder, folders, names in os.walk(top):
+    folders.sort()
+    for name in sorted(names):
+        if not name.endswith(".jsonl"):
+            continue
+        path = os.path.join(folder, name)
+        shown, why, data = os.path.relpath(path, top), None, b""
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as f:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    why = "not a regular file"
+                else:
+                    data = f.read(min(per_file, total - used) + 1)
+                    if len(data) > per_file:
+                        why = "over the per-file cap"
+                    elif used + len(data) > total:
+                        why = "over the total cap"
+        except OSError:
+            why = "a link" if os.path.islink(path) else "unreadable"
+        if why:
+            skipped.append({"path": shown, "why": why})
+        else:
+            used += len(data)
+            files.append({"path": shown, "text": data.decode("utf-8", "replace")})
+sys.stdout.write(json.dumps({"files": files, "skipped_files": skipped}))
+'''
+
+
+def usage_command(folder: str, per_file: int = PER_FILE, total: int = TOTAL) -> str:
+    """The shell command that prints the transcripts under ``folder`` (``~`` is the container
+    user's home)."""
+    return shlex.join(["python3", "-I", "-c", _READER, folder, str(per_file), str(total)])
+
+
+def read_output(stdout: str) -> tuple[list[str], list[dict]]:
+    """``(texts, skipped_files)`` from the command's output; ``ValueError`` when it is not that."""
+    try:
+        found = json.loads(stdout)
+        texts = [f["text"] for f in found["files"]]
+        skipped = [{"path": s["path"], "why": s["why"]} for s in found["skipped_files"]]
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
+        raise ValueError("not the usage command's output") from exc
+    if not all(isinstance(v, str) for v in texts + [v for s in skipped for v in s.values()]):
+        raise ValueError("not the usage command's output")
+    return texts, skipped
 
 
 class _Unreadable(ValueError):
