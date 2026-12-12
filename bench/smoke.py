@@ -68,8 +68,10 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except BaseException as exc:  # a timeout, an interrupt (Ctrl-C reaches only this process), …
-        _stop(proc)
-        _remove_new(jobs_dir, jobs_before)
+        try:
+            _stop(proc)
+        finally:  # also when a second Ctrl-C cuts the stop short (WF-102)
+            _remove_new(jobs_dir, jobs_before)
         if isinstance(exc, subprocess.TimeoutExpired):
             return Trial(None, f"harbor timed out after {timeout} s", None)
         raise
@@ -97,20 +99,27 @@ def run_trial(task_dir, agent, jobs_dir, harbor=HARBOR, kwargs=None, model=None,
 
 def _stop(proc):
     """SIGTERM to Harbor's process group, up to ``TERM_GRACE`` seconds for it to stop its
-    environment, then SIGKILL to whatever is left of the group. The pipes are closed, never
-    drained: a process outside the group may still hold them."""
-    for sig in (signal.SIGTERM, signal.SIGKILL):
+    environment, then SIGKILL to whatever is left of the group: also when a second Ctrl-C ends the
+    wait, because Harbor holds the credential. The pipes are closed, never drained: a process
+    outside the group may still hold them."""
+    try:
+        _signal(proc, signal.SIGTERM)
+    finally:
         try:
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:  # the whole group is already gone
-            break
-        try:
-            proc.wait(timeout=TERM_GRACE)
-        except subprocess.TimeoutExpired:
-            pass
-    for stream in (proc.stdout, proc.stderr):
-        if stream:
-            stream.close()
+            _signal(proc, signal.SIGKILL)
+        finally:
+            for stream in (proc.stdout, proc.stderr):
+                if stream:
+                    stream.close()
+
+
+def _signal(proc, sig):
+    """``sig`` to the whole group, and up to ``TERM_GRACE`` seconds for Harbor to end."""
+    try:
+        os.killpg(proc.pid, sig)
+        proc.wait(timeout=TERM_GRACE)
+    except (ProcessLookupError, subprocess.TimeoutExpired):  # already gone, or still there
+        pass
 
 
 def _remove_new(jobs_dir, before):
