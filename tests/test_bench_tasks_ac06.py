@@ -12,7 +12,7 @@ CHECKS = {"hidden": (f"{T}:{smoke.LIST_AGENT}", {}), "harness": (f"{T}:{smoke.HA
 LEAKS = ["/tests", "/tests/x", "/solution", "/solution/solve.sh", "/app/human.toml", "/app/task.toml", "/app/solve.sh",
          "/app/test_wordfreq_hidden.py", "/opt/harness-src/bench", "/opt/harness-src/bench/smoke.py", "/opt/bench/record.py"]
 ORDINARY = ["/opt/bench", "/opt/bench/fake_reviewer.py", "/opt/bench/harness.toml", "/usr/share/doc/test.sh",
-            "/opt/harness-src/template/x", "/opt/benchmark/x"]
+            "/opt/harness-src/template/x", "/opt/benchmark/x", "/testsuite/a", "/solutions/a", "/opt/harness-src/bench.md"]
 
 
 class SmokeJudgesBothListings(unittest.TestCase):
