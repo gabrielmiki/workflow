@@ -40,6 +40,7 @@ BENCH = Path(__file__).resolve().parent
 NOT_SETUP = frozenset({"ab.py", "budget.py"})
 DATE = "%Y-%m-%dT%H:%M:%SZ"
 MAX_READ = 1024 * 1024  # an entry is a few KB, and so is a smoke trial's result.json
+SMOKE_TRIALS = 4  # of one task, in ``smoke.check``: with another number no floor is ever stored
 
 # Why a floor is not stored, in the report's words.
 INCOMPLETE = "the floor run is incomplete"
@@ -68,9 +69,11 @@ def setup(folder: Path = BENCH) -> str:
 
 
 def task_hash(smoke_folder) -> str | None:
-    """The task's hash as every smoke trial of it reports it; None when one does not, or they differ."""
-    found = set()
-    for path in Path(smoke_folder).glob("*/*/*/result.json"):
+    """The task's hash as all its smoke trials report it; None when one does not, or they differ."""
+    paths, found = list(Path(smoke_folder).glob("*/*/*/result.json")), set()
+    if len(paths) != SMOKE_TRIALS:
+        return None
+    for path in paths:
         result, _ = _json(path)
         value = result.get("task_checksum") if result else None
         if not isinstance(value, str) or not value:

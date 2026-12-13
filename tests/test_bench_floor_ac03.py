@@ -104,21 +104,43 @@ class NotStored(unittest.TestCase):
         with mock.patch.object(mod, "setup", side_effect=itertools.chain(["before"], itertools.repeat(OSError("gone")))):
             self.check("its trials do not match the key")
 
-    def test_a_smoke_result_that_cannot_be_trusted(self):
-        """@ac(WF-103:AC-03)"""
+    def test_a_smoke_result_missing_or_not_to_be_trusted(self):
+        """@ac(WF-103:AC-03)  All four smoke trials must report the hash."""
         mod = floor_mod(self)
         with tempfile.TemporaryDirectory() as tmp:
-            trial = Path(tmp) / "smoke" / "oracle" / "job" / "trial"
-            trial.mkdir(parents=True)
-            (Path(tmp) / "r.json").write_text('{"task_checksum": "x"}')
-            (trial / "result.json").write_text('{"task_checksum": "x"}')
-            self.assertEqual(mod.task_hash(Path(tmp) / "smoke"), "x")
-            for other in ('{"task_checksum": ["x"]}', '["x"]', "not JSON", "[" * 100_000):
-                (trial / "result.json").write_text(other)
-                self.assertIsNone(mod.task_hash(Path(tmp) / "smoke"), other[:20])
-            (trial / "result.json").unlink()
-            (trial / "result.json").symlink_to(Path(tmp) / "r.json")
-            self.assertIsNone(mod.task_hash(Path(tmp) / "smoke"))
+            smoke, good = Path(tmp) / "smoke", '{"task_checksum": "x"}'
+            (Path(tmp) / "r.json").write_text(good)
+            files = [smoke / check / "job" / "trial" / "result.json" for check in ("oracle", "nop", "hidden", "harness")]
+            for file in files:
+                file.parent.mkdir(parents=True)
+                file.write_text(good)
+            self.assertEqual(mod.task_hash(smoke), "x")
+            for file in files:
+                file.unlink()
+                self.assertIsNone(mod.task_hash(smoke), f"without {file.parts[-4]}")
+                file.symlink_to(Path(tmp) / "r.json")
+                self.assertIsNone(mod.task_hash(smoke), "a link")
+                file.unlink()
+                for other in ('{"task_checksum": ["x"]}', '["x"]', "not JSON", "[" * 100_000):
+                    file.write_text(other)
+                    self.assertIsNone(mod.task_hash(smoke), other[:20])
+                file.write_text(good)
+            self.assertEqual(mod.task_hash(smoke), "x")
+
+    def test_a_smoke_trial_without_a_result_stores_nothing(self):
+        """@ac(WF-103:AC-03)  Through the command, were smoke ever to let one pass."""
+        from bench import smoke
+        floor_mod(self)
+        real = smoke.check
+
+        def check(task, jobs, *a, **kw):
+            lines = real(task, jobs, *a, **kw)
+            for path in (Path(jobs) / "t1" / "hidden").glob("*/*/result.json"):
+                path.unlink()
+            return lines
+
+        with mock.patch.object(smoke, "check", check):
+            self.check("a task's hash is not known")
 
     def test_the_benchmark_edited_during_the_floor_run(self):
         """@ac(WF-103:AC-03)"""
