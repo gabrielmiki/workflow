@@ -55,6 +55,8 @@ class Corrupted(unittest.TestCase):
         for name, data in {
                 "a measure": {**self.good, "floor": floor}, "floor": {**self.good, "floor": [MARK]},
                 "no date": without("computed_at"), "date": {**self.good, "computed_at": MARK},
+                "date without its zeros": {**self.good, "computed_at": "2026-1-2T3:4:5Z"},
+                "one measure more": {**self.good, "floor": {**self.good["floor"], MARK: 1}},
                 "date number": {**self.good, "computed_at": 5},
                 "no pairs": without("pairs"), "pairs": {**self.good, "pairs": -1}, "pairs bool": {**self.good, "pairs": True},
                 "another key": {**self.good, "key": {**self.good["key"], "machine": MARK}}}.items():
