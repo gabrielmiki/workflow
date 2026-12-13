@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bench_ab_support import (TOKENS, VARS, ab_mod, env_records, harbor_calls, install_records,
+from bench_ab_support import (TOKENS, VARS, ab_mod, ctrl_c, env_records, harbor_calls, install_records,
                               run, the_run, tool_records, world, argv)
 from bench_harness_support import STEPS, RecordingEnv, trial_mod
 from bench_record_support import holding
@@ -165,7 +165,8 @@ class Channels(unittest.TestCase):
 
     def test_a_timed_out_trial_leaves_no_credential_and_no_process(self):
         """@ac(WF-101:AC-05)  Harbor ignores SIGTERM; its group is killed; a process that escaped
-        the group (a container) writes the token later, into a folder that is gone."""
+        the group (a container) writes the token later, into a folder that is gone. Such a trial
+        has no result, so it is retried (WF-102): both attempts are checked."""
         import os
         import time
         ab_mod(self)
@@ -174,23 +175,24 @@ class Channels(unittest.TestCase):
         pidfile = w.tmp / "logs" / "child.pid"
         plan = {"t1:model:" + rev_of(w, "base"): {"linger": {"pidfile": str(pidfile), "after": 6}}}
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan))
-        start = time.monotonic()
         with mock.patch.object(smoke, "TRIAL_TIMEOUT", 3), mock.patch.object(smoke, "TERM_GRACE", 1, create=True):
             code, out, err = run(self, w, argv(w))
         self.assertEqual(code, 0, err)
         self.assertTrue(pidfile.is_file(), "the fake never lingered")
-        child = int(pidfile.read_text())
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            try:
-                os.kill(child, 0)
-            except ProcessLookupError:
-                break
-            time.sleep(0.1)
-        else:
-            os.kill(child, 9)
-            self.fail("Harbor's process group outlived the trial")
-        time.sleep(max(0.0, start + 8 - time.monotonic()))  # past the escaped writer's 6 s
+        children = [int(line) for line in pidfile.read_text().splitlines()]
+        self.assertEqual(len(children), 2, "the trial was not retried once")
+        for child in children:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                try:
+                    os.kill(child, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
+            else:
+                os.kill(child, 9)
+                self.fail("Harbor's process group outlived the trial")
+        time.sleep(7)  # past the second attempt's escaped writer (6 s)
         run_dir = the_run(self, w)
         self.assertEqual(list(run_dir.rglob("late.txt")), [])
         for value in TOKENS.values():
@@ -221,19 +223,19 @@ class Channels(unittest.TestCase):
     def test_an_interrupt_during_a_trial_stops_harbor_and_leaves_no_credential(self):
         """@ac(WF-101:AC-05)  Ctrl-C reaches only the command (Harbor has its own process group):
         the trial is stopped and its folder removed as on a timeout."""
-        import _thread
         import threading
         import time
         ab_mod(self)
         from bench import smoke
         w, pidfile = self.lingering()
         start = time.monotonic()
+        press = ctrl_c(self)
 
         def interrupt():  # once the fake is lingering, as a person pressing Ctrl-C
             deadline = time.monotonic() + 30
             while not pidfile.is_file() and time.monotonic() < deadline:
                 time.sleep(0.05)
-            _thread.interrupt_main()
+            press()
 
         threading.Thread(target=interrupt, daemon=True).start()
         with mock.patch.object(smoke, "TERM_GRACE", 1):
@@ -357,7 +359,7 @@ class AgentExecs(unittest.TestCase):
         k = kinds(env)
         for e in sum(k.values(), []):
             self.assertEqual([v for v in VARS if v in e], [])
-        self.assertEqual(set(k["cycle"][0]), {"ANTHROPIC_MODEL", "PERMISSION_MODE"})
+        self.assertEqual(set(k["cycle"][0]), {"ANTHROPIC_MODEL", "PERMISSION_MODE", "CYCLE_TIMEOUT"})
 
     def test_a_missing_token_is_refused_before_anything_runs(self):
         """@ac(WF-101:AC-05)"""

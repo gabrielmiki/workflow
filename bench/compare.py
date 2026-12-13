@@ -15,7 +15,7 @@ import json
 import math
 import random
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 ITERATIONS = 2000
@@ -165,8 +165,12 @@ def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
             raise FingerprintMismatch("task_hash", f"task {task}")
 
 
-def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None = None) -> Comparison:
+def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None = None, *,
+            unfinished: bool = False) -> Comparison:
     """Per measure: the paired per-task difference B − A, its interval and its verdict.
+
+    ``unfinished``: the run did not finish every trial it planned, and every trial feeds every
+    measure, so every verdict is *inconclusive* (FR-91-15). The differences are still given.
 
     Raises ``FingerprintMismatch`` when the two sets are not comparable (FR-91-12), and
     ``InvalidMeasure`` for a value that is neither missing nor a finite number, or a measure with
@@ -180,7 +184,10 @@ def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None =
             raise InvalidMeasure(f"measure {m!r} has no direction (neither higher nor lower is better)")
     shared = {name: str(a[0]["fingerprint"][name]) for name in SHARED} if a else {}
     trees = {f"{side}_tree": str(rs[0]["fingerprint"]["harness_tree"]) for side, rs in (("a", a), ("b", b)) if rs}
-    return Comparison(rows=[_row(a, b, m, floors.get(m, 0.0)) for m in measures],
+    rows = [_row(a, b, m, floors.get(m, 0.0)) for m in measures]
+    if unfinished:
+        rows = [replace(r, verdict="inconclusive") for r in rows]
+    return Comparison(rows=rows,
                       tasks=_task_passes(a, b), fingerprint={**shared, **trees})
 
 
