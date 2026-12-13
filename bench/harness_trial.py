@@ -57,6 +57,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+import tomllib
 import types
 from pathlib import Path
 
@@ -76,6 +77,7 @@ SOLUTION_TARGET = "/solution"
 #: Prints every path of the container: what the agent could see (smoke judges it).
 LIST_COMMAND = r"find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -print"
 MODES = ("model", "no-model")
+TICKET_TYPES = ("story", "task", "bug")  # what `h ticket validate` accepts, at v1.0 too
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 COST_POLL = 15  # seconds between two reads of the trial's cost
 WORK_LIMIT = 3300  # seconds from the start of run() to the trial's own time stop
@@ -185,8 +187,21 @@ def _toml_string(text: str) -> str:
     return '"' + "".join(out) + '"'
 
 
-def ticket_text(instruction: str) -> str:
-    """The ticket ``BENCH-1`` built from the task's instruction, whose ``## Description`` is the
+def ticket_type(task_dir: Path) -> str:
+    """The type of the task's ticket: ``ticket_type`` under ``[metadata]`` in its ``task.toml``, ``story``
+    when it names none. A ``bug`` makes ``/ticket-normalize`` start with a diagnosis (WF-104)."""
+    try:
+        metadata = tomllib.loads((Path(task_dir) / "task.toml").read_text(encoding="utf-8")).get("metadata", {})
+    except (OSError, ValueError) as exc:  # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+        raise StepError(f"task.toml: {exc}") from exc
+    kind = metadata.get("ticket_type", "story") if isinstance(metadata, dict) else None
+    if kind not in TICKET_TYPES:
+        raise StepError(f"task.toml: [metadata] ticket_type must be one of {TICKET_TYPES}, not {kind!r}")
+    return kind
+
+
+def ticket_text(instruction: str, kind: str = "story") -> str:
+    """The ticket ``BENCH-1`` of type ``kind`` built from the task's instruction, whose ``## Description`` is the
     instruction itself. ``/ticket-normalize`` writes the real ACs; AC-01 here is a draft. An
     instruction with a line starting ``## `` is refused: it would open a ticket section."""
     lines = instruction.rstrip("\n").split("\n")
@@ -198,7 +213,7 @@ def ticket_text(instruction: str) -> str:
         "+++",
         f'id         = "{TICKET}"',
         f"title      = {_toml_string(title.rstrip('.'))}",
-        'type       = "story"',
+        f'type       = "{kind}"',
         'area       = "app"',
         'traces_to  = ["FR-01"]',
         'complexity = "simple"',
@@ -502,7 +517,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         raise StepError(f"mode {mode!r}: expected one of {MODES}")
     if mode == "model" and not model:
         raise StepError("model mode needs a model (Harbor's -m); none was given")
-    text = ticket_text(instruction)
+    text = ticket_text(instruction, ticket_type(task_dir))
     cred, hidden = {}, []  # hidden: every credential set here, also one this run does not use
     if mode == "model" and auth is not None:
         source = os.environ if environ is None else environ
