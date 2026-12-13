@@ -1,6 +1,7 @@
 """WF-102 AC-01: a trial is stopped at its cost cap."""
 
 import asyncio
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 from bench_ab_support import TOKENS, aks, expected_report
 from bench_budget_support import (APPROVAL, CYCLE, HANG, MISSING, PERSONA, REASON, RESOLVE, RESUME, STATUS, STORE,
                                   ZERO, BudgetEnv, budget_mod, budget_trial, go, model_calls, pairs, report, the_run)
-from bench_real_support import PAUSE, Ctx, image, require_docker, trial_mod
+from bench_real_support import PAUSE, TASK, Ctx, assistant, image, require_docker, text, trial_mod
 from bench_record_support import HARNESS, build, task, tmpdir, trial
 
 COST = {"by": "cost", "limit": 8.0}
@@ -171,7 +172,7 @@ class TheStop(unittest.TestCase):
         env = BudgetEnv([1.0, 8.0], hold=CYCLE)
         budget_trial(self, env, auth="subscription", environ=dict(TOKENS))
         mod = budget_mod(self)
-        seen = [r for r in env.raw if r[0] in (mod.STOP_COMMAND, mod.usage_command())]
+        seen = [r for r in env.raw if r[0].startswith(mod.STOP_COMMAND) or r[0] == mod.usage_command()]
         self.assertGreaterEqual(len(seen), 4)  # two cost reads, the stop, the closing read
         for command, _, run_env, timeout in seen:
             self.assertFalse(run_env, command[:40])
@@ -182,6 +183,30 @@ class TheStop(unittest.TestCase):
         """@ac(WF-102:AC-01)"""
         record = budget_trial(self, BudgetEnv([8.0]), mode="no-model")
         self.assertEqual(set(record), {"ref", "commit", "harness_tree", "mode", "preflight_exit", "cycle_exit"})
+
+
+class WhatTheStopSpares(unittest.TestCase):
+    def test_the_stop_is_told_the_containers_own_processes(self):
+        """@ac(WF-102:AC-01)  Listed before the agent's first exec, so they cannot be its own."""
+        mod = budget_mod(self)
+        self.assertTrue(hasattr(mod, "PROCESSES_COMMAND"), "nothing lists the container's own processes")
+        env = BudgetEnv([8.0], hold=CYCLE, script=[(mod.PROCESSES_COMMAND, 0, "1:17 7:21\n")])
+        record = budget_trial(self, env)
+        self.assertEqual(record["capped"], COST)
+        (stop,) = [r[0] for r in env.raw if r[0].startswith(mod.STOP_COMMAND)]
+        self.assertEqual(stop, mod.STOP_COMMAND + " 1:17 7:21")
+        self.assertLess(env.started(mod.PROCESSES_COMMAND)[0], env.started(CYCLE)[0])
+
+    def test_a_listing_that_cannot_be_used_fails_the_setup(self):
+        """@ac(WF-102:AC-01)  No model call is made that could not be stopped cleanly."""
+        mod = budget_mod(self)
+        self.assertTrue(hasattr(mod, "PROCESSES_COMMAND"), "nothing lists the container's own processes")
+        for rc, out in ((1, ""), (0, "7:21; rm -rf /"), (0, "$(x)")):
+            with self.subTest(out=out):
+                env = BudgetEnv([0.0], script=[(mod.PROCESSES_COMMAND, rc, out)])
+                with self.assertRaises(mod.StepError):
+                    budget_trial(self, env)
+                self.assertEqual(env.started(CYCLE), [])
 
 
 class TheAgent(unittest.TestCase):
@@ -223,10 +248,12 @@ class TheAgent(unittest.TestCase):
 
 class TheRealStop(unittest.TestCase):
     def test_the_stop_command_ends_every_process_and_leaves_the_container_up(self):
-        """@ac(WF-102:AC-01)  Real Docker, no model."""
+        """@ac(WF-102:AC-01)  Real Docker, no model. The container is started as Harbor 0.28.0 starts it:
+        its PID 1 is a shell that lives only as long as its own ``sleep infinity``
+        (evidence/WF-102/cap-run/container-gone/)."""
         require_docker(self)
         mod = budget_mod(self)
-        box = subprocess.run(["docker", "run", "-d", "--network", "none", image(self), "sleep", "infinity"],
+        box = subprocess.run(["docker", "run", "-d", "--network", "none", image(self), "sh", "-c", "sleep infinity"],
                              capture_output=True, text=True, timeout=120, check=True).stdout.strip()
         self.addCleanup(subprocess.run, ["docker", "rm", "-f", box], capture_output=True)
 
@@ -234,6 +261,11 @@ class TheRealStop(unittest.TestCase):
             return subprocess.run(["docker", "exec", *flags, box, "bash", "-c", script], capture_output=True,
                                   text=True, timeout=60)
 
+        spared = ""
+        if hasattr(mod, "PROCESSES_COMMAND"):  # what runs before the agent does is the container's own
+            listed = sh(mod.PROCESSES_COMMAND)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            spared = " " + listed.stdout.strip()
         sh('setsid sleep 501 & trap "" TERM; sleep 502; sleep 503', "-d")
         listing = 'for p in /proc/[0-9]*; do tr "\\0" " " < $p/cmdline; echo; done'
         deadline = time.monotonic() + 20
@@ -242,11 +274,43 @@ class TheRealStop(unittest.TestCase):
             seen = [ln.strip() for ln in sh(listing).stdout.splitlines()]  # whole command lines
             time.sleep(0.2)
         self.assertLessEqual({"sleep 501", "sleep 502"}, set(seen))
-        self.assertEqual(sh(mod.STOP_COMMAND).returncode, 0)
+        self.assertEqual(sh(mod.STOP_COMMAND + spared).returncode, 0)
         left = sh(listing)
         self.assertEqual(left.returncode, 0, "the container is gone")
         self.assertIn("sleep infinity", left.stdout)
         self.assertNotRegex(left.stdout, r"sleep 50\d")
+
+
+#: Stands in for Claude Code in the image: it reports a session that cost $0.60 and then goes on and on.
+STUB = """
+RUN printf '%s\\n' '#!/bin/sh' 'mkdir -p ~/.claude/projects/-app' 'cp /opt/session.jsonl ~/.claude/projects/-app/' \\
+    'setsid sleep 700 &' 'sleep 701' > /usr/local/bin/claude-stub && chmod +x /usr/local/bin/claude-stub \\
+    && ln -sf /usr/local/bin/claude-stub "$(command -v claude)"
+COPY session.jsonl /opt/session.jsonl
+"""
+
+
+class ThroughHarbor(unittest.TestCase):
+    def test_a_capped_trial_is_still_verified_by_harbor(self):
+        """@ac(WF-102:AC-01)  Real Harbor and Docker, no model: after the stop the container must still
+        be there for the closing read and for Harbor's verifier."""
+        require_docker(self)
+        budget_mod(self)
+        from bench import record as record_module
+        from bench import smoke
+        tmp = tmpdir(self, "wf102-harbor-")
+        work = tmp / "plain-feature"
+        shutil.copytree(TASK, work)
+        with open(work / "environment" / "Dockerfile", "a") as f:
+            f.write(STUB)
+        (work / "environment" / "session.jsonl").write_text(text(assistant("m1", output=60_000)))
+        t = smoke.run_trial(work, smoke.HARNESS_AGENT, tmp / "jobs", model="claude-sonnet-5-5",
+                            kwargs={"ref": "HEAD", "mode": "model", "cost_cap": 0.5, "task_dir": str(work)})
+        self.assertIsNone(t.error, t.error)
+        self.assertEqual(t.reward, 0.0)  # the verifier ran: nothing was built, so the hidden tests fail
+        self.assertIsNone(record_module.failure(t.trial_dir))
+        self.assertEqual(record_module.capped(t.trial_dir), "cost")
+        self.assertAlmostEqual(record_module.cost(t.trial_dir), 0.6)
 
 
 class TheRecord(unittest.TestCase):

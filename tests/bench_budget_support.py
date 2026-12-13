@@ -51,7 +51,7 @@ class BudgetEnv(UsageEnv):
         self.log, self.stop_command = [], None
 
     def kind(self, command):
-        if self.stop_command is not None and command == self.stop_command:
+        if self.stop_command is not None and command.startswith(self.stop_command):
             return "stop"
         return "usage" if USAGE_MARK in command else command
 

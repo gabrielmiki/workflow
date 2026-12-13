@@ -39,8 +39,8 @@ subagents. The persona saves no session, so its few answers are not in it.
 
 The model part runs under a watch (``_Watch``, WF-102). It reads the trial's cost every
 ``COST_POLL`` seconds and stops the trial at ``cost_cap``, or at ``WORK_LIMIT`` seconds from the
-start of ``run``: everything in the container is killed (``STOP_COMMAND``), nothing more of the
-agent's runs, and harness.json's ``capped`` says ``by`` what, at which ``limit``. The limits nest:
+start of ``run``: everything started since the model part began is killed (``STOP_COMMAND``), nothing
+more of the agent's runs, and harness.json's ``capped`` says ``by`` what, at which ``limit``. The limits nest:
 the cycle's own ``CYCLE_TIMEOUT``, then ``WORK_LIMIT``, then Harbor's limit for the agent, with
 room between them for the stop and the closing reads.
 
@@ -53,6 +53,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -88,18 +89,44 @@ USAGE_LOST = "the transcripts could not be read: the container did not answer"
 USAGE_FAILED = "the transcripts could not be read: the reader failed"
 #: Claude Code keeps the sessions of a folder under its path with every ``/`` as ``-``.
 TRANSCRIPTS = "~/.claude/projects/" + APP.replace("/", "-")
-#: Ends every process of the container but its PID 1 and itself. Three times, a second apart: an exec
-#: that was just being started is caught too. `exec`, so that no shell of ours is there to be killed.
-_KILL_ALL = """import os, signal, time
+# Runs in the container. `list` prints the processes there (`<pid>:<start time>`, so that a PID used
+# again is not taken for the same one); `stop` ends every process that is not among its arguments,
+# three times, a second apart: an exec that was just being started is caught too.
+_PROCESSES = """
+import os, signal, sys, time
+def running():
+    for name in os.listdir("/proc"):
+        if name.isdigit() and int(name) != os.getpid():
+            try:
+                with open("/proc/" + name + "/stat", "rb") as f:
+                    fields = f.read().rsplit(b")", 1)[1].split()
+            except OSError:
+                continue
+            if fields[0] not in (b"Z", b"X"):
+                yield name + ":" + fields[19].decode()
+if sys.argv[1] == "list":
+    print(" ".join(running()))
+    sys.exit()
+spared = set(sys.argv[2:])
 for n in range(3):
     if n:
         time.sleep(1)
-    try:
-        os.kill(-1, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    for _ in range(50):
+        found = [p for p in running() if p not in spared and not p.startswith("1:")]
+        if not found:
+            break
+        for p in found:
+            try:
+                os.kill(int(p.split(":")[0]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.01)
 """
-STOP_COMMAND = "exec " + shlex.join(["python3", "-I", "-c", _KILL_ALL])
+#: `exec`: no shell of ours is left to be listed, or to be ended by the stop.
+PROCESSES_COMMAND = "exec " + shlex.join(["python3", "-I", "-c", _PROCESSES, "list"])
+#: Followed by the processes to spare: the container's own. Harbor's container lives only as long as a
+#: `sleep` that is not its PID 1 (evidence/WF-102/cap-run/container-gone/ in the WF-102 handoff).
+STOP_COMMAND = "exec " + shlex.join(["python3", "-I", "-c", _PROCESSES, "stop"])
 PERMISSION_MODE = "acceptEdits"  # a mode that keeps the hooks on: the guard is what makes it safe
 #: The practice project's own identity: the agent's commits need an author too, not only the trial's.
 IDENTITY = "git config user.name bench && git config user.email bench@localhost"
@@ -321,6 +348,15 @@ async def _end(*tasks) -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
+async def _own_processes(env) -> list[str]:
+    """The processes of the container itself, for the stop to spare. Listed before the agent's first
+    exec, and kept here: nothing the agent does can add to them."""
+    listed = (await _step(env, "processes", PROCESSES_COMMAND)).stdout.split()
+    if not all(re.fullmatch(r"[0-9]+:[0-9]+", p) for p in listed):
+        raise StepError("processes: the listing is not one")
+    return listed
+
+
 class _Watch:
     """Stops a trial at its cost cap or its time limit (WF-102).
 
@@ -332,8 +368,9 @@ class _Watch:
     ``capped`` is harness.json's value; the first cap wins. The stop command is never cancelled:
     ``close`` waits for it, because its later kills would end whatever runs in the container next."""
 
-    def __init__(self, env, cost_cap: float | None, deadline: float):
+    def __init__(self, env, cost_cap: float | None, deadline: float, spared: list[str]):
         self._env, self._cost_cap, self._deadline = env, cost_cap, deadline
+        self._stop_command = " ".join([STOP_COMMAND, *spared])
         self._loop = asyncio.get_running_loop()
         self._fired, self._fired_at = asyncio.Event(), 0.0
         self._stop = None
@@ -373,7 +410,7 @@ class _Watch:
     async def _kill(self) -> None:
         try:
             async with asyncio.timeout(STOP_WAIT):
-                await self._env.exec(STOP_COMMAND, cwd="/", timeout_sec=STOP_WAIT)
+                await self._env.exec(self._stop_command, cwd="/", timeout_sec=STOP_WAIT)
         except Exception:  # a lost container has nothing left to stop; Harbor removes the others
             pass
 
@@ -507,7 +544,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
         command, run_env = cycle_command(model)
         run_env = {**run_env, **cred}
 
-        watch = _Watch(env, cost_cap, deadline)
+        watch = _Watch(env, cost_cap, deadline, await _own_processes(env))
 
         async def persona(question: str, intent: str) -> str:
             answer = await watch.exec(persona_command(question, intent), cwd="/tmp", env=dict(cred),
