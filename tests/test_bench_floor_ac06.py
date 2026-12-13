@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from bench_budget_support import BUILD_FAILED, ZERO, budget_line
 from bench_floor_support import QUICK, again, costs, entries, entry, first, floor_line, last_report, verdict
@@ -66,6 +67,28 @@ class Errors(unittest.TestCase):
         report = last_report(w)
         self.assertTrue(floor_line(report).endswith(f"against itself: 1 pair, {INCOMPLETE}"), report)
         self.assertEqual(verdict(self, report, "cost_usd"), "inconclusive")
+
+    def test_an_incomplete_floor_run_is_the_first_reason_given(self):
+        """@ac(WF-103:AC-06)"""
+        w, code, _, err, _ = first(self, [BUILD_FAILED] * 2, checks={"t1:checksum": None})
+        self.assertEqual(code, 0, err)
+        self.assertTrue(floor_line(last_report(w)).endswith(INCOMPLETE), last_report(w))
+
+    def test_an_error_of_the_benchmark_is_not_called_a_refusal(self):
+        """@ac(WF-103:AC-06)  Only records that cannot be compared are refused."""
+        from bench import record
+        for failing in (1, 3):  # the floor's first records, the comparison's first records
+            calls, real = [], record.write
+
+            def write(*a, **kw):
+                calls.append(1)
+                if len(calls) == failing:
+                    raise ValueError("a defect")
+                return real(*a, **kw)
+
+            with self.subTest(failing), mock.patch.object(record, "write", write), \
+                    self.assertRaisesRegex(ValueError, "a defect"):
+                first(self, tasks=("t1",))
 
     def test_a_capped_floor_trial_is_a_result(self):
         """@ac(WF-103:AC-06)"""
