@@ -1,0 +1,50 @@
+Deliberate breaks of the code (scratch copy of 478d562's bench/), each run against the named AC files: 27 of 27 caught.
+The size limit's break survived at first; test_a_file_far_too_large was added for it.
+caught  floor.py    floor from lo only  (AC-01, AC-05)
+caught  floor.py    enough ignored in measure  (AC-06, AC-07)
+caught  floor.py    setup not in key  (AC-01, AC-03)
+caught  floor.py    machine not in key  (AC-01, AC-03)
+caught  floor.py    disagreeing hashes accepted  (AC-03)
+caught  floor.py    link followed  (AC-04)
+caught  floor.py    key not compared  (AC-04)
+caught  floor.py    bool accepted  (AC-04)
+caught  floor.py    negative accepted  (AC-04)
+caught  floor.py    credential stored  (AC-01)
+caught  floor.py    mismatch stored  (AC-03)
+caught  floor.py    setup not rechecked  (AC-03)
+caught  floor.py    unknown hash read  (AC-03)
+caught  floor.py    half-written left  (AC-04)
+caught  floor.py    check off  (AC-03)
+caught  ab.py       floor not applied  (AC-05, AC-06)
+caught  ab.py       floor trials at head  (AC-01)
+caught  ab.py       incomplete: unfinished ignored  (AC-06)
+caught  ab.py       incomplete: lost task ignored  (AC-06)
+caught  ab.py       floor outcomes unlisted  (AC-06)
+caught  ab.py       ab key not checked  (AC-03)
+caught  ab.py       floor run not refused  (AC-06)
+caught  ab.py       own budget for floor  (AC-06)
+caught  compare.py  null floor is 0  (AC-06)
+caught  compare.py  enough counts both sides  (AC-07)
+caught  floor.py    bounded read off  (AC-04)
+caught  ab.py       default floors folder  (AC-01)
+
+After the G2 reviews, on the fixed code: 19 more, all caught (the pipe's by a test that then never ends).
+caught  upper end only
+caught  no absolute value
+caught  lower end only
+caught  infinite floor kept
+caught  enough ignored in measure
+caught  hash not text accepted
+caught  measure more accepted
+caught  date format unchecked
+caught  file mode
+caught  link followed
+caught  too large read
+caught  setup not rechecked
+caught  unreadable code ends the run
+caught  another key accepted
+caught  reason order
+caught  any ValueError is a refusal
+caught  credential to every floor call
+caught  floor records outside the run folder
+caught  pipe waits
