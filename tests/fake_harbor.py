@@ -35,6 +35,10 @@ WF-102 additions:
   agent_started  false: no agent_execution, as when the environment never built
   exception_type  exception_info's type (default FakeError)
   linger.term  a file written when the lingering Harbor gets SIGTERM (it still does not stop)
+WF-103 additions:
+  task_checksum  every result.json has one: the outcome's ``checksum``, else the plan's "<task>:checksum",
+    else "sum-<task>"; null leaves it out
+  FAKE_HARBOR_VERSION  what `--version` prints (default 0.28.0)
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -120,7 +124,7 @@ def _nth_model_call():
 def main(argv):
     if argv == ["--version"]:
         _log_env("version")
-        print("0.28.0")
+        print(os.environ.get("FAKE_HARBOR_VERSION", "0.28.0"))
         return int(os.environ.get("FAKE_HARBOR_VERSION_EXIT", "0"))
     p = argparse.ArgumentParser()
     p.add_argument("verb")
@@ -183,6 +187,9 @@ def main(argv):
             "exception_traceback": "Traceback (most recent call last):\nFakeError: " + exc,
             "occurred_at": "2026-01-01T00:00:00"},
     }
+    checksum = outcome.get("checksum", plan.get(f"{task.name}:checksum", f"sum-{task.name}"))
+    if checksum is not None:
+        result["task_checksum"] = checksum
     if kwargs.get("mode") == "model":
         result["agent_result"] = {"cost_usd": outcome.get("cost", 0.5)}
         if outcome.get("agent_started", True):

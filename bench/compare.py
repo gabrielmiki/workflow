@@ -60,6 +60,7 @@ class Row:
     verdict: str
     n: int
     missing: int
+    enough: bool = True  # two values on each side: with fewer there is no verdict (WF-103)
 
 
 @dataclass(frozen=True)
@@ -121,17 +122,22 @@ def _verdict(lo: float, hi: float, floor: float, higher_is_better: bool) -> str:
     return "inconclusive"
 
 
-def _row(a: list[dict], b: list[dict], measure: str, floor: float) -> Row:
+def _row(a: list[dict], b: list[dict], measure: str, floor: float | None) -> Row:
+    """``floor`` None: not known, so no verdict."""
     va, vb = _values(a, measure), _values(b, measure)
     tasks = sorted(set(va) & set(vb))
     pairs = [(va[t], vb[t]) for t in tasks]
     n = sum(len(x) + len(y) for x, y in pairs)
     missing = len(a) + len(b) - n
     if not pairs:
-        return Row(measure, None, None, "inconclusive", 0, missing)
+        return Row(measure, None, None, "inconclusive", 0, missing, False)
     diff = _mean([_mean(y) - _mean(x) for x, y in pairs])
     lo, hi = _bootstrap(pairs, measure)
-    return Row(measure, diff, (lo, hi), _verdict(lo, hi, floor, measure in HIGHER_IS_BETTER), n, missing)
+    enough = min(sum(len(x) for x, _ in pairs), sum(len(y) for _, y in pairs)) >= 2
+    verdict = "inconclusive"
+    if enough and floor is not None:
+        verdict = _verdict(lo, hi, floor, measure in HIGHER_IS_BETTER)
+    return Row(measure, diff, (lo, hi), verdict, n, missing, enough)
 
 
 def _pass_rates(values: list[float] | None) -> tuple[float | None, int | str]:
@@ -165,9 +171,13 @@ def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
             raise FingerprintMismatch("task_hash", f"task {task}")
 
 
-def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float] | None = None, *,
+def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float | None] | None = None, *,
             unfinished: bool = False) -> Comparison:
     """Per measure: the paired per-task difference B − A, its interval and its verdict.
+
+    ``noise_floor``: a measure not in it has floor 0; one whose floor is None has no known floor, and
+    its verdict is *inconclusive*. So is that of a measure with fewer than two values on a side,
+    counting the tasks both sides have (WF-103).
 
     ``unfinished``: the run did not finish every trial it planned, and every trial feeds every
     measure, so every verdict is *inconclusive* (FR-91-15). The differences are still given.
@@ -233,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="compare.py", description=__doc__.splitlines()[0])
     parser.add_argument("a", help="version A's trial records (JSON Lines)")
     parser.add_argument("b", help="version B's trial records (JSON Lines)")
-    parser.add_argument("--noise-floor", help="JSON object, measure → floor; a measure not in it has floor 0")
+    parser.add_argument("--noise-floor", help="JSON object, measure → floor; a measure not in it has floor 0, a null one no verdict")
     parser.add_argument("--out", required=True, help="where to write the Markdown report")
     args = parser.parse_args(argv)
     try:

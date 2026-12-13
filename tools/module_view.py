@@ -56,7 +56,8 @@ REPO_TREE: list[tuple[str, str]] = [
                "task of the suite `tasks/` with Harbor (no model); `harness_trial.py` holds the steps "
                "of a trial that runs the real harness, `simulated_human.py` the human who answers its "
                "questions, `usage.py` counts and prices its tokens, `budget.py` says whether the run can afford "
-               "another trial, `record.py` builds a trial's record, `scrub.py` holds the credential "
+               "another trial, `floor.py` measures and keeps how far a version differs from itself, "
+               "`record.py` builds a trial's record, `scrub.py` holds the credential "
                "definitions and the results scrubber, and `fake_reviewer.py` the review a trial's harness gets; `harbor_agents/` holds the agents Harbor loads, the only code that "
                "imports `harbor`."),
     ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
