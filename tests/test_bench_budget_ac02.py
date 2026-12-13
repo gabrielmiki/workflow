@@ -37,6 +37,15 @@ class RunCap(unittest.TestCase):
         self.check([None, None, 1, 1], 4, 18, kept=[("t1", 1), ("t2", 1)])
         self.check([None, None, 2], 3, 18, kept=[("t1", 1)])
 
+    def test_a_negative_cost_counts_the_trial_cap(self):
+        """@ac(WF-102:AC-02)  It cannot make room for more trials."""
+        self.check([-50, 8, 2], 3, 18, kept=[("t1", 1)])
+
+    def test_a_decimal_sum_equal_to_the_cap_fits(self):
+        """@ac(WF-102:AC-02)  0.1 + 0.2 + 0.3 is a little over 0.6 in binary."""
+        self.check([0.1, 0.2, 0.05], 3, 0.35, "--trial-cap", "0.3", "--run-cap", "0.6", trial_cap=0.3, run_cap=0.6,
+                   kept=[("t1", 1)])
+
     def test_with_no_complete_pair_there_is_no_table(self):
         """@ac(WF-102:AC-02)"""
         w = self.check([7], 1, 7, "--run-cap", "10", run_cap=10)
