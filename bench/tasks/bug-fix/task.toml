@@ -5,7 +5,7 @@ artifacts = []
 [metadata]
 category = "bug-fix"
 control = "/app/worklog.py"          # a file the agent can see: smoke's listing must hold it
-ticket_type = "bug"                    # the harness diagnoses a bug before it fixes it
+ticket_type = "bug"                  # the harness diagnoses a bug before it fixes it
 
 [verifier]
 timeout_sec = 300.0

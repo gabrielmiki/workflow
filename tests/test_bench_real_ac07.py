@@ -20,10 +20,6 @@ from bench_real_support import ROOT, TASK, require_model
 EXTRA_COMMANDS = ["git remote", "git rev-parse", "git rebase", "git push", "python3 -m unittest"]
 
 
-def suite_size():
-    return sum(1 for p in (ROOT / "bench" / "tasks").iterdir() if (p / "task.toml").is_file())
-
-
 class TrialLimits(unittest.TestCase):
     def test_a_trial_has_time_for_a_ticket_cycle_and_harbor_outlasts_its_phases(self):
         """@ac(WF-126:AC-07)"""
@@ -156,12 +152,13 @@ class QuickRun(unittest.TestCase):
         with self.subTest("exit code"):
             self.assertEqual((run / "exit.txt").read_text().strip(), "0")
         tasks, repeats = ab.LEVELS["quick"]
-        n = min(tasks, suite_size()) * repeats
-        completed = []
+        completed, pairs = [], {}  # the run's own tasks: the suite may have grown since (WF-104)
         for side in ("a", "b"):
             records = [json.loads(ln) for ln in (run / side / "records.jsonl").read_text().splitlines() if ln.strip()]
             with self.subTest(side=side, clause="count"):
-                self.assertEqual(len(records), n, side)
+                pairs[side] = sorted((r["task"], r["repeat"]) for r in records)
+                self.assertEqual(len(set(pairs[side])), len(records), "a (task, repeat) twice")
+                self.assertTrue(1 <= len(records) <= tasks * repeats, len(records))
             completed += [r["measures"].get("completed") for r in records]
             for r in records:
                 for measure in ("cost_usd", "tokens"):
@@ -169,6 +166,8 @@ class QuickRun(unittest.TestCase):
                         value = r["measures"].get(measure)
                         self.assertIsInstance(value, (int, float), (side, measure))
                         self.assertGreater(value, 0, (side, measure))
+        with self.subTest("both sides ran the same tasks"):
+            self.assertEqual(pairs["a"], pairs["b"])
         with self.subTest("a trial completed the ticket"):  # else the run measured failed starts
             self.assertIn(True, completed)
         report = (run / "report.md").read_text()

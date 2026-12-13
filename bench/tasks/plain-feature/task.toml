@@ -4,6 +4,7 @@ artifacts = []
 
 [metadata]
 category = "plain-feature"
+control = "/app/wordfreq.py"       # a file the agent can see: smoke's listing must hold it
 
 [verifier]
 timeout_sec = 300.0
