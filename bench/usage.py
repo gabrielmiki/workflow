@@ -201,10 +201,10 @@ def _price(model: str, counts: dict) -> float:
     return sum(counts[k] * rates[k] for k in KINDS) / 1_000_000
 
 
-def summarize(texts) -> dict:
-    """See the module docstring. Claude Code writes a message once per content block, and a
-    resumed session may repeat earlier ones: a ``message.id`` counts once over all the texts,
-    each field at its largest."""
+def _read(texts) -> tuple[dict[str, dict], float, int]:
+    """``(counts per model, the cost of the priced ones, unreadable lines)``. Claude Code writes a
+    message once per content block, and a resumed session may repeat earlier ones: a
+    ``message.id`` counts once over all the texts, each field at its largest."""
     messages: dict[str, tuple] = {}
     skipped = 0
     for text in texts:
@@ -239,7 +239,18 @@ def summarize(texts) -> dict:
             entry[k] += counts[k]
         if name in PRICES:
             cost += _price(name, counts)
+    return models, cost, skipped
 
+
+def spent_at_least(texts) -> float:
+    """What the models with a price cost: a lower bound, for a cap. A model without one makes
+    ``summarize``'s cost missing, and must not switch the cap off with it."""
+    return _read(texts)[1]
+
+
+def summarize(texts) -> dict:
+    """See the module docstring."""
+    models, cost, skipped = _read(texts)
     result = {"models": models, **dict.fromkeys(TOTALS), "cost_missing": None, "skipped": skipped}
     if not models:
         result["cost_missing"] = "no usage was read"

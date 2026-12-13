@@ -383,21 +383,21 @@ class _Watch:
                 await asyncio.sleep(left)
                 continue
             await asyncio.sleep(min(COST_POLL, left))
-            cost = await self._cost()
-            if cost is not None and cost >= self._cost_cap:
+            if await self._cost() >= self._cost_cap:
                 self.cap(record_mod.BY_COST, self._cost_cap)
                 return
         self.cap(record_mod.BY_TIME, WORK_LIMIT)
 
-    async def _cost(self) -> float | None:
-        """The cost so far, or None when it cannot be read. The time limit does not wait for it."""
+    async def _cost(self) -> float:
+        """The least the trial has cost so far, 0 when that cannot be read. The time limit does not wait
+        for it, and no failure of a read ends the watch: it keeps both limits."""
         try:
             async with asyncio.timeout(min(USAGE_TIMEOUT, self._deadline - self._loop.time())):
                 texts, _, _ = await _read_transcripts(self._env)
                 # Off the event loop: a long session's transcripts take a while to parse.
-                return (await asyncio.to_thread(usage_mod.summarize, texts))["cost_usd"]
-        except TimeoutError:
-            return None
+                return await asyncio.to_thread(usage_mod.spent_at_least, texts)
+        except Exception:
+            return 0.0
 
     def cap(self, by: str, limit: float | None) -> None:
         """Caps the trial, unless it is capped already, and starts the stop."""

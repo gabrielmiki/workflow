@@ -4,7 +4,7 @@ import asyncio
 import shutil
 import subprocess
 import sys
-import tempfile
+import threading
 import time
 import types
 import unittest
@@ -14,7 +14,7 @@ from unittest import mock
 from bench_ab_support import TOKENS, aks, expected_report
 from bench_budget_support import (APPROVAL, CYCLE, HANG, MISSING, PERSONA, REASON, RESOLVE, RESUME, STATUS, STORE,
                                   ZERO, BudgetEnv, budget_mod, budget_trial, go, model_calls, pairs, report, the_run)
-from bench_real_support import PAUSE, TASK, Ctx, assistant, image, require_docker, text, trial_mod
+from bench_real_support import PAUSE, TASK, Ctx, assistant, doc, image, require_docker, text, trial_mod
 from bench_record_support import HARNESS, build, task, tmpdir, trial
 
 COST = {"by": "cost", "limit": 8.0}
@@ -28,7 +28,7 @@ class TheStop(unittest.TestCase):
         self.assertEqual(record["human"]["reason"], REASON)
         self.assertAlmostEqual(record["usage"]["cost_usd"], 8.0)
         after = env.log[env.stops()[0]:]
-        for marker in (CYCLE, PERSONA, RESUME, RESOLVE):
+        for marker in (CYCLE, PERSONA, RESUME, RESOLVE, STATUS, STORE):
             self.assertFalse([e for e in after if e[0] == "start" and marker in e[1]], marker)
         # The closing reads run once each, and only after the stop command has returned: its later
         # kills would end them.
@@ -55,11 +55,12 @@ class TheStop(unittest.TestCase):
         self.check_stopped(env, record)
         self.assertEqual(env.reads, 4)  # 7.99 stopped nothing: the three, and the closing one
         self.assertEqual(record["human"], ZERO)
+        self.assertIsNone(record["cycle_exit"])  # it did not end by itself
         self.assertEqual(env.started(PERSONA) + env.started(STATUS), [])
 
-    def capped_once_held(self, hold, store=APPROVAL + "\n" + PAUSE + "\n"):
+    def capped_once_held(self, hold, **kw):
         """The cost reaches the cap only once the exec ``hold`` runs."""
-        env = BudgetEnv([1.0], hold=hold, store=store)
+        env = BudgetEnv([1.0], hold=hold, store=APPROVAL + "\n" + PAUSE + "\n", **kw)
 
         async def rise():
             await env.holding.wait()
@@ -96,6 +97,36 @@ class TheStop(unittest.TestCase):
             with self.subTest(hold):
                 _, human = self.capped_once_held(hold)
                 self.assertEqual(human["answers"], [])
+
+    def test_an_exec_that_succeeds_after_the_cap_is_still_a_failed_one(self):
+        """@ac(WF-102:AC-01)  No answer is recorded after the stop."""
+        _, human = self.capped_once_held(RESOLVE, held_exit=0)
+        self.assertEqual(human["answers"], [])
+
+    def test_a_model_without_a_price_does_not_switch_the_cap_off(self):
+        """@ac(WF-102:AC-01)  The cost is then unknown, but what can be priced is already at the cap."""
+        mixed = doc(text(assistant("m1", output=800_000), assistant("m2", "claude-unknown-9", output=1)))
+        env = BudgetEnv([mixed], hold=CYCLE)
+        record = budget_trial(self, env)
+        self.assertEqual(record["capped"], COST)
+        self.assertIsNone(record["usage"]["cost_usd"])
+        self.assertEqual(record["usage"]["cost_missing"], "no price for: claude-unknown-9")
+
+    def test_a_cost_read_that_breaks_the_parser_does_not_switch_the_limits_off(self):
+        """@ac(WF-102:AC-01)"""
+        mod = budget_mod(self)
+        real, calls = mod.usage_mod.spent_at_least, []
+
+        def breaks_once(texts):
+            calls.append(1)
+            if len(calls) == 1:
+                raise RecursionError("a transcript no one thought of")
+            return real(texts)
+
+        env = BudgetEnv([8.0], hold=CYCLE)
+        with mock.patch.object(mod.usage_mod, "spent_at_least", breaks_once):
+            self.check_stopped(env, budget_trial(self, env))
+        self.assertEqual(len(calls), 2)
 
     def test_an_exec_that_ignores_the_stop_is_cancelled(self):
         """@ac(WF-102:AC-01)"""
@@ -274,7 +305,10 @@ class TheRealStop(unittest.TestCase):
             seen = [ln.strip() for ln in sh(listing).stdout.splitlines()]  # whole command lines
             time.sleep(0.2)
         self.assertLessEqual({"sleep 501", "sleep 502"}, set(seen))
+        late = threading.Timer(0.6, sh, ["sleep 504", "-d"])  # an exec that was just being started
+        late.start()
         self.assertEqual(sh(mod.STOP_COMMAND + spared).returncode, 0)
+        late.join()
         left = sh(listing)
         self.assertEqual(left.returncode, 0, "the container is gone")
         self.assertIn("sleep infinity", left.stdout)

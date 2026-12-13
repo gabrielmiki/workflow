@@ -36,16 +36,17 @@ def cost_doc(usd):
 
 class BudgetEnv(UsageEnv):
     """``costs``: the answer of each usage read in turn, the last one repeated: dollars, ``MISSING``,
-    ``HANG`` or an exception. ``hold``: the first exec holding this marker runs until the stop
-    command starts; with ``never`` it ignores the stop too. ``stop_takes``: the stop command's own
+    ``HANG``, an exception, or the command's whole output as a string. ``hold``: the first exec holding this marker runs until the stop
+    command starts, and then exits ``held_exit``; with ``never`` it ignores the stop too. ``stop_takes``: the stop command's own
     duration. An exec past its ``timeout_sec`` ends as Harbor's do, with a RuntimeError.
     ``log``: ``("start" | "end" | "cancelled" | "timeout", kind)``, with kind ``stop``, ``usage`` or the
     command: only an exec that returned has an ``end``."""
 
-    def __init__(self, costs=(0.0,), *, hold=None, never=False, stop_takes=0.05, store=PAUSE + "\n", script=()):
+    def __init__(self, costs=(0.0,), *, hold=None, never=False, stop_takes=0.05, store=PAUSE + "\n", script=(),
+                 held_exit=137):
         super().__init__(store=store, script=script)
         self.costs, self.reads = list(costs), 0
-        self.hold, self.never, self.stop_takes = hold, never, stop_takes
+        self.hold, self.never, self.stop_takes, self.held_exit = hold, never, stop_takes, held_exit
         self.stopped = asyncio.Event()
         self.holding = asyncio.Event()
         self.log, self.stop_command = [], None
@@ -84,7 +85,8 @@ class BudgetEnv(UsageEnv):
                 await asyncio.Event().wait()
             if isinstance(cost, Exception):
                 raise cost
-            return types.SimpleNamespace(return_code=0, stdout=doc() if cost is MISSING else cost_doc(cost),
+            return types.SimpleNamespace(return_code=0, stdout=cost if isinstance(cost, str) else doc() if cost is MISSING
+                                         else cost_doc(cost),
                                          stderr="")
         if self.hold and self.hold in command:
             hold, self.hold = self.hold, None
@@ -94,7 +96,7 @@ class BudgetEnv(UsageEnv):
             if self.never:
                 await asyncio.Event().wait()
             await self.stopped.wait()
-            return types.SimpleNamespace(return_code=137, stdout="", stderr=f"killed: {hold}")
+            return types.SimpleNamespace(return_code=self.held_exit, stdout="", stderr=f"ended: {hold}")
         return await super().exec(command, cwd=cwd, env=env, timeout_sec=timeout_sec)
 
     def started(self, marker):
