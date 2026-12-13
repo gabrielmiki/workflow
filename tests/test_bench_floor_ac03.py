@@ -77,6 +77,8 @@ class NotStored(unittest.TestCase):
     def test_a_hash_smoke_does_not_report(self):
         """@ac(WF-103:AC-03)"""
         self.check("a task's hash is not known", checks={"t1:checksum": None})
+        for value in (5, ""):  # not text
+            self.check("a task's hash is not known", checks={"t1:checksum": value})
         self.check("a task's hash is not known", checks={"t2:nop": {"reward": 0.0, "checksum": "another"}})
 
     def test_an_entry_with_an_unknown_hash_is_never_read(self):
@@ -95,6 +97,28 @@ class NotStored(unittest.TestCase):
         why = "its trials do not match the key"
         self.check(why, [{"model": "another-model"}] * 4)
         self.check(why, [{"checksum": "another"}] * 2)
+
+    def test_the_benchmarks_code_unreadable_after_the_floor_run(self):
+        """@ac(WF-103:AC-03)  The floor was paid for: the run goes on."""
+        mod = floor_mod(self)
+        with mock.patch.object(mod, "setup", side_effect=itertools.chain(["before"], itertools.repeat(OSError("gone")))):
+            self.check("its trials do not match the key")
+
+    def test_a_smoke_result_that_cannot_be_trusted(self):
+        """@ac(WF-103:AC-03)"""
+        mod = floor_mod(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp) / "smoke" / "oracle" / "job" / "trial"
+            trial.mkdir(parents=True)
+            (Path(tmp) / "r.json").write_text('{"task_checksum": "x"}')
+            (trial / "result.json").write_text('{"task_checksum": "x"}')
+            self.assertEqual(mod.task_hash(Path(tmp) / "smoke"), "x")
+            for other in ('{"task_checksum": ["x"]}', '["x"]', "not JSON", "[" * 100_000):
+                (trial / "result.json").write_text(other)
+                self.assertIsNone(mod.task_hash(Path(tmp) / "smoke"), other[:20])
+            (trial / "result.json").unlink()
+            (trial / "result.json").symlink_to(Path(tmp) / "r.json")
+            self.assertIsNone(mod.task_hash(Path(tmp) / "smoke"))
 
     def test_the_benchmark_edited_during_the_floor_run(self):
         """@ac(WF-103:AC-03)"""
