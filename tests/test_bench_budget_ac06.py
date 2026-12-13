@@ -1,5 +1,6 @@
 """WF-102 AC-06: a trial that runs out of time counts as not completed."""
 
+import asyncio
 import json
 import os
 import tempfile
@@ -47,6 +48,22 @@ class TimeLimit(unittest.TestCase):
         env, _ = self.check(CYCLE, cost_cap=None)
         self.assertEqual(env.reads, 1)
 
+    def test_the_setup_counts_in_the_limit(self):
+        """@ac(WF-102:AC-06)  The limit is from the start of the trial, as Harbor's is."""
+        env = BudgetEnv([1.0], hold=CYCLE)
+        real, at = env.answer, {}
+
+        async def slow(kind, *a):
+            at.setdefault("cycle" if CYCLE in kind else kind, time.monotonic())
+            if "install.py" in kind:
+                await asyncio.sleep(2)
+            return await real(kind, *a)
+
+        env.answer = slow
+        record = budget_trial(self, env, work_limit=LIMIT)
+        self.assertEqual(record["capped"], {"by": "time", "limit": LIMIT})
+        self.assertLess(at["stop"] - at["cycle"], LIMIT - 1.9)
+
     def test_a_cost_read_that_hangs_does_not_delay_the_limit(self):
         """@ac(WF-102:AC-06)"""
         env = BudgetEnv([1.0, HANG, 1.0], hold=CYCLE)
@@ -69,6 +86,8 @@ class TheCyclesOwnTimeout(unittest.TestCase):
         self.assertEqual(record["human"], ZERO)
         self.assertEqual(env.started(PERSONA) + env.started(RESUME) + env.started(STATUS), [])
         self.assertIsNone(record["error"])
+        self.assertEqual(len(env.stops()), 1, "what the cycle left was not stopped")
+        self.assertGreater(env.started("test -f")[0], env.log.index(("end", "stop")))
 
 
 class HarborCancels(unittest.TestCase):
@@ -98,6 +117,18 @@ class HarborCancels(unittest.TestCase):
         """@ac(WF-102:AC-06)"""
         env = BudgetEnv([8.0], hold=CYCLE, never=True, stop_takes=0.5)
         record = cancelled_trial(self, env, when=env.stopped, stop_wait=2.0)
+        self.check(env, record, {"by": "cost", "limit": 8.0})
+
+    def test_while_the_watch_closes_the_closing_reads_still_run(self):
+        """@ac(WF-102:AC-06)  The exec has ended, the stop has not: the trial waits only for it."""
+        env = BudgetEnv([8.0], hold=CYCLE, stop_takes=0.6)
+
+        class Later:
+            async def wait(self):
+                await env.stopped.wait()
+                await asyncio.sleep(0.2)
+
+        record = cancelled_trial(self, env, when=Later(), stop_wait=2.0)
         self.check(env, record, {"by": "cost", "limit": 8.0})
 
     def test_the_record_of_a_trial_harbor_timed_out(self):
@@ -132,11 +163,12 @@ class TheLimitsNest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             suite = make_suite(tmp / "suite")
-            (tmp / "plan.json").write_text(json.dumps({"plain-feature:oracle": {"sleep": 30}}))
+            agents = {"oracle": "oracle", "nop": "nop", "hidden": smoke.LIST_AGENT, "harness": smoke.HARNESS_AGENT}
+            (tmp / "plan.json").write_text(json.dumps({f"plain-feature:{a}": {"sleep": 30} for a in agents.values()}))
             env = dict(os.environ, FAKE_HARBOR_PLAN=str(tmp / "plan.json"))
-            with mock.patch.object(smoke, "SMOKE_TIMEOUT", 3):
+            with mock.patch.object(smoke, "SMOKE_TIMEOUT", 1):
                 lines = smoke.check(suite / "plain-feature", tmp / "jobs", FAKE_HARBOR, env=env)
-        self.assertEqual(lines, ["plain-feature: oracle: harbor timed out after 3 s"])
+        self.assertEqual(lines, [f"plain-feature: {name}: harbor timed out after 1 s" for name in agents])
 
 
 if __name__ == "__main__":

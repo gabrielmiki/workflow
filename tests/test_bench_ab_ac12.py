@@ -31,7 +31,7 @@ class FailedTrial(unittest.TestCase):
             f"t1:model:{base}": {"exception": "boom", "exception_type": "AgentTimeoutError", "reward": None},
             f"t2:model:{head}": {"no_result": True}})
         self.assertNotIn("boom", out)  # no Harbor error text is printed
-        self.assertNotIn("FakeError", out)
+        self.assertNotIn("AgentTimeoutError", out)
         for line in out.splitlines():
             self.assertTrue(not line.strip() or LINE.match(line) or line.startswith("report: "), line)
         lines = [line for line in out.splitlines() if LINE.match(line)]
