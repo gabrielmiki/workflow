@@ -312,8 +312,8 @@ def _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets) -> Noi
     if why is not None:
         print(f"ab: the stored noise floor {floor.path(folder, key)} is ignored: {why}", file=sys.stderr)
     outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.base}, run_dir, environ, spend, "floor ")
+    a, b = _records(args, ready, run_dir / "floor", outcomes, environ)
     try:
-        a, b = _records(args, ready, run_dir / "floor", outcomes, environ)
         computed = floor.measure(a, b, now().strftime(floor.DATE))
     except (compare.FingerprintMismatch, ValueError) as e:
         raise Refused(f"the noise floor: {e}") from e
@@ -396,9 +396,12 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             noise = _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets)
             outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend)
             a, b = _records(args, ready, run_dir, outcomes, environ)
-            floor.check(noise.key, a + b, secrets)
-            text = _report(args, ready, a, b, noise, outcomes, spend)
-        except (Refused, compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
+            try:
+                floor.check(noise.key, a + b, secrets)
+                text = _report(args, ready, a, b, noise, outcomes, spend)
+            except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure
+                raise Refused(str(e)) from e
+        except Refused as e:
             print(f"ab: refused: {e}", file=sys.stderr)
             code = 2
         else:

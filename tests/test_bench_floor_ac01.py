@@ -7,8 +7,9 @@ import subprocess
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, MODEL, TOKENS, ab_mod, aks, argv, model_calls, opt, rev, run, the_run, world
+from bench_ab_support import GIT, MODEL, TOKENS, ab_mod, aks, argv, env_records, model_calls, opt, rev, run, the_run, world
 from bench_floor_support import FLOOR, QUICK, again, costs, entries, entry, first, floor_line, floor_mod, last_report, verdict, warnings
+from bench_support import record_set
 from bench import record, smoke
 
 TOKEN = "sk-ant-oat01-" + "A1b2C3d4" * 4
@@ -40,6 +41,25 @@ class Stored(unittest.TestCase):
                           "floor 03 b t2 r1: reward 1.0", "floor 04 a t2 r1: reward 1.0"])
         for side in ("a", "b"):
             self.assertTrue((the_run(self, w) / "floor" / side / "records.jsonl").is_file(), side)
+
+    def test_the_floor_is_the_larger_end_also_when_it_is_the_lower_one(self):
+        """@ac(WF-103:AC-01)  The interval is [-0.40, -0.10]."""
+        w, code, _, err, _ = first(self, costs(0.50, 0.10, 0.40, 0.50))
+        self.assertEqual(code, 0, err)
+        self.assertAlmostEqual(entry(self, w)[1]["floor"]["cost_usd"], 0.40)
+
+    def test_a_floor_too_large_to_be_a_number_is_none(self):
+        """@ac(WF-103:AC-01)  An agent writes some of the measures: they cannot make the entry unreadable."""
+        mod = floor_mod(self)
+        a = record_set("A", cost_usd=lambda task, _: -1.7e308 if task == "t1" else 0.0)
+        b = record_set("A", cost_usd=lambda task, _: 1.7e308 if task == "t1" else 0.0)
+        self.assertIsNone(mod.measure(a, b, "2026-01-02T03:04:05Z").values["cost_usd"])
+
+    def test_the_stored_file_is_readable_by_others(self):
+        """@ac(WF-103:AC-01)"""
+        w, code, _, err, _ = first(self, tasks=("t1",))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(entry(self, w)[0].stat().st_mode & 0o777, 0o644)
 
     def test_the_key_holds_everything_that_shapes_a_trial(self):
         """@ac(WF-103:AC-01)"""
@@ -101,6 +121,35 @@ class Interrupted(unittest.TestCase):
     def test_during_the_floor_run_nothing_is_stored(self):
         """@ac(WF-103:AC-01)"""
         self.assertEqual(entries(self.stop_at(FLOOR[3])), [])
+
+
+class Credential(unittest.TestCase):
+    def check(self, code_wanted, outcomes):
+        """The floor trials get the run's credential only, and what they echo is scrubbed."""
+        floor_mod(self)
+        w = world(self, tasks=("t1",))
+        w.environ["FAKE_HARBOR_ECHO"] = "1"
+        code, out, err, jobs = again(self, w, outcomes)
+        self.assertEqual(code, code_wanted, err)
+        given = [r["vars"] for r in env_records(w) if r["mode"] == "model"]
+        self.assertEqual(given, [{**dict.fromkeys(TOKENS), "CLAUDE_CODE_OAUTH_TOKEN": TOKENS["CLAUDE_CODE_OAUTH_TOKEN"]}]
+                         * len(jobs))
+        echoed = [p for p in the_run(self, w).rglob("echo.txt") if "floor-" in str(p)]
+        self.assertEqual(len(echoed), 2)
+        for value in TOKENS.values():
+            self.assertNotIn(value, out + err)
+            for path in [*w.results.rglob("*"), *w.floors.rglob("*")]:
+                self.assertNotIn(value, path.name)
+                if path.is_file():
+                    self.assertNotIn(value.encode(), path.read_bytes(), path)
+
+    def test_after_a_run(self):
+        """@ac(WF-103:AC-01)"""
+        self.check(0, [])
+
+    def test_after_a_floor_run_that_is_refused(self):
+        """@ac(WF-103:AC-01)"""
+        self.check(2, [{"model": "another-model"}])
 
 
 class NotStored(unittest.TestCase):

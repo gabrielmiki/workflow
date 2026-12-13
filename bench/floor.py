@@ -11,7 +11,8 @@ hashes the benchmark's own code, this file too (it decides what a floor is).
 One file per key, ``<base sha7>-<first 12 of the key's sha256>.json``:
 ``{"key": {…}, "computed_at": "<UTC>", "pairs": <int>, "floor": {<measure>: <number> | null}}``.
 ``load`` trusts nothing in it, and ``store`` writes no entry that holds a credential. The files are
-outside the run folder, so the run's own scrub does not reach them.
+outside the run folder, so the run's own scrub does not reach them. Some measures are counts the
+trial's agent wrote: a floor that looks implausible in a report is removed by deleting its file.
 
 ``task_hash`` relies on the folders ``smoke.check`` writes: ``<task>/<check>/<job>/<trial>/result.json``.
 
@@ -24,6 +25,7 @@ import datetime
 import errno
 import hashlib
 import json
+import math
 import os
 import stat
 import sys
@@ -37,7 +39,7 @@ BENCH = Path(__file__).resolve().parent
 # They decide which trials run, not what happens in one.
 NOT_SETUP = frozenset({"ab.py", "budget.py"})
 DATE = "%Y-%m-%dT%H:%M:%SZ"
-MAX_READ = 1024 * 1024  # an entry is a few KB
+MAX_READ = 1024 * 1024  # an entry is a few KB, and so is a smoke trial's result.json
 
 # Why a floor is not stored, in the report's words.
 INCOMPLETE = "the floor run is incomplete"
@@ -69,12 +71,12 @@ def task_hash(smoke_folder) -> str | None:
     """The task's hash as every smoke trial of it reports it; None when one does not, or they differ."""
     found = set()
     for path in Path(smoke_folder).glob("*/*/*/result.json"):
-        try:
-            found.add(json.loads(path.read_text()).get("task_checksum"))
-        except (OSError, ValueError, AttributeError, TypeError, RecursionError):  # TypeError: not hashable
+        result, _ = _json(path)
+        value = result.get("task_checksum") if result else None
+        if not isinstance(value, str) or not value:
             return None
-    value = found.pop() if len(found) == 1 else None
-    return value if isinstance(value, str) and value else None
+        found.add(value)
+    return found.pop() if len(found) == 1 else None
 
 
 def key(*, base: str, model: str, harbor_version: str, machine: str, tasks: dict[str, str | None],
@@ -91,9 +93,10 @@ def path(folder, key: dict) -> Path:
 
 def measure(a: list[dict], b: list[dict], computed_at: str) -> Floor:
     """The floor of the base's records against its own. Raises what ``compare.compare`` raises."""
-    rows = {row.measure: row for row in compare.compare(a, b).rows}
-    values = {name: max(map(abs, rows[name].ci)) if name in rows and rows[name].enough else None
-              for name in record.MEASURES}
+    values = dict.fromkeys(record.MEASURES)
+    for row in compare.compare(a, b).rows:
+        if row.enough and all(map(math.isfinite, row.ci)):
+            values[row.measure] = max(map(abs, row.ci))
     return Floor(values, len(a), computed_at)
 
 
@@ -112,36 +115,41 @@ def check(key: dict, records: list[dict], secrets: list[str]) -> None:
             raise compare.FingerprintMismatch("task_hash", f"task {r['task']} changed since the smoke check")
 
 
-def load(folder, key: dict) -> tuple[Floor | None, str | None]:
-    """The stored floor of ``key``; or None and why the file there is ignored; or two Nones without one.
-    The reason never repeats the file's content."""
-    if None in key["tasks"].values():
-        return None, None
+def _json(path: Path) -> tuple[dict | None, str | None]:
+    """The JSON object in the file at ``path``, or None and why not (None for no file). It follows no
+    link, waits for no writer and reads at most ``MAX_READ``."""
     try:
-        fd = os.open(path(folder, key), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except (FileNotFoundError, NotADirectoryError):
         return None, None
     except OSError as e:
         return None, "it is a link" if e.errno == errno.ELOOP else f"it cannot be read ({type(e).__name__})"
     try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None, "it is not a file"
         with os.fdopen(fd, "rb", closefd=False) as f:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                return None, "it is not a file"
             data = f.read(MAX_READ + 1)
         if len(data) > MAX_READ:
             return None, "it is too large"
-        entry = json.loads(data.decode("utf-8"))
+        value = json.loads(data.decode("utf-8"))
     except OSError as e:
         return None, f"it cannot be read ({type(e).__name__})"
     except (ValueError, RecursionError):  # not UTF-8, not JSON, a number or nesting too large
         return None, "it is not JSON"
     finally:
         os.close(fd)
-    return _entry(entry, key)
+    return (value, None) if isinstance(value, dict) else (None, "it is not a JSON object")
 
 
-def _entry(entry, key: dict) -> tuple[Floor | None, str | None]:
-    if not isinstance(entry, dict) or entry.get("key") != key:
+def load(folder, key: dict) -> tuple[Floor | None, str | None]:
+    """The stored floor of ``key``; or None and why the file there is ignored; or two Nones without one.
+    The reason never repeats the file's content."""
+    if None in key["tasks"].values():
+        return None, None
+    entry, why = _json(path(folder, key))
+    if entry is None:
+        return None, why
+    if entry.get("key") != key:
         return None, "it is not an entry of this key"
     values, pairs, date = entry.get("floor"), entry.get("pairs"), entry.get("computed_at")
     if not isinstance(values, dict) or set(values) != set(record.MEASURES) or not all(map(_is_floor, values.values())):
@@ -167,14 +175,15 @@ def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dic
     if None in key["tasks"].values():
         return NO_HASH
     data = (json.dumps({"key": key, "computed_at": floor.computed_at, "pairs": floor.pairs, "floor": floor.values},
-                       indent=2) + "\n").encode()
+                       indent=2, allow_nan=False) + "\n").encode()
     if scrub.redact(data, secrets) != data:
         return CREDENTIAL
     try:
         check(key, records, secrets)
-    except compare.FingerprintMismatch:
+        same = setup() == key["setup"]
+    except (compare.FingerprintMismatch, OSError):
         return MISMATCH
-    if setup() != key["setup"]:  # edited while the trials ran
+    if not same:  # the benchmark was edited while the trials ran
         return MISMATCH
     target = path(folder, key)
     try:
