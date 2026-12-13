@@ -1,6 +1,6 @@
 """The steps of one harness trial (WF-98, FR-91-02): install the harness at a ref, apply the task's
-config, write the ticket, then run the cycle or, in no-model mode, the preflight and the task's
-reference solution.
+config, write the ticket, then run the cycle or, in no-model mode, the preflight, a listing of the
+container (``<logs_dir>/files.txt``, WF-104) and the task's reference solution.
 
 Stdlib only; it never imports ``harbor``. ``env`` is anything with Harbor's environment methods
 ``exec(command, cwd=, env=)``, ``upload_file(src, dst)`` and ``upload_dir(src, dst)``: the agent
@@ -73,6 +73,8 @@ REVIEWER = ROOT / "bench" / "fake_reviewer.py"
 REVIEWER_TARGET = "/opt/bench/fake_reviewer.py"
 CONFIG_TARGET = "/opt/bench/harness.toml"
 SOLUTION_TARGET = "/solution"
+#: Prints every path of the container: what the agent could see (smoke judges it).
+LIST_COMMAND = r"find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -print"
 MODES = ("model", "no-model")
 MAX_TURNS = 250  # h cycle's default turn cap, kept by every resume
 COST_POLL = 15  # seconds between two reads of the trial's cost
@@ -598,6 +600,9 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     _record(logs_dir, record)
     if result.return_code != 0:
         raise StepError(f"preflight: exit {result.return_code}{_tail(result)}")
+    # What an agent would see here: the same setup as a model trial's, before the solution comes.
+    listed = await _step(env, "list", LIST_COMMAND)
+    _write(logs_dir, "files.txt", (listed.stdout or "").encode())
     await env.upload_dir(task_dir / "solution", SOLUTION_TARGET)
     await _step(env, "solve", f"bash {SOLUTION_TARGET}/solve.sh")
     return record

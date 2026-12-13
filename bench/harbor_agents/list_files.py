@@ -6,7 +6,7 @@ smoke can check that the hidden tests are not there before the verifier runs.
 
 from harbor.agents.base import BaseAgent
 
-FIND = r"find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -print"
+from bench.harness_trial import LIST_COMMAND
 
 
 class ListFiles(BaseAgent):
@@ -21,5 +21,5 @@ class ListFiles(BaseAgent):
         pass
 
     async def run(self, instruction, environment, context):
-        result = await environment.exec(FIND)
+        result = await environment.exec(LIST_COMMAND)
         (self.logs_dir / "files.txt").write_text(result.stdout or "")
