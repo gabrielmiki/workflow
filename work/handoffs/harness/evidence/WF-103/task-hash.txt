@@ -1,0 +1,11 @@
+Is a task's hash known before the first paid trial? (2026-12-13, read from WF-102's real run at 6998492; nothing was run.)
+result.json's task_checksum, per trial of the run folder 20261213T102833Z-81c0fc0-6998492:
+
+smoke oracle   548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad   no model
+smoke nop      548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad   no model
+smoke hidden   548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad   no model
+smoke harness  548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad   no model
+01 a r1        548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad   claude-sonnet-5-5
+
+Yes: every run's smoke, which is free, reports the hash the paid trials will record.
+real smoke folder -> 548ca7f536d4632b801d4ac5d980ab8b0060560b272bde2e31cac968814451ad
