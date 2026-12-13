@@ -1,0 +1,17 @@
+Harbor 0.28.0 (uvx --from harbor==0.28.0), harbor/trial/errors.py: the timeout classes
+class AgentSetupTimeoutError(asyncio.TimeoutError):
+class AgentTimeoutError(asyncio.TimeoutError):
+class VerifierTimeoutError(asyncio.TimeoutError):
+class EnvironmentStartTimeoutError(asyncio.TimeoutError):
+
+harbor/trial/trial.py 629-633: any other exception of a trial becomes its exception_info
+        except Exception as exc:
+            self.logger.debug(f"Trial {self.config.trial_name} failed: {exc}")
+            self._record_exception(exc)
+            await self._close_bridge()
+            await self._recover_outputs()
+
+harbor/trial/trial.py 730: agent_execution is set only when the agent phase starts
+        target.agent_execution = TimingInfo(started_at=self._now())
+
+harbor/environments/docker/docker.py: an exec past its timeout ends the docker client only (see ../WF-126/harbor-exec-timeout.txt); what it started in the container goes on.

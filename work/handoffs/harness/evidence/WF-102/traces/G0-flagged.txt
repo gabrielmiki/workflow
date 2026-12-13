@@ -1,0 +1,313 @@
+{
+  "ac_map": {
+    "AC-01": [
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 44
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 52
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 81
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 88
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 94
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 101
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 120
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 130
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 142
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 158
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 164
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 171
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 183
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 190
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 201
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 214
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 251
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 295
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 318
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 330
+      },
+      {
+        "file": "tests/test_bench_budget_ac01.py",
+        "line": 340
+      }
+    ],
+    "AC-02": [
+      {
+        "file": "tests/test_bench_budget_ac02.py",
+        "line": 24
+      },
+      {
+        "file": "tests/test_bench_budget_ac02.py",
+        "line": 32
+      },
+      {
+        "file": "tests/test_bench_budget_ac02.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_budget_ac02.py",
+        "line": 41
+      },
+      {
+        "file": "tests/test_bench_budget_ac02.py",
+        "line": 48
+      }
+    ],
+    "AC-03": [
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 16
+      },
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 36
+      },
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 42
+      },
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 49
+      },
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 56
+      },
+      {
+        "file": "tests/test_bench_budget_ac03.py",
+        "line": 68
+      }
+    ],
+    "AC-04": [
+      {
+        "file": "tests/test_bench_budget_ac04.py",
+        "line": 13
+      },
+      {
+        "file": "tests/test_bench_budget_ac04.py",
+        "line": 25
+      }
+    ],
+    "AC-05": [
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 19
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 23
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 28
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 45
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 52
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 56
+      },
+      {
+        "file": "tests/test_bench_budget_ac05.py",
+        "line": 60
+      }
+    ],
+    "AC-06": [
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 33
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 39
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 46
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 51
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 62
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 91
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 98
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 104
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 115
+      },
+      {
+        "file": "tests/test_bench_budget_ac06.py",
+        "line": 130
+      }
+    ],
+    "AC-07": [
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 46
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 54
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 61
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 69
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 95
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 100
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 105
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 112
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 120
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 145
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 157
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 165
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 188
+      },
+      {
+        "file": "tests/test_bench_budget_ac07.py",
+        "line": 195
+      }
+    ],
+    "AC-08": [
+      {
+        "file": "tests/test_bench_budget_ac08.py",
+        "line": 16
+      }
+    ],
+    "AC-09": [
+      {
+        "file": "tests/test_bench_budget_ac09.py",
+        "line": 28
+      }
+    ]
+  },
+  "declared": [
+    "AC-01",
+    "AC-02",
+    "AC-03",
+    "AC-04",
+    "AC-05",
+    "AC-06",
+    "AC-07",
+    "AC-08",
+    "AC-09"
+  ],
+  "expect": "green",
+  "gate": "G0",
+  "mode": "tdd",
+  "no_tests": false,
+  "ok": true,
+  "run_exit": 0,
+  "run_log": ".harness/run/logs/20261213T113330492519-G0.log",
+  "run_tail": "--- tail ---\nOK\n----------------------------------------------------------------------\nRan 1 test in 0.001s\nOK",
+  "ticket": "WF-102",
+  "undeclared": [],
+  "unnamespaced": [],
+  "untested": []
+}

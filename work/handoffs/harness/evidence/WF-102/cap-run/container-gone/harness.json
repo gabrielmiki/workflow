@@ -1,0 +1,33 @@
+{
+  "ref": "81c0fc0d94e022eb39a416795b2ac5b7da9f138e",
+  "commit": "81c0fc0d94e022eb39a416795b2ac5b7da9f138e",
+  "harness_tree": "3d2d88fddeba174e9f9a7527952bdaa57ef73d4e",
+  "mode": "model",
+  "preflight_exit": null,
+  "cycle_exit": null,
+  "capped": {
+    "by": "cost",
+    "limit": 0.5
+  },
+  "human": {
+    "rounds": 0,
+    "scripted": 0,
+    "persona": 0,
+    "answers": [],
+    "completed": false,
+    "reason": "stopped at its cap"
+  },
+  "usage": {
+    "models": {},
+    "cost_usd": null,
+    "n_input_tokens": null,
+    "n_cache_tokens": null,
+    "n_output_tokens": null,
+    "cost_missing": "no usage was read",
+    "skipped": 0,
+    "skipped_files": [],
+    "prices_as_of": "2026-12-11",
+    "error": "the transcripts could not be read: the reader failed"
+  },
+  "error": null
+}
