@@ -1,0 +1,1 @@
+Head 6998492, real Harbor and Docker, claude replaced by the stand-in of tests/test_bench_budget_ac01.py (STUB): no model, no cost. Same command and caps as AC-09, so test_bench_budget_ac09.py passes on it; it is a rehearsal, not AC-09's proof.

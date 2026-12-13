@@ -1,0 +1,13 @@
+2026-12-12, the plain-feature image (python:3.12-slim, Claude Code 2.1.346), a throwaway container.
+Question: what stops everything a trial started in its container, and leaves the container up?
+
+Running before (one process in a session of its own, one whose shell ignores SIGTERM):
+  sleep infinity                                   (the container's PID 1)
+  sleep 500                                        (setsid)
+  bash -c setsid sleep 500 & trap "" TERM; sleep 600; sleep 601
+  sleep 600
+
+  docker exec <c> bash -c "exec python3 -I -c 'import os, signal; os.kill(-1, signal.SIGKILL)'"
+  exit 0   (kill(-1) reaches every process but PID 1 and the caller; `exec` leaves no shell of ours to kill)
+
+Running after: sleep infinity. The container is still up (State.Running = true).

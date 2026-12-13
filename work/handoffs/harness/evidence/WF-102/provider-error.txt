@@ -1,0 +1,16 @@
+2026-12-12, Claude Code 2.1.346 in the plain-feature image, with made-up credentials (no cost).
+Question: how does a transcript show that the provider failed? Last assistant record of the session, claude's exit code:
+
+== key (a made-up API key): claude exit 1
+{"type": "assistant", "isSidechain": false, "isApiErrorMessage": true, "error": "authentication_failed", "apiErrorStatus": 401, "message.model": "<synthetic>", "text": "Invalid API key · Fix external API key"}
+has timestamp: True | 'system' api_error records before it (retries): 0
+
+== token (a made-up OAuth token): claude exit 1
+{"type": "assistant", "isSidechain": false, "isApiErrorMessage": true, "error": "authentication_failed", "apiErrorStatus": 401, "message.model": "<synthetic>", "text": "Failed to authenticate. API Error: 401 OAuth access token is invalid."}
+has timestamp: True | 'system' api_error records before it (retries): 2
+
+== net (docker --network none): claude exit 1
+{"type": "assistant", "isSidechain": false, "isApiErrorMessage": true, "error": "server_error", "apiErrorStatus": null, "message.model": "<synthetic>", "text": "API Error: Can't reach the API server — check your internet or DNS (EAI_AGAIN)"}
+has timestamp: True | 'system' api_error records before it (retries): 10
+
+Exit code 1 alone is ambiguous: h cycle also returns 1 for a failed preflight (its docstring). claude's exit code at its turn cap was not measured.

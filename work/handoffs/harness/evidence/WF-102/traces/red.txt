@@ -1,0 +1,127 @@
+BENCH_TRIALS=1 BENCH_REQUIRE_DOCKER=1 BENCH_REQUIRE_MODEL=1 h trace WF-102 --expect red: exit 0
+== test_bench_budget_ac01
+FAIL: test_the_agent_passes_the_cost_cap_as_a_number (test_bench_budget_ac01.TheAgent.test_the_agent_passes_the_cost_cap_as_a_number) [{'cost_cap': 8.0}]
+FAIL: test_the_agent_passes_the_cost_cap_as_a_number (test_bench_budget_ac01.TheAgent.test_the_agent_passes_the_cost_cap_as_a_number) [{'cost_cap': '8.0'}]
+FAIL: test_the_agent_passes_the_cost_cap_as_a_number (test_bench_budget_ac01.TheAgent.test_the_agent_passes_the_cost_cap_as_a_number) [{'cost_cap': 4}]
+FAIL: test_the_agent_passes_the_cost_cap_as_a_number (test_bench_budget_ac01.TheAgent.test_the_agent_passes_the_cost_cap_as_a_number) [{}]
+FAIL: test_the_stop_command_ends_every_process_and_leaves_the_container_up (test_bench_budget_ac01.TheRealStop.test_the_stop_command_ends_every_process_and_leaves_the_container_up)
+FAIL: test_a_capped_trial_neither_passed_nor_completed_and_keeps_its_cost (test_bench_budget_ac01.TheRecord.test_a_capped_trial_neither_passed_nor_completed_and_keeps_its_cost) [cost]
+FAIL: test_a_capped_trial_neither_passed_nor_completed_and_keeps_its_cost (test_bench_budget_ac01.TheRecord.test_a_capped_trial_neither_passed_nor_completed_and_keeps_its_cost) [time]
+FAIL: test_a_trial_that_was_not_capped_says_so (test_bench_budget_ac01.TheRecord.test_a_trial_that_was_not_capped_says_so)
+FAIL: test_a_capped_trial_stays_in_the_statistics_and_is_listed (test_bench_budget_ac01.TheReport.test_a_capped_trial_stays_in_the_statistics_and_is_listed)
+FAIL: test_a_cost_first_seen_by_the_closing_read_caps_nothing (test_bench_budget_ac01.TheStop.test_a_cost_first_seen_by_the_closing_read_caps_nothing)
+FAIL: test_a_stop_command_that_hangs_is_given_up_after_stop_wait (test_bench_budget_ac01.TheStop.test_a_stop_command_that_hangs_is_given_up_after_stop_wait)
+FAIL: test_a_trial_that_had_completed_is_not_capped (test_bench_budget_ac01.TheStop.test_a_trial_that_had_completed_is_not_capped)
+FAIL: test_an_exec_that_ignores_the_stop_is_cancelled (test_bench_budget_ac01.TheStop.test_an_exec_that_ignores_the_stop_is_cancelled)
+FAIL: test_an_unreadable_cost_stops_nothing_and_is_read_again (test_bench_budget_ac01.TheStop.test_an_unreadable_cost_stops_nothing_and_is_read_again)
+FAIL: test_at_the_cap_during_a_persona_call_the_answers_given_are_kept (test_bench_budget_ac01.TheStop.test_at_the_cap_during_a_persona_call_the_answers_given_are_kept)
+FAIL: test_at_the_cap_during_a_resume_the_answers_given_are_kept (test_bench_budget_ac01.TheStop.test_at_the_cap_during_a_resume_the_answers_given_are_kept)
+FAIL: test_at_the_cap_during_the_cycle (test_bench_budget_ac01.TheStop.test_at_the_cap_during_the_cycle)
+FAIL: test_at_the_cap_during_the_simulated_humans_own_execs (test_bench_budget_ac01.TheStop.test_at_the_cap_during_the_simulated_humans_own_execs) [state show]
+FAIL: test_at_the_cap_during_the_simulated_humans_own_execs (test_bench_budget_ac01.TheStop.test_at_the_cap_during_the_simulated_humans_own_execs) [cat work/signals/signals.jsonl]
+FAIL: test_at_the_cap_during_the_simulated_humans_own_execs (test_bench_budget_ac01.TheStop.test_at_the_cap_during_the_simulated_humans_own_execs) [signal resolve]
+FAIL: test_no_model_mode_writes_the_same_harness_json_as_before (test_bench_budget_ac01.TheStop.test_no_model_mode_writes_the_same_harness_json_as_before)
+FAIL: test_the_stop_and_the_cost_reads_get_no_credential (test_bench_budget_ac01.TheStop.test_the_stop_and_the_cost_reads_get_no_credential)
+FAIL: test_under_the_cap_nothing_is_stopped (test_bench_budget_ac01.TheStop.test_under_the_cap_nothing_is_stopped)
+FAIL: test_without_a_cost_cap_no_cost_is_read_while_it_runs (test_bench_budget_ac01.TheStop.test_without_a_cost_cap_no_cost_is_read_while_it_runs)
+Ran 18 tests in 1.144s
+FAILED (failures=24)
+== test_bench_budget_ac02
+FAIL: test_a_missing_cost_counts_the_trial_cap (test_bench_budget_ac02.RunCap.test_a_missing_cost_counts_the_trial_cap)
+FAIL: test_the_next_trial_could_cross_the_cap (test_bench_budget_ac02.RunCap.test_the_next_trial_could_cross_the_cap)
+FAIL: test_with_no_complete_pair_there_is_no_table (test_bench_budget_ac02.RunCap.test_with_no_complete_pair_there_is_no_table)
+FAIL: test_only_the_verdicts_change (test_bench_budget_ac02.Unfinished.test_only_the_verdicts_change)
+Ran 5 tests in 4.205s
+FAILED (failures=4)
+== test_bench_budget_ac03
+FAIL: test_a_build_that_failed_counts_nothing_as_spent (test_bench_budget_ac03.Retried.test_a_build_that_failed_counts_nothing_as_spent)
+FAIL: test_a_retry_that_does_not_fit_the_run_cap_does_not_start (test_bench_budget_ac03.Retried.test_a_retry_that_does_not_fit_the_run_cap_does_not_start)
+FAIL: test_an_attempt_with_no_result_counts_the_trial_cap (test_bench_budget_ac03.Retried.test_an_attempt_with_no_result_counts_the_trial_cap)
+FAIL: test_an_error_twice_leaves_the_pair_out_and_the_run_goes_on (test_bench_budget_ac03.Retried.test_an_error_twice_leaves_the_pair_out_and_the_run_goes_on)
+FAIL: test_the_last_trials_refused_retry_leaves_the_run_unfinished (test_bench_budget_ac03.Retried.test_the_last_trials_refused_retry_leaves_the_run_unfinished)
+FAIL: test_two_different_errors_are_both_given (test_bench_budget_ac03.Retried.test_two_different_errors_are_both_given)
+Ran 6 tests in 5.998s
+FAILED (failures=6)
+== test_bench_budget_ac04
+FAIL: test_only_the_retry_is_recorded (test_bench_budget_ac04.Replaced.test_only_the_retry_is_recorded)
+FAIL: test_the_failed_attempts_cost_counts_as_spent (test_bench_budget_ac04.Replaced.test_the_failed_attempts_cost_counts_as_spent)
+Ran 2 tests in 2.190s
+FAILED (failures=2)
+== test_bench_budget_ac05
+FAIL: test_a_full_run_defaults_to_8_and_200 (test_bench_budget_ac05.Caps.test_a_full_run_defaults_to_8_and_200)
+FAIL: test_a_quick_run_defaults_to_8_and_25 (test_bench_budget_ac05.Caps.test_a_quick_run_defaults_to_8_and_25)
+FAIL: test_the_options_replace_the_defaults (test_bench_budget_ac05.Caps.test_the_options_replace_the_defaults)
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--trial-cap] (value='0')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--trial-cap] (value='-1')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--trial-cap] (value='nan')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--trial-cap] (value='inf')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--trial-cap] (value='eight')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--run-cap] (value='0')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--run-cap] (value='-1')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--run-cap] (value='nan')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--run-cap] (value='inf')
+FAIL: test_a_cap_that_is_not_a_positive_amount (test_bench_budget_ac05.Refused.test_a_cap_that_is_not_a_positive_amount) [--run-cap] (value='eight')
+FAIL: test_a_model_with_no_price (test_bench_budget_ac05.Refused.test_a_model_with_no_price)
+FAIL: test_a_trial_cap_over_the_run_cap (test_bench_budget_ac05.Refused.test_a_trial_cap_over_the_run_cap)
+Ran 7 tests in 6.075s
+FAILED (failures=15)
+== test_bench_budget_ac06
+FAIL: test_during_the_cycle_and_during_a_resume (test_bench_budget_ac06.HarborCancels.test_during_the_cycle_and_during_a_resume) [h cycle BENCH-1]
+FAIL: test_during_the_cycle_and_during_a_resume (test_bench_budget_ac06.HarborCancels.test_during_the_cycle_and_during_a_resume) [--continue]
+FAIL: test_during_the_stop_the_first_cap_is_kept (test_bench_budget_ac06.HarborCancels.test_during_the_stop_the_first_cap_is_kept)
+FAIL: test_the_record_of_a_trial_harbor_timed_out (test_bench_budget_ac06.HarborCancels.test_the_record_of_a_trial_harbor_timed_out)
+FAIL: test_the_cycle_gets_its_timeout_and_124_is_out_of_time (test_bench_budget_ac06.TheCyclesOwnTimeout.test_the_cycle_gets_its_timeout_and_124_is_out_of_time)
+FAIL: test_a_hung_smoke_trial_has_its_own_limit (test_bench_budget_ac06.TheLimitsNest.test_a_hung_smoke_trial_has_its_own_limit)
+FAIL: test_each_limit_ends_inside_the_next_one (test_bench_budget_ac06.TheLimitsNest.test_each_limit_ends_inside_the_next_one)
+FAIL: test_a_cost_read_that_hangs_does_not_delay_the_limit (test_bench_budget_ac06.TimeLimit.test_a_cost_read_that_hangs_does_not_delay_the_limit)
+FAIL: test_the_limit_holds_without_a_cost_cap (test_bench_budget_ac06.TimeLimit.test_the_limit_holds_without_a_cost_cap)
+FAIL: test_the_limit_passes_during_a_persona_call_or_a_resume (test_bench_budget_ac06.TimeLimit.test_the_limit_passes_during_a_persona_call_or_a_resume)
+FAIL: test_the_limit_passes_during_the_cycle (test_bench_budget_ac06.TimeLimit.test_the_limit_passes_during_the_cycle)
+Ran 10 tests in 0.007s
+FAILED (failures=11)
+== test_bench_budget_ac07
+FAIL: test_an_exception_is_an_error_but_for_two (test_bench_budget_ac07.Failure.test_an_exception_is_an_error_but_for_two)
+FAIL: test_no_readable_result (test_bench_budget_ac07.Failure.test_no_readable_result)
+FAIL: test_what_the_trial_wrote (test_bench_budget_ac07.Failure.test_what_the_trial_wrote)
+FAIL: test_an_unknown_capped_value_caps_nothing_and_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_capped_value_caps_nothing_and_is_never_repeated) (bad='EVIL-9c1 [link](http://x)')
+FAIL: test_an_unknown_capped_value_caps_nothing_and_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_capped_value_caps_nothing_and_is_never_repeated) (bad="{'by': 'EVIL-9c1 [link](http://x)', 'limit': 1}")
+FAIL: test_an_unknown_capped_value_caps_nothing_and_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_capped_value_caps_nothing_and_is_never_repeated) (bad="{'by': ['EVIL-9c1 [link](http://x)']}")
+FAIL: test_an_unknown_capped_value_caps_nothing_and_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_capped_value_caps_nothing_and_is_never_repeated) (bad="['EVIL-9c1 [link](http://x)']")
+FAIL: test_an_unknown_capped_value_caps_nothing_and_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_capped_value_caps_nothing_and_is_never_repeated) (bad="{'limit': 'EVIL-9c1 [link](http://x)'}")
+FAIL: test_an_unknown_error_value_is_never_repeated (test_bench_budget_ac07.HostileValues.test_an_unknown_error_value_is_never_repeated)
+FAIL: test_a_capped_trial_is_a_result (test_bench_budget_ac07.InTheTrial.test_a_capped_trial_is_a_result)
+FAIL: test_a_completed_or_stopped_short_trial_is_a_result (test_bench_budget_ac07.InTheTrial.test_a_completed_or_stopped_short_trial_is_a_result)
+FAIL: test_a_cycle_that_did_not_start (test_bench_budget_ac07.InTheTrial.test_a_cycle_that_did_not_start)
+FAIL: test_a_failed_preflight (test_bench_budget_ac07.InTheTrial.test_a_failed_preflight)
+FAIL: test_a_provider_failure_at_the_end (test_bench_budget_ac07.InTheTrial.test_a_provider_failure_at_the_end)
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=400, kind='invalid_request')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=404, kind='x')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=413, kind='server_error')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=None, kind='invalid_request')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=None, kind=None)
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=None, kind=['server_error'])
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status='401', kind='x')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=True, kind='x')
+FAIL: test_any_other_api_error_is_a_result (test_bench_budget_ac07.ProviderError.test_any_other_api_error_is_a_result) (status=600, kind='x')
+FAIL: test_only_the_last_record_of_the_session_counts (test_bench_budget_ac07.ProviderError.test_only_the_last_record_of_the_session_counts)
+FAIL: test_records_that_cannot_be_read_are_passed_over (test_bench_budget_ac07.ProviderError.test_records_that_cannot_be_read_are_passed_over)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=401)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=402)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=403)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=408)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=429)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=500)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=529)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=599)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=None)
+FAIL: test_the_statuses_of_a_provider_failure (test_bench_budget_ac07.ProviderError.test_the_statuses_of_a_provider_failure) (status=<object object at 0x753b37f20bb0>)
+Ran 14 tests in 6.040s
+FAILED (failures=35)
+== test_bench_budget_ac08
+FAIL: test_a_second_ctrl_c_during_the_grace_wait_kills_harbor_and_removes_the_trial (test_bench_budget_ac08.SecondInterrupt.test_a_second_ctrl_c_during_the_grace_wait_kills_harbor_and_removes_the_trial)
+Ran 1 test in 6.170s
+FAILED (failures=1)
+== test_bench_budget_ac09
+FAIL: test_the_first_trial_is_stopped_at_its_cap_and_the_second_never_starts (test_bench_budget_ac09.CapRun.test_the_first_trial_is_stopped_at_its_cap_and_the_second_never_starts)
+Ran 1 test in 0.000s
+FAILED (failures=1)
