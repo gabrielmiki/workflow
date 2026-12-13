@@ -2,7 +2,7 @@
 
     python3 bench/ab.py BASE HEAD --level smoke|quick|full [--auth subscription|api-key]
         [--model M] [--trial-cap USD] [--run-cap USD]
-        [--pr N] [--results DIR] [--machine LABEL] [--tasks DIR]
+        [--pr N] [--results DIR] [--floors DIR] [--machine LABEL] [--tasks DIR]
         [--harbor CMD] [--docker CMD] [--gh CMD]
 
 Nothing in between waits for a person. In order:
@@ -20,7 +20,12 @@ Nothing in between waits for a person. In order:
    `<repo>/bench/results/`, ignored by git: transcripts and logs stay local (NFR-91-03).
 3. **Smoke** (`smoke.check` per task, against this checkout). A failure prints its lines and
    exits 1. Level `smoke` stops there.
-4. **The model trials** follow `schedule`, while the run cap has room for one more (`budget.py`).
+4. **The noise floor** (FR-91-11, `floor.py`): how far the base differs from itself. A stored one with
+   the same key is reused. Otherwise the base runs against itself first: the same tasks, repeats and
+   order, the same caps, retries and run cap (`jobs/floor-*`, `floor/<a|b>/`, lines that start with
+   `floor `). It is stored in `--floors` (default `<results>/floors/`) before step 5 starts, unless it
+   is incomplete or holds a credential. Two sides that cannot be compared exit 2.
+5. **The model trials** follow `schedule`, while the run cap has room for one more (`budget.py`).
    - A trial is stopped at the trial cap or its time limit (`harness_trial.py`). It is a result: not
      passed, not completed, with its cost.
    - An infrastructure error (`record.failure`) is retried once, in `<folder>-retry`. The retry
@@ -28,12 +33,12 @@ Nothing in between waits for a person. In order:
    - Each trial prints one line, `<NN> <a|b> <task> r<k>: ` and `reward <x>`, `no reward`, `capped`
      or `error`.
    - A (task, repeat) left without a result on one side or both is left out of both sides.
-5. **The records** (`record.write`, once per side after the last trial; WF-100 FU-2) are compared.
-   A fingerprint mismatch exits 2 and writes no report.
-6. **The report**, `report.md`: a header line, `compare.render`, then the capped trials, the errors
+6. **The records** (`record.write`, once per side after the last trial; WF-100 FU-2) are compared.
+   A fingerprint mismatch, also with the floor's key, exits 2 and writes no report.
+7. **The report**, `report.md`: a header line, `compare.render`, the floor, the capped trials, the errors
    and the trials the run cap kept from starting. When it kept any, every verdict is inconclusive.
-7. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
-8. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
+8. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
+9. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
    `gh pr comment`. A failed post is printed, and the exit stays 0.
 
 Levels (FR-91-10): quick, the first two tasks in name order with 1 repeat per version; full,
@@ -41,6 +46,9 @@ every task with 3 repeats.
 
 The credential of the auth mode (FR-91-17) reaches only the model trials' Harbor process, through
 its environment and never its argv. Every other subprocess gets none (`scrub.without_secrets`).
+
+An edit here to the call of a model trial (`_trials`) changes the trials and not the floor's key, which
+leaves this file out: delete the stored floors after one.
 
 Stdlib only. Harbor runs in its own process.
 """
@@ -58,7 +66,7 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import budget, compare, harness_trial, record, scrub, smoke, usage  # noqa: E402
+from bench import budget, compare, floor, harness_trial, record, scrub, smoke, usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
@@ -169,13 +177,30 @@ def _section(title: str, lines: list[str], *opening: str) -> str:
     return f"\n## {title}\n{head}" + "".join(f"- {line}\n" for line in lines)
 
 
-def _report(args, ready, run_dir, outcomes, spend) -> str:
+class Noise(NamedTuple):
+    """The base's noise floor in this run."""
+    key: dict
+    floor: floor.Floor
+    how: str        # where it comes from, in the report's words
+    outcomes: list  # its trials, none when it was cached
+
+
+def _noise_section(args, ready, noise) -> str:
+    n = noise.floor.pairs
+    return (f"\n## Noise floor\n{args.base} ({ready.base[:7]}) against itself: {n} pair{'' if n == 1 else 's'}, "
+            f"{noise.how}.\n\n"
+            + "".join(f"- {name}: {'n/a' if value is None else format(value, '.2f')}\n"
+                      for name, value in noise.floor.values.items()))
+
+
+def _report(args, ready, a, b, noise, outcomes, spend) -> str:
     text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
-    a, b = compare.load(run_dir / "a" / record.RECORDS), compare.load(run_dir / "b" / record.RECORDS)
     unfinished = any(o.unfinished for o in outcomes)
     if a or b:
-        text += "\n" + compare.render(compare.compare(a, b, unfinished=unfinished))
+        text += "\n" + compare.render(compare.compare(a, b, noise.floor.values, unfinished=unfinished))
+    text += _noise_section(args, ready, noise)
+    outcomes = noise.outcomes + outcomes
     text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
     text += _section("Errors", [f"{o.label}: {o.error}" for o in outcomes if o.error], LEFT_OUT)
     text += _section("Not started: the run cap", [o.label for o in outcomes if not o.started], str(spend), LEFT_OUT)
@@ -192,10 +217,11 @@ class Outcome(NamedTuple):
     started: bool = True           # False: the run cap left no room for it
     error: str | None = None       # why it is in no record: the reasons of its attempts
     retried: bool = False          # it ran twice
+    run: str = ""                  # "floor " for a trial of the noise floor
 
     @property
     def label(self) -> str:
-        return f"{self.task.name} r{self.repeat} {self.side}"
+        return f"{self.run}{self.task.name} r{self.repeat} {self.side}"
 
     @property
     def unfinished(self) -> bool:
@@ -222,32 +248,30 @@ def _trial(task, repeat, side, attempt, spend) -> Outcome:
     return Outcome(task, repeat, side, folder, record.capped(folder), retried=retried)
 
 
-def _trials(args, ready, run_dir, environ, spend) -> list[Outcome]:
-    """Runs the model trials while ``spend`` has room for one more; one outcome per scheduled trial."""
-    count, repeats = LEVELS[args.level]
-    tasks = ready.tasks[:count] if count else ready.tasks
+def _trials(args, tasks, repeats, sha, run_dir, environ, spend, run="") -> list[Outcome]:
+    """Runs the model trials of ``tasks``, side ``a`` at ``sha["a"]`` and ``b`` at ``sha["b"]``, while
+    ``spend`` has room for one more; one outcome per scheduled trial. ``run`` starts their labels."""
     env = scrub.without_secrets(environ, keep=(scrub.AUTH_VARS[args.auth],))
-    sha = {"a": ready.base, "b": ready.head}
     outcomes = []
     for n, (task, repeat, side) in enumerate(schedule(tasks, repeats), 1):
         if not spend.fits():  # nor will it for any later one: what is spent only grows
-            outcomes.append(Outcome(task, repeat, side, started=False))
+            outcomes.append(Outcome(task, repeat, side, started=False, run=run))
             continue
         reward = None
 
         def attempt(suffix):
             nonlocal reward
             t = smoke.run_trial(
-                task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{n:02d}-{side}-{task.name}-r{repeat}{suffix}",
+                task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{run.replace(' ', '-')}{n:02d}-{side}-{task.name}-r{repeat}{suffix}",
                 args.harbor, model=args.model, env=env,
                 kwargs={"ref": sha[side], "mode": "model", "auth": args.auth, "cost_cap": spend.trial_cap,
                         "task_dir": str(task.resolve())})
             reward = t.reward
             return t.trial_dir
 
-        o = _trial(task, repeat, side, attempt, spend)
+        o = _trial(task, repeat, side, attempt, spend)._replace(run=run)
         said = "error" if o.error else "capped" if o.capped else "no reward" if reward is None else f"reward {reward}"
-        print(f"{n:02d} {side} {task.name} r{repeat}: {said}", flush=True)
+        print(f"{run}{n:02d} {side} {task.name} r{repeat}: {said}", flush=True)
         outcomes.append(o)
     return outcomes
 
@@ -264,6 +288,43 @@ def _pairs(outcomes) -> dict[str, list]:
             for side in ("a", "b"):
                 sides[side].append((dirs[side], task, repeat))
     return sides
+
+
+def _records(args, ready, folder, outcomes, environ) -> tuple[list, list]:
+    """Writes both sides' records under ``folder``; returns them as read back, redacted."""
+    sides = _pairs(outcomes)
+    for side in ("a", "b"):
+        record.write(folder / side, sides[side], harbor_version=ready.harbor_version, machine=args.machine,
+                     environ=environ)
+    return compare.load(folder / "a" / record.RECORDS), compare.load(folder / "b" / record.RECORDS)
+
+
+def _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets) -> Noise:
+    """The stored floor of this run's key, or one computed now. ``Refused`` when the base's two sides
+    cannot be compared."""
+    folder = Path(args.floors)
+    key = floor.key(base=ready.base, model=args.model, harbor_version=ready.harbor_version, machine=args.machine,
+                    tasks={t.name: floor.task_hash(run_dir / "jobs" / "smoke" / t.name) for t in tasks},
+                    repeats=repeats, trial_cap=args.trial_cap)
+    stored, why = floor.load(folder, key)
+    if stored is not None:
+        return Noise(key, stored, f"cached, computed {stored.computed_at}", [])
+    if why is not None:
+        print(f"ab: the stored noise floor {floor.path(folder, key)} is ignored: {why}", file=sys.stderr)
+    outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.base}, run_dir, environ, spend, "floor ")
+    a, b = _records(args, ready, run_dir / "floor", outcomes, environ)
+    try:
+        computed = floor.measure(a, b, now().strftime(floor.DATE))
+    except (compare.FingerprintMismatch, ValueError) as e:
+        raise Refused(f"the noise floor: {e}") from e
+    if any(o.unfinished for o in outcomes) or {r["task"] for r in a} != {t.name for t in tasks}:
+        why = floor.INCOMPLETE
+    else:
+        why = floor.store(folder, key, computed, secrets, a + b)
+    if why is None:
+        return Noise(key, computed, "computed in this run", outcomes)
+    print(f"ab: the noise floor is not stored: {why}", file=sys.stderr)
+    return Noise(key, computed, f"computed in this run, not stored: {why}", outcomes)
 
 
 def _post(args, report: Path, environ) -> None:
@@ -294,6 +355,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
                              + ", ".join(f"{cap:.2f} {level}" for level, cap in budget.RUN_CAPS.items()) + ")")
     parser.add_argument("--pr", type=int, help="post the report as a comment on this PR")
     parser.add_argument("--results", help="the results folder (default: <repo>/bench/results)")
+    parser.add_argument("--floors", help="the folder of the stored noise floors (default: <results>/floors)")
     parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE or 'unlabelled')")
     parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
     parser.add_argument("--harbor", default=smoke.HARBOR, help="the Harbor command (split like a shell)")
@@ -303,6 +365,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     args.machine = args.machine or environ.get("BENCH_MACHINE") or "unlabelled"
     args.run_cap = args.run_cap or budget.RUN_CAPS.get(args.level)
     results = Path(args.results) if args.results else Path(root) / RESULTS
+    args.floors = args.floors or results / "floors"
 
     try:
         check_caps(args)
@@ -327,14 +390,18 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             print(f"smoke: {len(ready.tasks)} task(s) passed")
             return 0
         spend = budget.Budget(args.trial_cap, args.run_cap)
-        outcomes = _trials(args, ready, run_dir, environ, spend)
-        sides = _pairs(outcomes)
-        for side in ("a", "b"):
-            record.write(run_dir / side, sides[side], harbor_version=ready.harbor_version,
-                         machine=args.machine, environ=environ)
+        count, repeats = LEVELS[args.level]
+        tasks = ready.tasks[:count] if count else ready.tasks
         try:
-            text = _report(args, ready, run_dir, outcomes, spend)
-        except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure, InvalidRecords
+            noise = _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets)
+            outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend)
+            a, b = _records(args, ready, run_dir, outcomes, environ)
+            try:
+                floor.check(noise.key, a + b, secrets)
+                text = _report(args, ready, a, b, noise, outcomes, spend)
+            except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure
+                raise Refused(str(e)) from e
+        except Refused as e:
             print(f"ab: refused: {e}", file=sys.stderr)
             code = 2
         else:

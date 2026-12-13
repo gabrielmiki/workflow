@@ -9,6 +9,10 @@ Not a test module (``unittest discover`` collects only ``test*.py``).
   the results folder.
 - ``run(case, w, argv)``: ``ab.main`` in-process with ``sys.stdin`` a closed stream; returns
   ``(exit code, stdout, stderr)``.
+
+Since WF-103 a run first needs the base's noise floor. ``run`` plants one of zeros that matches the
+command line, in the world's own ``floors`` folder, so no trial is added to the runs of the other
+tickets' tests; the WF-103 tests turn it off (``w.plant = False``).
 """
 
 import contextlib
@@ -159,6 +163,7 @@ def world(case, tasks=("t1", "t2", "t3"), plan=None, docker_exit=0, gh_exit=0, w
     w.suite = make_suite(tmp, tasks)
     w.results = tmp / "results"
     w.results.mkdir()
+    w.floors, w.plant, w.planted = tmp / "floors", True, None
     logs = tmp / "logs"
     logs.mkdir()
     w.argv_log, w.env_log, w.tool_log = logs / "argv.jsonl", logs / "env.jsonl", logs / "tools.jsonl"
@@ -193,7 +198,54 @@ def world(case, tasks=("t1", "t2", "t3"), plan=None, docker_exit=0, gh_exit=0, w
 def argv(w, base="base", head="head", level="quick", *extra):
     """The command line of a run in world ``w``."""
     return [base, head, "--level", level, "--tasks", str(w.suite), "--results", str(w.results),
-            "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *extra]
+            "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *floors_flag(w), *extra]
+
+
+def floor_module():
+    """``bench.floor``, or None while it does not exist."""
+    try:
+        return importlib.import_module("bench.floor")
+    except ModuleNotFoundError as e:
+        if e.name != "bench.floor":
+            raise
+        return None
+
+
+def floors_flag(w):
+    return ["--floors", str(w.floors)] if floor_module() else []
+
+
+PLANTED_AT = "2026-01-02T03:04:05Z"
+
+
+def plant(w, args, root, values=None):
+    """Stores a noise floor for the run ``args`` describes: 0 for every measure, but ``values``. Plants
+    nothing for a command line that names no ``--floors`` or that no key can be built from."""
+    from bench import budget, record
+    floor = floor_module()
+    if floor is None or "--floors" not in args or "--level" not in args or args[args.index("--level") + 1] == "smoke":
+        return
+    given = {args[i]: args[i + 1] for i in range(2, len(args) - 1, 2)}
+    try:
+        base = rev(root, args[0])
+        count, repeats = {"quick": (2, 1), "full": (None, 3)}[given["--level"]]
+        cap = float(given.get("--trial-cap", budget.TRIAL_CAP))
+    except (KeyError, ValueError, subprocess.CalledProcessError):
+        return
+    names = sorted(p.parent.name for p in Path(given["--tasks"]).glob("*/task.toml"))[:count]
+    if not names:
+        return
+    plan = json.loads(Path(w.environ["FAKE_HARBOR_PLAN"]).read_text())
+    key = floor.key(base=base, model=given.get("--model", MODEL), harbor_version="0.28.0",
+                    machine=given.get("--machine") or w.environ.get("BENCH_MACHINE") or "unlabelled",
+                    tasks={t: plan.get(f"{t}:checksum", f"sum-{t}") for t in names}, repeats=repeats,
+                    trial_cap=cap)
+    zeros = {m: 0.0 for m in record.MEASURES}
+    planted = floor.Floor({**zeros, **(values or {})}, len(names) * repeats, PLANTED_AT)
+    why = floor.store(Path(given["--floors"]), key, planted, [])
+    if why is not None:
+        raise AssertionError(f"the noise floor could not be planted: {why}")
+    w.planted = planted
 
 
 @contextlib.contextmanager
@@ -220,6 +272,8 @@ def run(case, w, args, root=None):
     err)``. Each of out and err is what Python printed plus what reached the file descriptor (a
     child process writing to an inherited stdout or stderr is seen too)."""
     ab = ab_mod(case)
+    if w.plant:
+        plant(w, args, w.repo if root is None else root)
     out, err = io.StringIO(), io.StringIO()
     stdin = io.StringIO("")
     stdin.close()
@@ -312,6 +366,13 @@ def header(w, base, head, level="quick", model=MODEL, auth="subscription", machi
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
 
 
+def floor_section(name, sha, values, how):
+    """The report's section on the noise floor (WF-103 AC-05)."""
+    from bench import record
+    lines = [f"- {m}: {'n/a' if values[m] is None else format(values[m], '.2f')}\n" for m in record.MEASURES]
+    return f"\n## Noise floor\n{name} ({sha[:7]}) against itself: {how}.\n\n" + "".join(lines)
+
+
 def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), unstarted=(), budget=None,
                     unfinished=False, **kw):
     """The report's exact text, recomputed from the run's written records (WF-101 ACs 01, 12) and the
@@ -325,6 +386,10 @@ def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), 
     text = header(w, base, head, **kw) + "\n"
     if a or b:
         text += "\n" + compare.render(compare.compare(a, b, **({"unfinished": True} if unfinished else {})))
+    if w.planted:
+        n = w.planted.pairs
+        text += floor_section(base, rev(w.repo, base), w.planted.values,
+                              f"{n} pair{'' if n == 1 else 's'}, cached, computed {PLANTED_AT}")
     if capped:
         text += "\n## Capped trials\n" + "".join(f"- {line}\n" for line in capped)
     if errors:
