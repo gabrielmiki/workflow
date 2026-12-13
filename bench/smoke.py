@@ -149,7 +149,7 @@ HARNESS_AGENT = "bench.harbor_agents.harness:HarnessAgent"
 #: Folders the agent must not see, with all they hold: the verifier's, the solution's and, in the harness
 #: a trial uploads, the benchmark itself.
 HIDDEN_FOLDERS = ("/tests", harness_trial.SOLUTION_TARGET, f"{harness_trial.SRC}/bench")
-#: All a trial uploads of the benchmark, in one folder that must hold nothing else.
+#: All a trial puts next to the fake reviewer: that folder must hold nothing else.
 UPLOADED = (harness_trial.REVIEWER_TARGET, harness_trial.CONFIG_TARGET)
 
 

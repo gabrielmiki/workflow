@@ -67,6 +67,10 @@ class TicketType(unittest.TestCase):
         # the whole ticket as it was before a task could name a type (main at 2b42247)
         self.assertEqual(hashlib.sha256(self.ticket(TASKS / PLAIN).encode()).hexdigest(), PLAIN_TICKET)
 
+    def test_a_task_without_a_metadata_table_keeps_its_story(self):
+        """@ac(WF-104:AC-07)"""
+        self.assertEqual(self.kind(self.ticket(self.altered(b'schema_version = "1.4"\n'))), "story")
+
     def test_a_bad_type_fails_before_anything_runs(self):
         """@ac(WF-104:AC-07)"""
         for name, toml in BAD.items():
