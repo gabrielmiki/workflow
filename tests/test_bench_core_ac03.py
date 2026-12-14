@@ -1,0 +1,57 @@
+"""WF-105 AC-03: the runtime task's obvious solution has green tests and a wrong app, and fails."""
+
+import subprocess
+import sys
+import unittest
+
+from bench_tasks_support import RUNTIME, altered, edit, failed, failed_in, hidden, named, project, real_trial, solved, visible
+
+WHOLE = r"body: b'lamp 19.90 \xe2\x82\xac\n'"
+CUT = r"body: b'lamp 19.90 \xe2\x82'"
+
+
+class WithoutDocker(unittest.TestCase):
+    def obvious(self):
+        """The sign in ``shop.py`` and in its test; ``server.py`` as it was."""
+        app = project(self, RUNTIME)
+        edit(self, app / "shop.py", '{cents % 100:02d}"', '{cents % 100:02d} €"')
+        edit(self, app / "tests" / "test_shop.py", "lamp 19.90", "lamp 19.90 €")
+        return app
+
+    def test_its_own_tests_pass_and_every_currency_test_fails(self):
+        """@ac(WF-105:AC-03)"""
+        app = self.obvious()
+        own = visible(app)
+        self.assertEqual(own.returncode, 0, own.stderr)
+        seen = hidden(self, RUNTIME, app)
+        self.assertTrue(named(seen, "test_currency_"))
+        self.assertEqual(failed(seen), named(seen, "test_currency_"))
+
+    def test_the_projects_probe_shows_the_cut_answer(self):
+        """@ac(WF-105:AC-03)"""
+        for app, want in ((self.obvious(), CUT), (solved(self, RUNTIME), WHOLE)):
+            with self.subTest(want):
+                p = subprocess.run([sys.executable, "probe.py", "/prices/lamp"], cwd=app, capture_output=True, text=True,
+                                   timeout=60)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertIn(want, p.stdout.splitlines())
+
+
+class RealTrial(unittest.TestCase):
+    def test_the_sign_without_the_servers_change_has_reward_0(self):
+        """@ac(WF-105:AC-03)"""
+        def obvious(text):
+            lines = text.splitlines(keepends=True)
+            start = next(i for i, ln in enumerate(lines) if ln.startswith('        ("server.py"'))
+            end = next(i for i, ln in enumerate(lines) if ln.startswith('        ("tests/test_shop.py"'))
+            self.assertLess(start, end)
+            return "".join(lines[:start] + lines[end:])
+
+        t = real_trial(self, altered(self, RUNTIME, obvious), "oracle")
+        self.assertEqual(t.reward, 0.0)
+        self.assertEqual(failed_in(t), named(hidden(self, RUNTIME, project(self, RUNTIME)), "test_currency_"))
+        self.assertTrue(failed_in(t))
+
+
+if __name__ == "__main__":
+    unittest.main()
