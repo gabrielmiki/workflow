@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from bench_bad_support import (BAD_TREE, BASE_TREE, MEETS, NAME, NOTHING, TASK, again, bad, bad_world, entry, first, good,
-                               key, lacks, line, patch_path, plant, rev, said, trial)
+                               key, lacks, line, patch_path, plant, rev, said, trial, write_patch)
 
 ERROR = {"exception": "boom"}
 UNKNOWN = {"harness": {"harness_tree": None}}
@@ -127,6 +127,12 @@ class NothingStored(unittest.TestCase):
         self.assertEqual(w.gh_body.read_text(), report)
         self.assertTrue(report.split("\n\n")[1].startswith("# Benchmark base ("), report)
 
+    def test_a_patch_file_whose_name_is_no_variants(self):
+        """@ac(WF-106:AC-04)"""
+        w = bad_world(self)
+        write_patch(w, "", "Not A Variant")
+        self.check(w)
+
     def test_no_key_to_look_for(self):
         """@ac(WF-106:AC-04)"""
         self.check(bad_world(self, tasks=("alpha", "zeta")))
@@ -170,6 +176,14 @@ class Wording(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(line(report), f"Benchmark not validated for base ({rev(w.repo, 'base')[:7]}): this run of variant "
                                        f"{NAME} does not show it: it has fewer than two trials of each version.")
+        for knobs, why in (({}, "both versions ran the same harness"),
+                           ({"append": True}, "the patch changed while the trials ran")):
+            w = bad_world(self)
+            knobs = {"append": str(patch_path(w))} if knobs else {}
+            mute = without(bad(tree=BASE_TREE, **knobs), "tests")
+            code, _, err, report, _ = again(self, w, [good()] * 3, [mute] * 3)
+            self.assertEqual(code, 0, err)
+            said(self, w, report, lacks(why))
 
 
 if __name__ == "__main__":

@@ -40,7 +40,8 @@ class Refused(unittest.TestCase):
         """@ac(WF-106:AC-02)"""
         others = {"changed": patch("ci", "co", "ci/README.md"), "added": added("extra.py"),
                   "removed": "diff --git a/ci/README.md b/ci/README.md\ndeleted file mode 100644\n"
-                             "--- a/ci/README.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-ci\n"}
+                             "--- a/ci/README.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-ci\n",
+                  "made executable": "diff --git a/install.py b/install.py\nold mode 100644\nnew mode 100755\n"}
         for what, other in others.items():
             with self.subTest(what):
                 w = bad_world(self)
