@@ -1,0 +1,3 @@
+python3 bench/smoke.py at bd13552, real Harbor 0.28.0 and Docker, no model (2026-12-14):
+smoke: 5 task(s), 0 failed expectation(s)
+exit 0, 3 min 56 s (20 trials, the images' layers cached)

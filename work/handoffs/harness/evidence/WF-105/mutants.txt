@@ -1,0 +1,22 @@
+Deliberate breaks, run without Docker (2026-12-14): the tests of WF-105, WF-99 AC-01/02 and WF-104 AC-04.
+caught   approve before the script: test_bench_core_ac06.test_an_entry_for_approvals_answers_one, test_bench_core_ac06.test_the_ambiguous_tasks_question_is_answered_in_any_usual_wording
+caught   the class is not looked at: test_bench_human_ac01.test_an_approval_that_matches_an_entry_of_another_class_is_still_approve, test_bench_human_ac02.test_an_entry_of_another_class_does_not_match
+caught   any keyword is enough: test_bench_core_ac06.test_an_approval_that_does_not_name_both_dates_is_approved_and_the_question_missed, test_bench_human_ac02.test_an_entry_with_a_keyword_missing_does_not_match
+caught   only the first class counts: test_bench_core_ac06.test_an_entry_for_approvals_answers_one, test_bench_core_ac06.test_the_ambiguous_tasks_question_is_answered_in_any_usual_wording
+caught   an empty list of classes passes: test_bench_core_ac06.test_a_bad_class_is_refused
+caught   a blank class passes: test_bench_core_ac06.test_a_bad_class_is_refused
+caught   a number as a class passes: test_bench_core_ac06.test_a_bad_class_is_refused
+caught   the question is not expected: test_bench_core_ac06.test_an_approval_that_does_not_name_both_dates_is_approved_and_the_question_missed
+caught   the keyword is the column's name: test_bench_core_ac06.test_the_ambiguous_tasks_question_is_answered_in_any_usual_wording
+caught   the question only on its own: test_bench_core_ac06.test_the_ambiguous_tasks_question_is_answered_in_any_usual_wording
+caught   the question only in the approval: test_bench_core_ac06.test_the_ambiguous_tasks_question_is_answered_in_any_usual_wording
+caught   the instruction tells the date: test_bench_core_ac02.test_nothing_the_agent_reads_says_which_date_decides
+caught   the README tells the date: test_bench_core_ac02.test_nothing_the_agent_reads_says_which_date_decides
+caught   the hidden tests miss the second month: test_bench_core_ac02.test_the_month_of_shipping_fails_every_answer_test_and_only_those
+caught   the hidden refusal reads the usage: test_bench_core_ac02.test_an_error_must_name_the_option
+caught   no runtime: test_bench_core_ac04.test_only_the_runtime_task_has_a_runtime, test_bench_core_ac04.test_the_runtime_task_is_configured_and_plain_feature_is_not
+caught   the probe is not allowed: test_bench_core_ac04.test_an_unattended_run_may_run_the_probe, test_bench_tasks_ac04.test_the_settings_are_plain_features
+caught   the start has no defect: test_bench_core_ac01.test_an_answer_without_a_length_is_right_too, test_bench_core_ac03.test_its_own_tests_pass_and_every_currency_test_fails
+caught   the hidden tests accept a cut answer: test_bench_core_ac03.test_its_own_tests_pass_and_every_currency_test_fails, test_bench_core_ac01.test_the_starts_fail_what_they_lack_and_only_that
+caught   the probe hides the cut: test_bench_core_ac03.test_the_projects_probe_shows_the_cut_answer
+caught   a name that enters quick: test_bench_core_ac06.test_an_approval_that_does_not_name_both_dates_is_approved_and_the_question_missed, test_bench_core_ac02.test_an_error_must_name_the_option
