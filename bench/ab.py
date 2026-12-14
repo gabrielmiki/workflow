@@ -169,16 +169,17 @@ def _label(args, root, environ) -> str:
         try:
             p = subprocess.run(["git", "-C", str(root), "config", "--local", "--get", "bench.machine"], capture_output=True,
                                text=True, timeout=CHECK_TIMEOUT, env=publish.here(environ))
-            found.append(p.stdout)
+            found.append(p.stdout.removesuffix("\n"))  # git's own
         except (OSError, subprocess.SubprocessError):
             pass
-    label = next((label.strip() for label in found if label and label.strip()), None)
-    if label is None:
+    given = next((label for label in found if label and label.strip()), None)
+    if given is None:
         raise Refused("this machine has no label, which every run records: choose one that does not say who or where you are, "
                       "then `git config bench.machine <label>` (or BENCH_MACHINE, or --machine)")
+    label = given.strip()
     if hits := _scanner(environ).find(label.encode()):
         raise Refused(f"the machine label holds {' and '.join(hits)}: choose another one")
-    if len(label) > MAX_LABEL or not label.isprintable():
+    if len(label) > MAX_LABEL or not given.isprintable():
         raise Refused(f"the machine label is not one line of at most {MAX_LABEL} characters")
     return label
 
