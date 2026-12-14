@@ -306,13 +306,13 @@ def _export(commit: str, dest: Path, root: Path = ROOT, env=None, variant: str |
 
 
 def check_install(commit: str, *, root: Path = ROOT, config: Path, image_dir: Path,
-                  ref: str | None = None, docker: str = "docker", env=None) -> None:
+                  ref: str | None = None, docker: str = "docker", env=None, variant: str | None = None) -> None:
     """The trial's install, before any trial (WF-101, NFR-91-08), never on the host (review
     F-01): ``commit``'s installer, exported as a trial exports it, runs in a throwaway container
     of the task's image (built from ``image_dir``), with no network, its source read-only, this
     user's uid, and ``INSTALL_ARGS`` and ``config``, into a scratch git repository. Raises
-    ``StepError("install: <ref>: …")`` when the export, the image or the installer fails. No
-    credential reaches git, tar, docker or the container."""
+    ``StepError("install: <ref>: …")`` when the export, the image or the installer fails, and what ``_apply``
+    raises for a ``variant`` that cannot be used. No credential reaches git, tar, docker or the container."""
     name = ref or commit[:7]
     host = _host_env(env)
     docker_cmd = shlex.split(docker)
@@ -322,7 +322,7 @@ def check_install(commit: str, *, root: Path = ROOT, config: Path, image_dir: Pa
         src.mkdir()
         repo.mkdir()
         try:
-            _export(commit, src, root, env)
+            _export(commit, src, root, env, variant)
             (repo / "README.md").write_text("scratch\n")
             for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "start"]):
                 subprocess.run(git + ["-C", str(repo), *args], capture_output=True, check=True,

@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import shlex
 import subprocess
 import sys
@@ -66,12 +67,13 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import budget, compare, floor, harness_trial, record, scrub, smoke, usage  # noqa: E402
+from bench import budget, compare, floor, harness_trial, known_bad, record, scrub, smoke, usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
 MODEL = "claude-sonnet-5-5"  # NFR-91-06
 LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
+VARIANT = "variant:"  # a head that starts with it names a known-bad variant (WF-106)
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
 CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and the gh post
 
@@ -82,9 +84,11 @@ class Refused(Exception):
 
 class Ready(NamedTuple):
     base: str
-    head: str
+    head: str       # the base's commit when the head is a variant
     tasks: list
     harbor_version: str
+    variant: str | None = None
+    patch: str | None = None  # the sha256 of the variant's patch, as the preflight read it
 
 
 def now() -> datetime.datetime:
@@ -129,10 +133,31 @@ def check_caps(args) -> None:
         raise Refused(f"model {args.model!r} has no price in bench/usage.py: its cost could not be capped")
 
 
+def _variant(args, root) -> tuple[str | None, str | None]:
+    """The head's variant and its patch's sha256, or two Nones for a ref (WF-106)."""
+    if args.base.startswith(VARIANT):
+        raise Refused(f"the base {args.base!r} is a variant: only the head can be one")
+    if not args.head.startswith(VARIANT):
+        return None, None
+    name = args.head[len(VARIANT):]
+    try:
+        patch = harness_trial.variant_patch(name, root)
+    except harness_trial.StepError as e:
+        raise Refused(str(e)) from e
+    if args.level == "smoke":
+        raise Refused(f"variant {name}: level smoke runs no head")
+    return name, hashlib.sha256(patch).hexdigest()
+
+
 def preflight(args, root, environ) -> Ready:
+    variant, patch = _variant(args, root)
     tasks = smoke.tasks(args.tasks)
     if not tasks:
         raise Refused(f"suite {args.tasks}: no task")
+    if variant is not None:
+        tasks = [t for t in tasks if t.name == known_bad.TASK]
+        if not tasks:
+            raise Refused(f"variant {variant}: suite {args.tasks} has no task {known_bad.TASK}, which it runs on")
     try:
         scrub.secrets(environ)  # every credential variable set must be scrubbable
         scrub.credential(args.auth, environ)
@@ -144,16 +169,16 @@ def preflight(args, root, environ) -> Ready:
     if not version:
         raise Refused("harbor --version printed nothing")
     shas = []
-    for ref in (args.base, args.head):
+    for ref, applied in ((args.base, None), (args.head, variant)):
         try:
-            sha = harness_trial.resolve(ref, root, env=environ)
+            sha = harness_trial.resolve(args.base if applied else ref, root, env=environ)
             harness_trial.check_install(sha, root=root, config=tasks[0] / "harness.toml",
                                         image_dir=tasks[0] / "environment", ref=ref,
-                                        docker=args.docker, env=environ)
+                                        docker=args.docker, env=environ, variant=applied)
         except harness_trial.StepError as e:
             raise Refused(str(e)) from e
         shas.append(sha)
-    return Ready(shas[0], shas[1], tasks, version)
+    return Ready(shas[0], shas[1], tasks, version, variant, patch)
 
 
 def _run_folder(results: Path, base: str, head: str) -> Path:
