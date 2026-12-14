@@ -6,7 +6,7 @@ import unittest
 
 from bench_ab_support import MODEL, TOKENS, floor_module, rev
 from bench_bad_support import BAD_TREE, NAME, TASK, bad, bad_world, good
-from bench_commit_support import (ALWAYS, AUTHOR, FLOOR_RECORDS, HOME, PR, URL, a_run, branch_of, calls, commit, commit_world,
+from bench_commit_support import (ALWAYS, AUTHOR, ELSEWHERE, FLOOR_RECORDS, HOME, PR, URL, a_run, branch_of, calls, commit, commit_world,
                                   finished, git, publish_mod, results_branches, tool_records, tree, with_origin)
 
 
@@ -173,6 +173,17 @@ class ItsProcesses(unittest.TestCase):
         code, _, err, _ = finished(self, w, "--pr", "5")
         self.assertEqual((code, err), (0, ""))
         self.assertEqual([r["vars"][k] for r in tool_records(w, "gh") for k in ("GH_REPO", "GH_HOST")], [None] * 4)
+
+    def test_no_process_gets_what_would_send_it_elsewhere(self):
+        """@ac(WF-110:AC-01)"""
+        w, folder = a_run(self)
+        before = len(tool_records(w))
+        code, _, err = commit(self, w, folder, environ={**w.environ, **dict.fromkeys(ELSEWHERE, "elsewhere")})
+        self.assertEqual((code, err), (0, ""))
+        made = tool_records(w)[before:]
+        self.assertGreater(len(made), 8)
+        for r in made:
+            self.assertEqual([k for k in ELSEWHERE if r["vars"][k] is not None], [], r["argv"])
 
     def test_a_base_that_is_replaced_here(self):
         """@ac(WF-110:AC-01)  ``git replace`` shows other content for a commit: none of it goes out."""

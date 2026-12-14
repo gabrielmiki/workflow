@@ -11,8 +11,8 @@ spaces and line breaks, escaped ones too, may stand between any two characters. 
 what stands before and after a hit is judged on the text as it is.
 
 A name, and the end of the home path, must not touch an ASCII letter or digit: ``/home/al`` is not in ``/home/alice``.
-Limits: a token changed since the run is found only by its format, and one written in a form not named here (hex, say) is
-not found. A short ``sk-ant-`` followed by plain words is a false alarm, and so is a home path cut in two by a line break.
+Limits: a token changed since the run is found only by its format, and one written in a form not named here (hex, say),
+or in more than six JSON strings one in another, is not found. A short ``sk-ant-`` followed by plain words is a false alarm, and so is a home path cut in two by a line break.
 
 Stdlib, and ``bench.scrub``, which owns the credential definitions. It knows nothing of files or of the run.
 """
@@ -90,7 +90,7 @@ def _unescape(data: bytes) -> bytes:
 
 
 def _texts(data: bytes) -> list[bytes]:
-    """``data``, and with its JSON escapes undone until none is left; each also with percent-encoding and colours undone,
+    """``data``, and with its JSON escapes undone up to ``_DEPTH`` times; each also with percent-encoding and colours undone,
     and without NUL bytes."""
     found = [data]
     while len(found) <= _DEPTH and b"\\" in found[-1]:

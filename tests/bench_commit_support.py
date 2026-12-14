@@ -26,6 +26,11 @@ ALWAYS = ["a/records.jsonl", "b/records.jsonl", "manifest.json", "noise-floor.js
 FLOOR_RECORDS = ["floor/a/records.jsonl", "floor/b/records.jsonl"]
 AUTHOR = "workflow-bench <bench@localhost>"
 
+# What would send git or gh to another repository, or show it other content.
+ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+             "GIT_NAMESPACE", "GIT_PREFIX", "GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_AUTHOR_DATE",
+             "GIT_COMMITTER_DATE", "GH_REPO", "GH_HOST")
+
 # The body of the fake git and gh: logs the call, then does what the plan says for its subcommand.
 TOLD = """
 import subprocess, time
@@ -98,7 +103,7 @@ def with_origin(case, w, default="trunk", url=URL, head_ref=False):
     plan.write_text("{}")
     w.tell = lambda told: plan.write_text(json.dumps(told))  # {"git push": {"exit": 1}, "gh pr create": …}
     real = shutil.which("git")
-    said = dict(names=tuple(TOKENS) + ("GIT_DIR", "GH_REPO", "GH_HOST"), log=str(w.tool_log), plan=str(plan))
+    said = dict(names=tuple(TOKENS) + ELSEWHERE, log=str(w.tool_log), plan=str(plan))
     _tool(w.tmp / "shim" / "git", TOLD.format(tool="git", words=1, **said) + f"os.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
     _tool(w.gh, TOLD.format(tool="gh", words=2, **said) + f"print({PR!r} if name == 'gh pr create' else '')\n")
     return w

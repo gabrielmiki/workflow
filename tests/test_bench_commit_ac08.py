@@ -51,6 +51,16 @@ class Kept(unittest.TestCase):
                     argv = self.finish(w, folder, printed_command(err))
                     self.assertEqual(argv[argv.index("--title") + 1], f"bench: results of {folder.name}")
 
+    def test_the_printed_command_goes_to_this_repository(self):
+        """@ac(WF-110:AC-08)  Also in a shell that has ``GH_REPO``."""
+        w, folder = a_run(self)
+        w.environ["GH_REPO"] = "someone/else"
+        w.tell({"gh pr create": {"exit": 1}})
+        code, _, err = commit(self, w, folder)
+        self.assertEqual(code, 1, err)
+        self.finish(w, folder, printed_command(err))
+        self.assertEqual([r["vars"]["GH_REPO"] for r in calls(w, "gh", "pr", "create")], [None, None])
+
     def test_gh_is_missing(self):
         """@ac(WF-110:AC-08)"""
         w, folder = a_run(self)

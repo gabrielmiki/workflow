@@ -68,15 +68,13 @@ class Labels(unittest.TestCase):
                 self.assertEqual(json.loads((folder / "manifest.json").read_text())["machine"], want)
 
     def test_another_repository_in_the_environment(self):
-        """@ac(WF-110:AC-07)  The label is this repository's, as the commit is."""
-        w, extra = self.world(local="mine")
+        """@ac(WF-110:AC-07)  The label is this repository's, as the commit is: another one's is none."""
+        w, extra = self.world()
         elsewhere = w.tmp / "elsewhere"
         subprocess.run(["git", "init", "-q", str(elsewhere)], check=True)
         git(elsewhere, "config", "--local", "bench.machine", "theirs")
-        from bench import ab
-        args = type("Args", (), {"machine": None})
-        env = {**w.environ, "GIT_DIR": str(elsewhere / ".git")}
-        self.assertEqual(ab._label(args, w.repo, env), "mine")
+        w.environ["GIT_DIR"] = str(elsewhere / ".git")
+        self.refused("git config bench.machine", w=w, extra=extra)
 
     def test_a_label_that_gives_something_away(self):
         """@ac(WF-110:AC-07)"""

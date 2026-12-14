@@ -225,8 +225,10 @@ def _open(git: _Git, gh: list[str], run: str, branch: str, body: str) -> str:
         git(*push[1:])
         return _call(create, root=git.root, environ=git.environ, what="gh pr create")
     except Failed as e:
+        # The owner's shell still has what ``here`` leaves out.
+        unset = [word for name in ("GH_REPO", "GH_HOST") if name in git.environ for word in ("-u", name)]
         raise Failed(f"the branch {branch} is here, but its PR is not open: {e}. From the repository's root:\n  "
-                     f"{shlex.join(push)} && {shlex.join(create)}") from e
+                     f"{shlex.join(push)} && {shlex.join([*(['env', *unset] if unset else []), *create])}") from e
 
 
 def _send(run_dir: Path, *, root, environ, gh: list[str], pr: int | None, commit: bool) -> None:
