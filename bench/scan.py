@@ -7,7 +7,7 @@
 
 Each is looked for in the bytes as they are, with JSON's escapes undone (a string in a string too) and without NUL
 bytes, which is how UTF-16 writes ASCII. All but the two names are also looked for in every base64 run, and split:
-spaces, line breaks and their JSON escapes may stand between any two characters. They are not taken out first, so
+spaces and line breaks, escaped ones too, may stand between any two characters. They are not taken out first, so
 what stands before and after a hit is judged on the text as it is.
 
 A name, and the end of the home path, must not touch an ASCII letter or digit: ``/home/al`` is not in ``/home/alice``.
@@ -30,7 +30,7 @@ from bench import scrub
 
 VALUE, FORMAT, HOME, USER, HOST = "a token value", "a token format", "the home path", "the username", "the host name"
 
-_GAP = rb"(?:\s|\\[nrt])*"
+_GAP = rb"\s*"  # an escaped one is a real one once the escapes are undone
 _ALNUM = rb"[A-Za-z0-9]"
 
 

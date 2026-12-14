@@ -162,6 +162,18 @@ class Refuses(unittest.TestCase):
         self.assertEqual(commit(self, w, folder)[0], 2)
         self.assertEqual(len(calls(w, "gh", "pr", "create")), 1)
 
+    def test_a_branch_made_meanwhile(self):
+        """@ac(WF-110:AC-09)  By another command, after the check: it is not written over."""
+        w, folder = a_run(self)
+        path = w.repo / ".git" / "refs" / "heads" / branch_of(folder)
+        path.parent.mkdir(parents=True)
+        theirs = git(w.repo, "rev-parse", "head").strip()
+        w.tell({"git commit-tree": {"write": {str(path): theirs + "\n"}}})
+        code, _, err = commit(self, w, folder)
+        self.assertEqual(code, 1, err)
+        self.assertEqual(git(w.repo, "rev-parse", branch_of(folder)).strip(), theirs)
+        self.assertEqual(calls(w, "git", "push"), [])
+
     def test_no_base_to_build_on(self):
         """@ac(WF-110:AC-09)"""
         w, folder = a_run(self)

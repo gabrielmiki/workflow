@@ -31,6 +31,7 @@ FORMS = {
     "over lines": f"it said {TOKEN[:9]}\n   {TOKEN[9:]} then",
     "over lines, in a JSON string": json.dumps(f"it said {TOKEN[:9]}\r\n\t{TOKEN[9:]} then"),
     "its letters escaped": "".join(f"\\u{ord(c):04x}" for c in TOKEN),
+    "its letters escaped, in a JSON string": json.dumps("".join(f"\\u{ord(c):04x}" for c in TOKEN)),
 }
 
 
@@ -92,6 +93,20 @@ class Stops(unittest.TestCase):
             code, _, err = commit(self, w, folder, environ=env)
         self.assertEqual(code, 2)
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", err)
+
+
+class Scrubbed(unittest.TestCase):
+    def test_the_new_files_of_a_run_are_scrubbed_too(self):
+        """@ac(WF-110:AC-03)  A ref named like the token: no file of the run folder has it, the manifest included."""
+        w = commit_world(self)
+        subprocess.run([*GIT, "-C", str(w.repo), "branch", TOKEN, "base"], check=True)
+        code, _, err, folder = finished(self, w, local=True, base=TOKEN)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("[REDACTED]", (folder / "manifest.json").read_text())
+        for path in folder.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(TOKEN.encode(), path.read_bytes(), path)
+        committed(self, w, folder)
 
 
 class StopsARun(unittest.TestCase):
