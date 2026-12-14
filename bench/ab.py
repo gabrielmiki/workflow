@@ -182,6 +182,8 @@ def preflight(args, root, environ) -> Ready:
 
 
 def _run_folder(results: Path, base: str, head: str) -> Path:
+    """``head``: the head's commit or, for a variant, its patch's hash: a trial's container can read the
+    folder's path in ``/proc/self/mountinfo``, so it does not name the variant (WF-106)."""
     name = f"{now().strftime('%Y%m%dT%H%M%SZ')}-{base[:7]}-{head[:7]}"
     results.mkdir(parents=True, exist_ok=True)
     for n in range(1, 1000):
@@ -273,9 +275,10 @@ def _trial(task, repeat, side, attempt, spend) -> Outcome:
     return Outcome(task, repeat, side, folder, record.capped(folder), retried=retried)
 
 
-def _trials(args, tasks, repeats, sha, run_dir, environ, spend, run="") -> list[Outcome]:
+def _trials(args, tasks, repeats, sha, run_dir, environ, spend, run="", variant=None) -> list[Outcome]:
     """Runs the model trials of ``tasks``, side ``a`` at ``sha["a"]`` and ``b`` at ``sha["b"]``, while
-    ``spend`` has room for one more; one outcome per scheduled trial. ``run`` starts their labels."""
+    ``spend`` has room for one more; one outcome per scheduled trial. ``run`` starts their labels.
+    ``variant`` is applied to side ``b``'s harness, in its retries too."""
     env = scrub.without_secrets(environ, keep=(scrub.AUTH_VARS[args.auth],))
     outcomes = []
     for n, (task, repeat, side) in enumerate(schedule(tasks, repeats), 1):
@@ -290,7 +293,7 @@ def _trials(args, tasks, repeats, sha, run_dir, environ, spend, run="") -> list[
                 task, smoke.HARNESS_AGENT, run_dir / "jobs" / f"{run.replace(' ', '-')}{n:02d}-{side}-{task.name}-r{repeat}{suffix}",
                 args.harbor, model=args.model, env=env,
                 kwargs={"ref": sha[side], "mode": "model", "auth": args.auth, "cost_cap": spend.trial_cap,
-                        "task_dir": str(task.resolve())})
+                        "task_dir": str(task.resolve()), **({"variant": variant} if variant and side == "b" else {})})
             reward = t.reward
             return t.trial_dir
 
@@ -396,7 +399,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
         check_caps(args)
         ready = preflight(args, Path(root), environ)
         secrets = scrub.secrets(environ)
-        run_dir = _run_folder(results, ready.base, ready.head)
+        run_dir = _run_folder(results, ready.base, ready.patch or ready.head)
     except Refused as e:
         print(f"ab: refused: {e}", file=sys.stderr)
         return 2
@@ -419,7 +422,8 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
         tasks = ready.tasks[:count] if count else ready.tasks
         try:
             noise = _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets)
-            outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend)
+            outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend,
+                               variant=ready.variant)
             a, b = _records(args, ready, run_dir, outcomes, environ)
             try:
                 floor.check(noise.key, a + b, secrets)
