@@ -32,7 +32,7 @@ MEASURES = ("pass", "tests_passed")  # the ones a scope edit moves
 FOLDER = "validations"  # under the results
 MIN_TRIALS = 2  # on a side: with fewer no measure has a verdict (``compare.Row.enough``)
 _CAUGHT = re.compile(rf"^(?:FAIL|ERROR): {TEST}\b", re.M)
-_RUN = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{7}-[0-9a-f]{7}(-\d+)?")  # the name ``ab._run_folder`` gives
+RUN = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{7}-[0-9a-f]{7}(-\d+)?")  # the name ``ab._run_folder`` gives
 
 
 class Validation(NamedTuple):
@@ -110,19 +110,24 @@ def _load(folder, key: dict) -> tuple[Validation | None, str | None]:
         return None, "its measures are not the rule's"
     if type(trials) is not int or trials < MIN_TRIALS:
         return None, "its trials are not a count of two or more"
-    if not isinstance(run, str) or not _RUN.fullmatch(run):
+    if not isinstance(run, str) or not RUN.fullmatch(run):
         return None, "its run is not a run folder's name"
     if not floor.is_date(date):
         return None, "its date is not a date"
     return Validation(key["variant"], tuple(measures), trials, run, date), None
 
 
+def entry(key: dict, validation: Validation) -> bytes:
+    """The file of ``validation`` under ``key``."""
+    return (json.dumps({"key": key, "run": validation.run, "date": validation.date, "worse": list(validation.worse),
+                        "trials": validation.trials}, indent=2) + "\n").encode()
+
+
 def store(folder, key: dict, validation: Validation, secrets: list[str]) -> str | None:
     """Stores ``validation`` under ``key``, over an older one; returns None, or why it is not stored."""
     if key["task_hash"] is None:
         return floor.NO_HASH
-    data = (json.dumps({"key": key, "run": validation.run, "date": validation.date, "worse": list(validation.worse),
-                        "trials": validation.trials}, indent=2) + "\n").encode()
+    data = entry(key, validation)
     if scrub.redact(data, secrets) != data:
         return floor.CREDENTIAL
     return floor.write(path(folder, key), data)

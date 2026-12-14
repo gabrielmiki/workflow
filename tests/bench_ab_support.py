@@ -13,13 +13,19 @@ Not a test module (``unittest discover`` collects only ``test*.py``).
 Since WF-103 a run first needs the base's noise floor. ``run`` plants one of zeros that matches the
 command line, in the world's own ``floors`` folder, so no trial is added to the runs of the other
 tickets' tests; the WF-103 tests turn it off (``w.plant = False``).
+
+Since WF-110 a run needs a machine label (the world's ``BENCH_MACHINE``) and commits its data through its
+own PR: ``argv`` is ``--local`` unless told otherwise, so no other ticket's test commits or pushes. ``run``
+fakes the account and the host name, which the privacy scan looks for.
 """
 
 import contextlib
 import importlib
+import importlib.util
 import io
 import json
 import os
+import pwd
 import shlex
 import shutil
 import subprocess
@@ -27,6 +33,7 @@ import sys
 import tempfile
 import textwrap
 from pathlib import Path
+from unittest import mock
 
 from bench_smoke_support import ROOT, TASK, FAKE  # noqa: F401  (ROOT is on sys.path from here on)
 
@@ -38,6 +45,7 @@ TOKENS = {"CLAUDE_CODE_OAUTH_TOKEN": "oauth-VALUE-11aa22bb33cc",
           "ANTHROPIC_API_KEY": "apikey-VALUE-44dd55ee66ff",
           "ANTHROPIC_AUTH_TOKEN": "authtk-VALUE-77gg88hh99ii"}
 MODEL = "claude-sonnet-5-5"
+USER, HOME, HOST = "jdoe", "/home/jdoe", "thinkpad.lan"  # what ``run`` says this account and machine are
 GIT = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
 
 
@@ -189,16 +197,23 @@ def world(case, tasks=("t1", "t2", "t3"), plan=None, docker_exit=0, gh_exit=0, w
     env.update({"PATH": f"{shim}{os.pathsep}{env.get('PATH', '')}",
                 "FAKE_HARBOR_PLAN": str(logs / "plan.json"), "FAKE_HARBOR_ARGV": str(w.argv_log),
                 "FAKE_HARBOR_ENV": str(w.env_log), "INSTALL_ENV_LOG": str(w.install_log)})
+    env.update({"BENCH_MACHINE": "unlabelled", "USER": USER, "LOGNAME": USER})
     if with_tokens:
         env.update(TOKENS)
     w.environ = env
     return w
 
 
-def argv(w, base="base", head="head", level="quick", *extra):
-    """The command line of a run in world ``w``."""
+def local_flag():
+    """``--local``, once the command has it (WF-110)."""
+    return ["--local"] if importlib.util.find_spec("bench.publish") else []
+
+
+def argv(w, base="base", head="head", level="quick", *extra, local=True):
+    """The command line of a run in world ``w``. ``local=False``: the run commits its data."""
     return [base, head, "--level", level, "--tasks", str(w.suite), "--results", str(w.results),
-            "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *floors_flag(w), *extra]
+            "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *floors_flag(w),
+            *(local_flag() if local else []), *extra]
 
 
 def floor_module():
@@ -225,7 +240,8 @@ def plant(w, args, root, values=None):
     floor = floor_module()
     if floor is None or "--floors" not in args or "--level" not in args or args[args.index("--level") + 1] == "smoke":
         return
-    given = {args[i]: args[i + 1] for i in range(2, len(args) - 1, 2)}
+    valued = [a for a in args[2:] if a != "--local"]  # the one flag without a value
+    given = dict(zip(valued[::2], valued[1::2]))
     try:
         base = rev(root, args[0])
         count, repeats = {"quick": (2, 1), "full": (None, 3)}[given["--level"]]
@@ -267,6 +283,14 @@ def _fd_capture(fd):
             got.append(f.read().decode(errors="replace"))
 
 
+@contextlib.contextmanager
+def machine():
+    """This process on the account ``USER`` (home ``HOME``) of the machine ``HOST``."""
+    account = pwd.struct_passwd((USER, "x", os.getuid(), os.getgid(), "", HOME, "/bin/sh"))
+    with mock.patch("pwd.getpwuid", return_value=account), mock.patch("socket.gethostname", return_value=HOST):
+        yield
+
+
 def run(case, w, args, root=None):
     """``ab.main(args, root=…, environ=w.environ)`` with stdin a closed stream; ``(code, out,
     err)``. Each of out and err is what Python printed plus what reached the file descriptor (a
@@ -274,6 +298,11 @@ def run(case, w, args, root=None):
     ab = ab_mod(case)
     if w.plant:
         plant(w, args, w.repo if root is None else root)
+    return captured(lambda: ab.main(args, root=w.repo if root is None else root, environ=w.environ))
+
+
+def captured(call):
+    """``(code, out, err)`` of ``call()`` on the machine ``machine`` describes, as ``run`` says."""
     out, err = io.StringIO(), io.StringIO()
     stdin = io.StringIO("")
     stdin.close()
@@ -283,9 +312,9 @@ def run(case, w, args, root=None):
     sys.__stderr__.flush()
     try:
         with _fd_capture(1) as fd_out, _fd_capture(2) as fd_err:
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), machine():
                 try:
-                    code = ab.main(args, root=w.repo if root is None else root, environ=w.environ)
+                    code = call()
                 except SystemExit as e:  # argparse
                     code = e.code
     finally:

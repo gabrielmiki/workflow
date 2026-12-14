@@ -57,7 +57,7 @@ class Recomputed(unittest.TestCase):
             for name in names:
                 data = (copy / name).read_bytes()
                 (copy / name).write_bytes(data + b"#")
-                left_out = str(name) in ("ab.py", "budget.py")
+                left_out = str(name) in ("ab.py", "budget.py", "publish.py", "scan.py")  # the last two: WF-110
                 self.assertEqual(mod.setup(copy) == same, left_out, name)
                 (copy / name).write_bytes(data)
             (copy / "new.py").write_text("")

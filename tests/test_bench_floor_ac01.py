@@ -174,14 +174,18 @@ class NotStored(unittest.TestCase):
         self.assertTrue(floor_line(last_report(w)).endswith("not stored: it holds a credential."), last_report(w))
 
     def test_a_token_in_the_machine_label(self):
-        """@ac(WF-103:AC-01)"""
+        """@ac(WF-103:AC-01)  Since WF-110 such a run does not start."""
         for secret in (TOKENS["CLAUDE_CODE_OAUTH_TOKEN"], TOKEN):
             with self.subTest(secret[:6]):
-                self.refused(secret, "--machine", f"lab {secret}")
+                w, code, _, err, jobs = first(self, [], "--machine", f"lab {secret}")
+                self.assertEqual((code, jobs, entries(w)), (2, [], []), err)
+                self.assertNotIn(secret, err)
 
     def test_a_token_in_a_tasks_hash(self):
         """@ac(WF-103:AC-01)  The records were redacted, so they differ from the key too."""
-        self.refused(TOKEN, checks={"t1:checksum": TOKEN})
+        for secret in (TOKENS["CLAUDE_CODE_OAUTH_TOKEN"], TOKEN):
+            with self.subTest(secret[:6]):
+                self.refused(secret, checks={"t1:checksum": secret})
 
     def test_a_token_in_the_bases_name_is_in_no_file(self):
         """@ac(WF-103:AC-01)"""

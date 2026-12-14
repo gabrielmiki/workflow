@@ -36,8 +36,8 @@ from typing import NamedTuple
 from bench import compare, record, scrub
 
 BENCH = Path(__file__).resolve().parent
-# They decide which trials run, not what happens in one.
-NOT_SETUP = frozenset({"ab.py", "budget.py"})
+# They decide which trials run, or act after the last one: not what happens in one.
+NOT_SETUP = frozenset({"ab.py", "budget.py", "publish.py", "scan.py"})
 DATE = "%Y-%m-%dT%H:%M:%SZ"
 MAX_READ = 1024 * 1024  # an entry is a few KB, and so is a smoke trial's result.json
 SMOKE_TRIALS = 4  # of one task, in ``smoke.check``: with another number no floor is ever stored
@@ -118,9 +118,9 @@ def check(key: dict, records: list[dict], secrets: list[str]) -> None:
             raise compare.FingerprintMismatch("task_hash", f"task {r['task']} changed since the smoke check")
 
 
-def read_object(path: Path) -> tuple[dict | None, str | None]:
-    """The JSON object in the file at ``path``, or None and why not (None for no file). It follows no
-    link, waits for no writer and reads at most ``MAX_READ``."""
+def read_bytes(path: Path, limit: int) -> tuple[bytes | None, str | None]:
+    """The bytes of the file at ``path``, or None and why not (None for no file). It follows no link, waits for no
+    writer, and takes no file of more than ``limit`` bytes."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except (FileNotFoundError, NotADirectoryError):
@@ -131,17 +131,27 @@ def read_object(path: Path) -> tuple[dict | None, str | None]:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             return None, "it is not a file"
         with os.fdopen(fd, "rb", closefd=False) as f:
-            data = f.read(MAX_READ + 1)
-        if len(data) > MAX_READ:
-            return None, "it is too large"
-        value = json.loads(data.decode("utf-8"))
+            data = f.read(limit + 1)
     except OSError as e:
         return None, f"it cannot be read ({type(e).__name__})"
-    except (ValueError, RecursionError):  # not UTF-8, not JSON, a number or nesting too large
-        return None, "it is not JSON"
     finally:
         os.close(fd)
+    return (data, None) if len(data) <= limit else (None, "it is too large")
+
+
+def as_object(data: bytes) -> tuple[dict | None, str | None]:
+    """The JSON object in ``data``, or None and why not."""
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):  # not UTF-8, not JSON, a number or nesting too large
+        return None, "it is not JSON"
     return (value, None) if isinstance(value, dict) else (None, "it is not a JSON object")
+
+
+def read_object(path: Path) -> tuple[dict | None, str | None]:
+    """The JSON object in the file at ``path``, of at most ``MAX_READ`` bytes, or None and why not (None for no file)."""
+    data, why = read_bytes(path, MAX_READ)
+    return (None, why) if data is None else as_object(data)
 
 
 def load(folder, key: dict) -> tuple[Floor | None, str | None]:
@@ -176,13 +186,18 @@ def _is_floor(value) -> bool:
     return value is None or (type(value) in (int, float) and 0 <= value <= sys.float_info.max)
 
 
+def entry(key: dict, floor: Floor) -> bytes:
+    """The file of ``floor`` under ``key``."""
+    return (json.dumps({"key": key, "computed_at": floor.computed_at, "pairs": floor.pairs, "floor": floor.values},
+                       indent=2, allow_nan=False) + "\n").encode()
+
+
 def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dict] = ()) -> str | None:
     """Stores ``floor`` under ``key``; returns None, or why it is not stored. ``records``: the trials it
     was computed from."""
     if None in key["tasks"].values():
         return NO_HASH
-    data = (json.dumps({"key": key, "computed_at": floor.computed_at, "pairs": floor.pairs, "floor": floor.values},
-                       indent=2, allow_nan=False) + "\n").encode()
+    data = entry(key, floor)
     if scrub.redact(data, secrets) != data:
         return CREDENTIAL
     try:

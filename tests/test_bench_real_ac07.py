@@ -1,6 +1,6 @@
 """WF-126 AC-07: the first real quick run records cost and tokens, and at least one of its trials
 completes the ticket. ``QuickRun`` reads the results folder named by BENCH_QUICK_RUN (the hand run
-of `bench/ab.py v1.0 <head> --level quick`) and the exit.txt written beside its records from the
+of `bench/ab.py v1.0 <head> --level quick --local`) and the exit.txt written beside its records from the
 `h quiet` result. The other classes always run: the trial's limits, and the setup a ticket needs
 (`work/handoffs/harness/evidence/WF-126/setup-gaps/README.md`)."""
 

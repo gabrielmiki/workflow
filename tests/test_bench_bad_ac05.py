@@ -100,8 +100,8 @@ class NotStored(unittest.TestCase):
 
     def test_a_credential(self):
         """@ac(WF-106:AC-05)"""
-        w = bad_world(self)
-        self.check(w, "it holds a credential", "--machine", next(iter(TOKENS.values())))
+        w = bad_world(self, plan={f"{TASK}:checksum": next(iter(TOKENS.values()))})
+        self.check(w, "it holds a credential")
         self.assertEqual(stored(w), [])
 
     def test_an_unknown_task_hash(self):

@@ -2,11 +2,12 @@
 
     python3 bench/ab.py BASE HEAD --level smoke|quick|full [--auth subscription|api-key]
         [--model M] [--trial-cap USD] [--run-cap USD]
-        [--pr N] [--results DIR] [--floors DIR] [--machine LABEL] [--tasks DIR]
+        [--pr N] [--local] [--results DIR] [--floors DIR] [--machine LABEL] [--tasks DIR]
         [--harbor CMD] [--docker CMD] [--gh CMD]
 
 Nothing in between waits for a person. In order:
-0. **The caps** (FR-91-15): a trial cap over the run cap, or a model with no price, is refused.
+0. **The caps** (FR-91-15): a trial cap over the run cap, or a model with no price, is refused. So is a machine
+   without a label (FR-91-22), and a label or another word the run would commit that says who runs it (``scan.py``).
 1. **Preflight** (NFR-91-08). Nothing runs before it passes. It checks:
    - the suite;
    - the auth mode's credential, and that every credential variable can be scrubbed;
@@ -39,8 +40,11 @@ Nothing in between waits for a person. In order:
    and the trials the run cap kept from starting. When it kept any, every verdict is inconclusive.
    Its first line says whether the benchmark is validated for the base (WF-106, ``known_bad.py``).
 8. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
-9. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
-   `gh pr comment`. A failed post is printed, and the exit stays 0.
+9. **After the scrub:** the report's path is printed, and `publish.send` scans what leaves this machine (NFR-91-09),
+   posts the report with `--pr`, and commits the run's data through its own PR, unless `--local` (FR-91-21). What fails
+   there is printed, and the exit stays 0. `bench/publish.py` commits the data of a `--local` run later.
+
+The machine's label is `--machine`, else `$BENCH_MACHINE`, else `git config bench.machine` of this repository.
 
 Levels (FR-91-10): quick, the first two tasks in name order with 1 repeat per version; full,
 every task with 3 repeats.
@@ -63,6 +67,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import json
 import shlex
 import subprocess
 import sys
@@ -72,15 +77,27 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import budget, compare, floor, harness_trial, known_bad, record, scrub, smoke, usage  # noqa: E402
+from bench import budget, compare, floor, harness_trial, known_bad, publish, record, scan, scrub, smoke, usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
 MODEL = "claude-sonnet-5-5"  # NFR-91-06
 LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
 VARIANT = "variant:"  # a head that starts with it names a known-bad variant (WF-106)
+# The words of a run's data and its PR that no module lists (``_check_words``): of the records, the floor, a validation and
+# the report. ``tests/test_bench_commit_ac07.py`` derives them from runs and finds one that is missing.
+WORDS = """
+a against agent all and at b bad base be bench benchmark better both by cached came can cannot cap capped catch caught changed ci
+comparison compared computed cost could counts credential date difference do does each error errors false fewer fingerprint finishing
+floor for from harness has hash hidden holds in incomplete inconclusive input is it its itself json jsonl kept key known left match may
+measure measures met missing more n neither no none nor not nothing null of on one or other out output pair pairs patch r1 r2 r3 ran
+read readable recorded repeat repeats reported results retried room rule run s same scope setup show shown signal signals spent
+started stdout store stored task tasks test tests than that the them this time to token too tree trial trials true two txt unknown
+validated variant verdict verifier version versions was were which while with worse written
+"""
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
-CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and the gh post
+CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and git config
+MAX_LABEL = 40  # characters of a machine's label
 
 
 class Refused(Exception):
@@ -138,6 +155,57 @@ def check_caps(args) -> None:
         raise Refused(f"model {args.model!r} has no price in bench/usage.py: its cost could not be capped")
 
 
+def _scanner(environ) -> scan.Scanner:
+    try:
+        return scan.of(environ)
+    except scrub.ScrubError as e:
+        raise Refused(str(e)) from e
+
+
+def _label(args, root, environ) -> str:
+    """This machine's label (FR-91-22), or ``Refused`` without repeating one that cannot be used."""
+    found = [args.machine, environ.get("BENCH_MACHINE")]
+    if not any(label and label.strip() for label in found):
+        try:
+            p = subprocess.run(["git", "-C", str(root), "config", "--local", "--get", "bench.machine"], capture_output=True,
+                               text=True, timeout=CHECK_TIMEOUT, env=publish.here(environ))
+            found.append(p.stdout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    label = next((label.strip() for label in found if label and label.strip()), None)
+    if label is None:
+        raise Refused("this machine has no label, which every run records: choose one that does not say who or where you are, "
+                      "then `git config bench.machine <label>` (or BENCH_MACHINE, or --machine)")
+    if hits := _scanner(environ).find(label.encode()):
+        raise Refused(f"the machine label holds {' and '.join(hits)}: choose another one")
+    if len(label) > MAX_LABEL or not label.isprintable():
+        raise Refused(f"the machine label is not one line of at most {MAX_LABEL} characters")
+    return label
+
+
+def _run_tasks(args, tasks) -> list:
+    """Those of the suite's ``tasks`` whose trials this level and head run (FR-91-10, WF-106)."""
+    if args.head.startswith(VARIANT):
+        tasks = [t for t in tasks if t.name == known_bad.TASK]
+    return tasks[:LEVELS[args.level][0]]
+
+
+def _check_words(args, environ) -> None:
+    """``Refused`` when the run's data would hold what the scan stops, as far as that is known before the trials are paid
+    for: what the command line names, and the words of every report. Nothing is committed at smoke or with ``--local``."""
+    if args.local or args.level == "smoke":
+        return
+    scanner, tasks = _scanner(environ), [t.name for t in _run_tasks(args, smoke.tasks(args.tasks))]
+    entry = publish.manifest(**{**dict.fromkeys(publish.KEYS, ""), "base": ("", ""), "head": ("", "", None, None),
+                                "level": args.level, "model": args.model, "auth": args.auth})
+    fixed = [publish.text(entry, ""), json.dumps(entry), *record.MEASURES, *record.ERRORS, WORDS]
+    for what, text in (("the base's name", args.base), ("the head's name", args.head), ("a task's name", "\n".join(tasks)),
+                       ("every report", "\n".join(fixed))):
+        if hits := scanner.find(text.encode()):
+            raise Refused(f"{what} holds {' and '.join(hits)}, so this run's data could not be committed: --local runs without "
+                          "committing it")
+
+
 def _variant(args, root) -> tuple[str | None, str | None]:
     """The head's variant and its patch's sha256, or two Nones for a ref (WF-106)."""
     if args.base.startswith(VARIANT):
@@ -186,16 +254,17 @@ def preflight(args, root, environ) -> Ready:
     return Ready(shas[0], shas[1], tasks, version, variant, patch)
 
 
-def _run_folder(results: Path, base: str, head: str) -> Path:
-    """``head``: the head's commit or, for a variant, its patch's hash: a trial's container can read the
-    folder's path in ``/proc/self/mountinfo``, so it does not name the variant (WF-106)."""
-    name = f"{now().strftime('%Y%m%dT%H%M%SZ')}-{base[:7]}-{head[:7]}"
+def _run_folder(results: Path, base: str, head: str) -> tuple[Path, datetime.datetime]:
+    """The run's folder and its start. ``head``: the head's commit or, for a variant, its patch's hash: a trial's
+    container can read the folder's path in ``/proc/self/mountinfo``, so it does not name the variant (WF-106)."""
+    started = now()
+    name = f"{started.strftime('%Y%m%dT%H%M%SZ')}-{base[:7]}-{head[:7]}"
     results.mkdir(parents=True, exist_ok=True)
     for n in range(1, 1000):
         folder = results / (name if n == 1 else f"{name}-{n}")
         try:
             folder.mkdir()
-            return folder
+            return folder, started
         except FileExistsError:
             continue
     raise Refused(f"no free run folder name under {results}")
@@ -225,9 +294,9 @@ def _noise_section(args, ready, noise) -> str:
                       for name, value in noise.floor.values.items()))
 
 
-def _status(args, ready, root, run_dir, a, b, rows, outcomes, secrets) -> str:
+def _status(args, ready, root, run_dir, a, b, rows, outcomes, secrets) -> tuple[str, bytes | None]:
     """The report's first line: whether the benchmark is validated for the base (WF-106, FR-91-14). A variant
-    run that shows it is stored."""
+    run that shows it is stored, and its entry is returned too."""
     folder, task_hash = run_dir.parent / known_bad.FOLDER, floor.task_hash(run_dir / "jobs" / "smoke" / known_bad.TASK)
 
     def key(variant, patch):
@@ -249,20 +318,23 @@ def _status(args, ready, root, run_dir, a, b, rows, outcomes, secrets) -> str:
             this = known_bad.Validation(ready.variant, known_bad.worse(rows), len(b), run_dir.name,
                                         now().strftime(floor.DATE))
             unstored = known_bad.store(folder, key(ready.variant, ready.patch), this, secrets)
-            return known_bad.status(args.base, ready.base, this, unstored=unstored)
+            return (known_bad.status(args.base, ready.base, this, unstored=unstored),
+                    known_bad.entry(key(ready.variant, ready.patch), this))
         lacks = (ready.variant, why)
     shown, ignored = known_bad.load(folder, [key(*item) for item in patches.items()])
     for line in ignored:
         print(f"ab: {line}", file=sys.stderr)
-    return known_bad.status(args.base, ready.base, shown, lacks)
+    return known_bad.status(args.base, ready.base, shown, lacks), None
 
 
-def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets) -> str:
+def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets) -> tuple[str, bytes | None]:
+    """The report, and the entry of the validation this run showed."""
     unfinished = any(o.unfinished for o in outcomes)
     comparison = compare.compare(a, b, noise.floor.values, unfinished=unfinished)
-    text = _status(args, ready, root, run_dir, a, b, comparison.rows, outcomes, secrets) + "\n\n"
-    text += (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
-             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
+    status, validation = _status(args, ready, root, run_dir, a, b, comparison.rows, outcomes, secrets)
+    text = (f"{status}\n\n"
+            f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
+            f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
     if a or b:
         text += "\n" + compare.render(comparison)
     text += _noise_section(args, ready, noise)
@@ -270,7 +342,24 @@ def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets) -
     text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
     text += _section("Errors", [f"{o.label}: {o.error}" for o in outcomes if o.error], LEFT_OUT)
     text += _section("Not started: the run cap", [o.label for o in outcomes if not o.started], str(spend), LEFT_OUT)
-    return text
+    return text, validation
+
+
+def _write_data(args, ready, run_dir, noise, validation, started, ended) -> None:
+    """The run's data beside the report and the records (``publish.ALWAYS``). When one cannot be written the report
+    stays, and ``publish`` refuses the run for the missing file."""
+    entry = publish.manifest(
+        run=run_dir.name, base=(args.base, ready.base), head=(args.head, ready.head, ready.variant, ready.patch), level=args.level,
+        model=args.model, trial_cap=args.trial_cap, run_cap=args.run_cap, auth=args.auth, harbor_version=ready.harbor_version,
+        machine=args.machine, noise_floor=noise.how, started=started.strftime(floor.DATE), ended=ended.strftime(floor.DATE))
+    data = {publish.MANIFEST: (json.dumps(entry, indent=2) + "\n").encode(), publish.NOISE: floor.entry(noise.key, noise.floor)}
+    if validation is not None:
+        data[publish.VALIDATION] = validation
+    for name, content in data.items():
+        try:
+            (run_dir / name).write_bytes(content)
+        except OSError as e:
+            print(f"ab: {name} could not be written: {type(e).__name__}", file=sys.stderr)
 
 
 class Outcome(NamedTuple):
@@ -394,18 +483,6 @@ def _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets) -> Noi
     return Noise(key, computed, f"computed in this run, not stored: {why}", outcomes)
 
 
-def _post(args, report: Path, environ) -> None:
-    try:
-        p = subprocess.run(shlex.split(args.gh) + ["pr", "comment", str(args.pr), "--body-file", str(report)],
-                           capture_output=True, text=True, timeout=CHECK_TIMEOUT,
-                           env=scrub.without_secrets(environ))
-    except (OSError, subprocess.SubprocessError) as e:
-        print(f"ab: the report was not posted: gh: {type(e).__name__}", file=sys.stderr)
-        return
-    if p.returncode != 0:
-        print(f"ab: the report was not posted: gh exit {p.returncode}", file=sys.stderr)
-
-
 def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     import os
     environ = os.environ if environ is None else environ
@@ -421,29 +498,31 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
                         help="no trial starts that could take the run past this cost (default: "
                              + ", ".join(f"{cap:.2f} {level}" for level, cap in budget.RUN_CAPS.items()) + ")")
     parser.add_argument("--pr", type=int, help="post the report as a comment on this PR")
+    parser.add_argument("--local", action="store_true", help="do not commit the run's data (bench/publish.py does it later)")
     parser.add_argument("--results", help="the results folder (default: <repo>/bench/results)")
     parser.add_argument("--floors", help="the folder of the stored noise floors (default: <results>/floors)")
-    parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE or 'unlabelled')")
+    parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE, else git config bench.machine)")
     parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
     parser.add_argument("--harbor", default=smoke.HARBOR, help="the Harbor command (split like a shell)")
     parser.add_argument("--docker", default="docker", help="the Docker command")
     parser.add_argument("--gh", default="gh", help="the GitHub CLI command")
     args = parser.parse_args(argv)
-    args.machine = args.machine or environ.get("BENCH_MACHINE") or "unlabelled"
     args.run_cap = args.run_cap or budget.RUN_CAPS.get(args.level)
     results = Path(args.results) if args.results else Path(root) / RESULTS
     args.floors = args.floors or results / "floors"
 
     try:
         check_caps(args)
+        args.machine = _label(args, root, environ)
+        _check_words(args, environ)
         ready = preflight(args, Path(root), environ)
         secrets = scrub.secrets(environ)
-        run_dir = _run_folder(results, ready.base, ready.patch or ready.head)
+        run_dir, started = _run_folder(results, ready.base, ready.patch or ready.head)
     except Refused as e:
         print(f"ab: refused: {e}", file=sys.stderr)
         return 2
 
-    report = run_dir / "report.md"
+    report = run_dir / publish.REPORT
     code = 0
     try:
         failures = []
@@ -457,8 +536,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             print(f"smoke: {len(ready.tasks)} task(s) passed")
             return 0
         spend = budget.Budget(args.trial_cap, args.run_cap)
-        count, repeats = LEVELS[args.level]
-        tasks = ready.tasks[:count] if count else ready.tasks
+        tasks, repeats = _run_tasks(args, ready.tasks), LEVELS[args.level][1]
         try:
             noise = _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets)
             outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend,
@@ -466,7 +544,8 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             a, b = _records(args, ready, run_dir, outcomes, environ)
             try:
                 floor.check(noise.key, a + b, secrets)
-                text = _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets)
+                ended = now()
+                text, validation = _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets)
             except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure
                 raise Refused(str(e)) from e
         except Refused as e:
@@ -474,13 +553,14 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             code = 2
         else:
             report.write_text(text)
+            _write_data(args, ready, run_dir, noise, validation, started, ended)
     finally:
         scrub.scrub(run_dir, secrets)
     if code:
         return code
     print(f"report: {report}")
-    if args.pr is not None:
-        _post(args, report, environ)
+    if args.pr is not None or not args.local:
+        publish.send(run_dir, root=root, environ=environ, gh=args.gh, pr=args.pr, commit=not args.local)
     return 0
 
 
