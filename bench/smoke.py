@@ -4,7 +4,11 @@ For every task of the suite (a folder of ``bench/tasks/`` holding ``task.toml``)
 the reference solution must pass the hidden tests (``oracle``, reward 1), the starting repository
 must fail them (``nop``, reward 0), an agent listing its container must not see them (``hidden``),
 and the harness agent in no-model mode (WF-98, ``harness``) must install this checkout's harness
-unmodified, pass the cycle's preflight and, applying the reference solution, reach reward 1.
+unmodified, pass the cycle's preflight, see nothing hidden either and, applying the reference
+solution, reach reward 1.
+
+A task's ``task.toml`` names its ``control`` under ``[metadata]``: the container's path of a file of
+its project. Both listings must hold it: a listing without it proves nothing (WF-104).
 
     python3 bench/smoke.py [--tasks DIR] [--harbor CMD] [--jobs-dir DIR]
 
@@ -20,13 +24,14 @@ import shutil
 import signal
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import scrub  # noqa: E402
+from bench import harness_trial, scrub  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HARBOR = "uvx --from harbor==0.28.0 harbor"
@@ -141,13 +146,54 @@ LIST_AGENT = "bench.harbor_agents.list_files:ListFiles"  # named, never imported
 HARNESS_AGENT = "bench.harbor_agents.harness:HarnessAgent"
 
 
+#: Folders the agent must not see, with all they hold: the verifier's, the solution's and, in the harness
+#: a trial uploads, the benchmark itself.
+HIDDEN_FOLDERS = ("/tests", harness_trial.SOLUTION_TARGET, f"{harness_trial.SRC}/bench")
+#: All a trial puts next to the fake reviewer: that folder must hold nothing else.
+UPLOADED = (harness_trial.REVIEWER_TARGET, harness_trial.CONFIG_TARGET)
+
+
 def hidden_paths(task_dir, listing):
-    """The paths of ``listing`` the agent must not see: ``/tests`` and anything under it, and any
-    path whose file name is one of the task's hidden test files (``test.sh`` excepted: Harbor
-    requires that name, and it is not the task's own)."""
-    names = {p.name for p in (Path(task_dir) / "tests").rglob("*") if p.is_file()} - {"test.sh"}
+    """The paths of ``listing`` the agent must not see: ``HIDDEN_FOLDERS`` and what is under them, what is
+    next to ``UPLOADED``, and any path with the file name of the task's ``human.toml``, ``task.toml``,
+    solution or hidden tests (``test.sh`` excepted: Harbor requires that name, and it is not the task's own)."""
+    names = {p.name for sub in ("tests", "solution") for p in (Path(task_dir) / sub).rglob("*") if p.is_file()}
+    names = names - {"test.sh"} | {"human.toml", "task.toml"}
+    folders = tuple(f"{f}/" for f in HIDDEN_FOLDERS)
+    uploads = harness_trial.REVIEWER_TARGET.rsplit("/", 1)[0] + "/"
     return [p for p in listing
-            if p == "/tests" or p.startswith("/tests/") or p.rsplit("/", 1)[-1] in names]
+            if f"{p}/".startswith(folders) or p.rsplit("/", 1)[-1] in names
+            or (p.startswith(uploads) and p not in UPLOADED)]
+
+
+def control(task_dir):
+    """The task's ``control`` (see the module's docstring). Raises ``ValueError`` saying what is wrong."""
+    try:
+        metadata = tomllib.loads((Path(task_dir) / "task.toml").read_text(encoding="utf-8")).get("metadata")
+    except ValueError as e:  # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+        raise ValueError(f"task.toml: {e}") from e
+    path = metadata.get("control") if isinstance(metadata, dict) else None
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise ValueError(f"task.toml: [metadata] control must be an absolute path of the container, not {path!r}")
+    return path
+
+
+def _listing_failures(task_dir, trial, must_hold, why):
+    """What is wrong with ``trial`` and its ``agent/files.txt``. ``must_hold``: the task's control, or None
+    when it has no usable one. ``why``: the trial's own failure, or None. A failed trial may have listed
+    nothing, or not all, so of its listing only a leak counts."""
+    path = trial.trial_dir / "agent" / "files.txt" if trial.trial_dir else None
+    listing = path.read_text().splitlines() if path is not None and path.is_file() else None
+    out = []
+    if why:
+        out.append(why)
+    elif listing is None:
+        out.append("the agent wrote no files.txt")
+    elif must_hold is not None and must_hold not in listing:
+        out.append(f"the listing misses {must_hold}, so it proves nothing")
+    if seen := hidden_paths(task_dir, listing or []):
+        out.append(f"the agent can see {', '.join(seen[:5])}")
+    return out
 
 
 def tasks(suite):
@@ -191,6 +237,11 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
     task_dir, jobs_dir = Path(task_dir), Path(jobs_dir)
     name = task_dir.name
     lines = []
+    try:
+        must_hold = control(task_dir)
+    except ValueError as e:
+        must_hold = None
+        lines.append(f"{name}: hidden: {e}")
 
     for check_name, agent, want in (("oracle", "oracle", 1.0), ("nop", "nop", 0.0)):
         t = run_trial(task_dir, agent, jobs_dir / name / check_name, harbor, env=env, timeout=SMOKE_TIMEOUT)
@@ -201,25 +252,12 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
             lines.append(f"{name}: {check_name}: {why}")
 
     t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor, env=env, timeout=SMOKE_TIMEOUT)
-    listing_file = t.trial_dir / "agent" / "files.txt" if t.trial_dir else None
-    if t.error:
-        lines.append(f"{name}: hidden: {t.error}")
-    elif listing_file is None or not listing_file.is_file():
-        lines.append(f"{name}: hidden: the listing agent wrote no files.txt")
-    else:
-        listing = listing_file.read_text().splitlines()
-        seen = hidden_paths(task_dir, listing)
-        if "/app/wordfreq.py" not in listing:
-            lines.append(f"{name}: hidden: the listing misses /app/wordfreq.py, so it proves nothing")
-        elif seen:
-            lines.append(f"{name}: hidden: the agent can see {', '.join(seen[:5])}")
+    lines += [f"{name}: hidden: {w}" for w in _listing_failures(task_dir, t, must_hold, t.error)]
 
     t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
                   kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env,
                   timeout=SMOKE_TIMEOUT)
-    why = _harness_failure(t, env)
-    if why:
-        lines.append(f"{name}: harness: {why}")
+    lines += [f"{name}: harness: {w}" for w in _listing_failures(task_dir, t, must_hold, _harness_failure(t, env))]
     return lines
 
 

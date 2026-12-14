@@ -65,11 +65,14 @@ def trial(case, agent):
 
 
 def make_suite(root, names=("plain-feature",)):
-    """A suite of synthetic tasks: task.toml, and the hidden tests' file names (no content needed)."""
+    """A suite of synthetic tasks: task.toml, and the names of the hidden tests and of the solution (no
+    content needed). Their control is plain-feature's, which the fake Harbor's listings hold."""
     for name in names:
         task = root / name
         (task / "tests").mkdir(parents=True)
-        (task / "task.toml").write_text('schema_version = "1.4"\n')
+        (task / "solution").mkdir()
+        (task / "solution" / "solve.sh").write_text("#!/bin/bash\n")
+        (task / "task.toml").write_text('schema_version = "1.4"\n[metadata]\ncontrol = "/app/wordfreq.py"\n')
         (task / "tests" / "test.sh").write_text("#!/bin/bash\n")
         (task / "tests" / "test_wordfreq_hidden.py").write_text("")
     return root

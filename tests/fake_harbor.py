@@ -39,6 +39,9 @@ WF-103 additions:
   task_checksum  every result.json has one: the outcome's ``checksum``, else the plan's "<task>:checksum",
     else "sum-<task>"; null leaves it out
   FAKE_HARBOR_VERSION  what `--version` prints (default 0.28.0)
+WF-104 additions:
+  a no-model harness trial writes agent/files.txt too: the outcome's ``files``, a clean listing when it
+    has none, no file when it is null
 Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 and a harness.json
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
@@ -164,8 +167,9 @@ def main(argv):
         print("agent said: " + " ".join(echo), file=sys.stderr)
     if outcome.get("linger"):
         _linger(trial, outcome["linger"])
-    if outcome.get("files") is not None:
-        (trial / "agent" / "files.txt").write_text("\n".join(outcome["files"]) + "\n")
+    files = outcome.get("files", CLEAN if a.agent == HARNESS and kwargs.get("mode") == "no-model" else None)
+    if files is not None:
+        (trial / "agent" / "files.txt").write_text("\n".join(files) + "\n")
     if a.agent == HARNESS and outcome.get("harness", {}) is not None:
         record = {**harness_record(), **outcome.get("harness", {})}
         text = outcome["harness_corrupt"] if "harness_corrupt" in outcome else json.dumps(record)

@@ -35,6 +35,7 @@ STEPS = {
     "commit-install": "rev-parse HEAD:.harness/bin",
     "ticket": "work/tickets/BENCH-1.md",
     "preflight": "--preflight-only",
+    "list": "-prune",
     "solve": "solve.sh",
 }
 INSTRUCTION = (TASK / "instruction.md").read_text()
