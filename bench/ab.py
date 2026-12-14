@@ -6,7 +6,8 @@
         [--harbor CMD] [--docker CMD] [--gh CMD]
 
 Nothing in between waits for a person. In order:
-0. **The caps** (FR-91-15): a trial cap over the run cap, or a model with no price, is refused.
+0. **The caps** (FR-91-15): a trial cap over the run cap, or a model with no price, is refused. So is a machine
+   without a label (FR-91-22), and a label or another word the run would commit that says who runs it (``scan.py``).
 1. **Preflight** (NFR-91-08). Nothing runs before it passes. It checks:
    - the suite;
    - the auth mode's credential, and that every credential variable can be scrubbed;
@@ -43,6 +44,8 @@ Nothing in between waits for a person. In order:
    posts the report with `--pr`, and commits the run's data through its own PR, unless `--local` (FR-91-21). What fails
    there is printed, and the exit stays 0. `bench/publish.py` commits the data of a `--local` run later.
 
+The machine's label is `--machine`, else `$BENCH_MACHINE`, else `git config bench.machine` of this repository.
+
 Levels (FR-91-10): quick, the first two tasks in name order with 1 repeat per version; full,
 every task with 3 repeats.
 
@@ -74,15 +77,26 @@ from typing import NamedTuple
 if __package__ in (None, ""):  # run as a script: the repository root makes `bench` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import budget, compare, floor, harness_trial, known_bad, publish, record, scrub, smoke, usage  # noqa: E402
+from bench import budget, compare, floor, harness_trial, known_bad, publish, record, scan, scrub, smoke, usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path("bench") / "results"  # under the repository root
 MODEL = "claude-sonnet-5-5"  # NFR-91-06
 LEVELS = {"quick": (2, 1), "full": (None, 3)}  # (tasks, repeats per version); smoke has no trials
 VARIANT = "variant:"  # a head that starts with it names a known-bad variant (WF-106)
+# The words of a run's data and its PR that no module lists (``_check_words``): of the records, the floor, a validation and
+# the report. ``tests/test_bench_commit_ac07.py`` derives them from runs and finds one that is missing.
+WORDS = """
+a against agent all and at b bad base bench benchmark better by cached came can cap capped catch caught ci comparison computed
+could counts credential date difference does error errors false fingerprint floor for harness has hash hidden in incomplete
+inconclusive input is it its itself json jsonl key known left match may measure measures met missing more n no none not nothing
+null of on one or other out output pair pairs patch r1 r2 r3 read readable recorded repeat repeats reported results retried
+room rule run s same scope setup show shown signal signals spent started stdout store stored task tasks test tests than that the
+this token too tree trial trials true txt unknown validated variant verdict verifier version was were with worse written
+"""
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
-CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version
+CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and git config
+MAX_LABEL = 40  # characters of a machine's label
 
 
 class Refused(Exception):
@@ -138,6 +152,55 @@ def check_caps(args) -> None:
                       "no trial could start")
     if args.model not in usage.PRICES:
         raise Refused(f"model {args.model!r} has no price in bench/usage.py: its cost could not be capped")
+
+
+def _scanner(environ) -> scan.Scanner:
+    try:
+        return scan.Scanner(scrub.secrets(environ), scan.identity(environ))
+    except scrub.ScrubError as e:
+        raise Refused(str(e)) from e
+
+
+def _label(args, root, environ) -> str:
+    """This machine's label (FR-91-22), or ``Refused`` without repeating one that cannot be used."""
+    found = [args.machine, environ.get("BENCH_MACHINE")]
+    if not any(label and label.strip() for label in found):
+        try:
+            p = subprocess.run(["git", "-C", str(root), "config", "--local", "--get", "bench.machine"], capture_output=True,
+                               text=True, timeout=CHECK_TIMEOUT, env=scrub.without_secrets(environ))
+            found.append(p.stdout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    label = next((label.strip() for label in found if label and label.strip()), None)
+    if label is None:
+        raise Refused("this machine has no label, which every run records: choose one that does not say who or where you are, "
+                      "then `git config bench.machine <label>` (or BENCH_MACHINE, or --machine)")
+    if hits := _scanner(environ).find(label.encode()):
+        raise Refused(f"the machine label holds {' and '.join(hits)}: choose another one")
+    if len(label) > MAX_LABEL or not label.isprintable():
+        raise Refused(f"the machine label is not one line of at most {MAX_LABEL} characters")
+    return label
+
+
+def _check_words(args, environ) -> None:
+    """``Refused`` when the run's data would hold what the scan stops, as far as that is known before the trials are paid
+    for: what the command line names, and the words of every report. Nothing is committed at smoke or with ``--local``."""
+    if args.local or args.level == "smoke":
+        return
+    scanner, tasks = _scanner(environ), [t.name for t in smoke.tasks(args.tasks)]
+    if args.head.startswith(VARIANT):
+        tasks = [t for t in tasks if t == known_bad.TASK]
+    elif LEVELS[args.level][0]:
+        tasks = tasks[:LEVELS[args.level][0]]
+    side = {"ref": "", "commit": "", "variant": None, "patch": None}
+    entry = publish.manifest("", base=side, head=side, level=args.level, model=args.model, trial_cap=0, run_cap=0, auth=args.auth,
+                             harbor_version="", machine="", noise_floor="", started="", ended="")
+    fixed = [publish.text(entry, ""), json.dumps(entry), *record.MEASURES, *record.ERRORS, WORDS]
+    for what, text in (("the base's name", args.base), ("the head's name", args.head), ("a task's name", "\n".join(tasks)),
+                       ("every report", "\n".join(fixed))):
+        if hits := scanner.find(text.encode()):
+            raise Refused(f"{what} holds {' and '.join(hits)}, so this run's data could not be committed: --local runs without "
+                          "committing it")
 
 
 def _variant(args, root) -> tuple[str | None, str | None]:
@@ -436,19 +499,20 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     parser.add_argument("--local", action="store_true", help="do not commit the run's data (bench/publish.py does it later)")
     parser.add_argument("--results", help="the results folder (default: <repo>/bench/results)")
     parser.add_argument("--floors", help="the folder of the stored noise floors (default: <results>/floors)")
-    parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE, else 'unlabelled')")
+    parser.add_argument("--machine", help="the machine label (default: $BENCH_MACHINE, else git config bench.machine)")
     parser.add_argument("--tasks", default=str(ROOT / "bench" / "tasks"), help="the suite folder")
     parser.add_argument("--harbor", default=smoke.HARBOR, help="the Harbor command (split like a shell)")
     parser.add_argument("--docker", default="docker", help="the Docker command")
     parser.add_argument("--gh", default="gh", help="the GitHub CLI command")
     args = parser.parse_args(argv)
-    args.machine = args.machine or environ.get("BENCH_MACHINE") or "unlabelled"
     args.run_cap = args.run_cap or budget.RUN_CAPS.get(args.level)
     results = Path(args.results) if args.results else Path(root) / RESULTS
     args.floors = args.floors or results / "floors"
 
     try:
         check_caps(args)
+        args.machine = _label(args, root, environ)
+        _check_words(args, environ)
         ready = preflight(args, Path(root), environ)
         secrets = scrub.secrets(environ)
         run_dir, started = _run_folder(results, ready.base, ready.patch or ready.head)
