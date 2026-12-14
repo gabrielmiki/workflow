@@ -178,17 +178,20 @@ def control(task_dir):
     return path
 
 
-def _listing_failures(task_dir, trial, must_hold):
-    """What is wrong with the ``agent/files.txt`` of ``trial``. ``must_hold``: the task's control, or None
-    when it has no usable one."""
+def _listing_failures(task_dir, trial, must_hold, why):
+    """What is wrong with ``trial`` and its ``agent/files.txt``. ``must_hold``: the task's control, or None
+    when it has no usable one. ``why``: the trial's own failure, or None. A failed trial may have listed
+    nothing, or not all, so of its listing only a leak counts."""
     path = trial.trial_dir / "agent" / "files.txt" if trial.trial_dir else None
-    if path is None or not path.is_file():
-        return ["the agent wrote no files.txt"]
-    listing = path.read_text().splitlines()
+    listing = path.read_text().splitlines() if path is not None and path.is_file() else None
     out = []
-    if must_hold is not None and must_hold not in listing:
+    if why:
+        out.append(why)
+    elif listing is None:
+        out.append("the agent wrote no files.txt")
+    elif must_hold is not None and must_hold not in listing:
         out.append(f"the listing misses {must_hold}, so it proves nothing")
-    if seen := hidden_paths(task_dir, listing):
+    if seen := hidden_paths(task_dir, listing or []):
         out.append(f"the agent can see {', '.join(seen[:5])}")
     return out
 
@@ -249,14 +252,12 @@ def check(task_dir, jobs_dir, harbor=HARBOR, env=None):
             lines.append(f"{name}: {check_name}: {why}")
 
     t = run_trial(task_dir, LIST_AGENT, jobs_dir / name / "hidden", harbor, env=env, timeout=SMOKE_TIMEOUT)
-    lines += [f"{name}: hidden: {why}"
-              for why in ([t.error] if t.error else _listing_failures(task_dir, t, must_hold))]
+    lines += [f"{name}: hidden: {w}" for w in _listing_failures(task_dir, t, must_hold, t.error)]
 
     t = run_trial(task_dir, HARNESS_AGENT, jobs_dir / name / "harness", harbor,
                   kwargs={"ref": "HEAD", "mode": "no-model", "task_dir": str(task_dir.resolve())}, env=env,
                   timeout=SMOKE_TIMEOUT)
-    why = _harness_failure(t, env)
-    lines += [f"{name}: harness: {w}" for w in ([why] if why else _listing_failures(task_dir, t, must_hold))]
+    lines += [f"{name}: harness: {w}" for w in _listing_failures(task_dir, t, must_hold, _harness_failure(t, env))]
     return lines
 
 

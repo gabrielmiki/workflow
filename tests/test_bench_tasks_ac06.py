@@ -32,6 +32,20 @@ class SmokeJudgesBothListings(unittest.TestCase):
                     self.assertTrue(lines[0].startswith(f"{T}: {check}: "), lines)
                     self.assertTrue(lines[0].endswith(f" {path}"), lines)
 
+    def test_a_failed_trial_still_names_what_it_showed(self):
+        """@ac(WF-104:AC-06)  Review F-01: the trial's own failure does not hide a leak."""
+        for check, why, outcome in (("harness", "reward 0.0", {"reward": 0.0}),
+                                    ("harness", "harness_tree", {"harness": {"harness_tree": "0" * 40}}),
+                                    ("harness", "preflight_exit", {"harness": {"preflight_exit": 1}}),
+                                    ("harness", "boom", {"exception": "boom"}), ("hidden", "boom", {"exception": "boom"})):
+            with self.subTest(check=check, why=why):
+                code, lines = self.smoke(check, **outcome, files=CLEAN + ["/tests/x"])
+                self.assertEqual((code, len(lines)), (1, 2), lines)
+                self.assertIn(why, lines[0])
+                self.assertEqual(lines[1], f"{T}: {check}: the agent can see /tests/x")
+                _, lines = self.smoke(check, **outcome, files=None)  # no listing says nothing more
+                self.assertEqual(len(lines), 1, lines)
+
     def test_an_ordinary_path_does_not(self):
         """@ac(WF-104:AC-06)"""
         for check in CHECKS:
