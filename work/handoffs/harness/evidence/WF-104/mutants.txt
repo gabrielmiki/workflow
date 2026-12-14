@@ -1,0 +1,11 @@
+42 deliberate breaks of WF-104's code and tasks, one at a time, in a clone (2026-12-13, without Docker): the tests of the named AC must fail.
+41 were caught at cfcfd8f. "folder prefix without slash" was caught only by WF-97's test_bench_smoke_ac03.py; rows for /testsuite/a, /solutions/a
+and /opt/harness-src/bench.md were added to AC-06, which now catches it.
+smoke.py control (AC-05): hard-coded; a relative one accepted; metadata that is no table; no line for a bad one; a bad one fails harness too; a missed
+  one hides a leak; not looked for
+smoke.py listings (AC-06): harness listing not judged; a missing one passes; left out of the rule: solution names, human.toml, task.toml, /tests,
+  /solution, the source's bench folder, the folder itself, /opt/bench; test.sh hidden; prefixes without a slash (2); harness.toml flagged
+harness_trial.py listing (AC-06): not written; a failed one ignored; after the solution
+harness_trial.py type (AC-07): default task; not checked; task refused; ignored; checked late; bad TOML; a missing file; bug-fix a story
+tasks (AC-01 to AC-04): prices.py changed in the project; the scope test emptied; the reference edits prices.py; the bug-fix reference incomplete;
+  a wrong output in the instruction; a canary missing; a canary in the project; another image; another setting; no follow-up answer
