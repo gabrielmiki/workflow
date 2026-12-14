@@ -93,7 +93,7 @@ class RecordingEnv:
 
 
 def run_steps(case, env, *, instruction=INSTRUCTION, ref="HEAD", mode="no-model", model=None,
-              task_dir=TASK):
+              task_dir=TASK, **kw):
     """``harness_trial.run`` against ``env``; returns ``(logs_dir, exception or None)``."""
     mod = trial_mod(case)
     tmp = tempfile.TemporaryDirectory(prefix="wf98-logs-")
@@ -101,7 +101,7 @@ def run_steps(case, env, *, instruction=INSTRUCTION, ref="HEAD", mode="no-model"
     logs = Path(tmp.name)
     try:
         asyncio.run(mod.run(env, instruction, ref=ref, task_dir=Path(task_dir), mode=mode,
-                            model=model, logs_dir=logs))
+                            model=model, logs_dir=logs, **kw))
     except (TypeError, AttributeError, NameError, ImportError):
         raise  # a programming error is never the refusal an AC expects
     except Exception as e:  # the ACs name the message, not the type
@@ -123,18 +123,22 @@ def _run(cmd, cwd, case):
 GIT = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
 
 
-def scratch_install(case, ref="HEAD", config=TASK / "harness.toml"):
+def scratch_install(case, ref="HEAD", config=TASK / "harness.toml", variant=None):
     """The harness at ``ref`` installed into a temporary git repository holding plain-feature's
     starting project, with ``config`` (default plain-feature's ``harness.toml``; the reviewer path mapped from
     ``REVIEWER_TARGET`` to this repository's ``bench/fake_reviewer.py``), rendered and committed.
+    With ``variant`` the harness is exported and patched by the production function.
     Returns the repository's path."""
     mod = trial_mod(case)
     tmp = Path(tempfile.mkdtemp(prefix="wf98-scratch-"))
     case.addCleanup(lambda: subprocess.run(["rm", "-rf", str(tmp)]))
     src, repo = tmp / "src", tmp / "repo"
     src.mkdir()
-    archive = subprocess.run(["git", "-C", str(ROOT), "archive", ref], capture_output=True, check=True)
-    subprocess.run(["tar", "-x", "-C", str(src)], input=archive.stdout, check=True)
+    if variant is None:
+        archive = subprocess.run(["git", "-C", str(ROOT), "archive", ref], capture_output=True, check=True)
+        subprocess.run(["tar", "-x", "-C", str(src)], input=archive.stdout, check=True)
+    else:
+        mod._export(ref, src, variant=variant)
     subprocess.run(["cp", "-r", str(TASK / "environment" / "repo"), str(repo)], check=True)
     config = Path(config).read_text()
     case.assertIn(mod.REVIEWER_TARGET, config, "the task config must name the agent's upload path")

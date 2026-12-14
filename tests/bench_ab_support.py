@@ -383,7 +383,8 @@ def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), 
     if unfinished and "unfinished" not in inspect.signature(compare.compare).parameters:
         raise AssertionError("compare.compare takes no unfinished keyword")
     a, b = records(run_dir / "a" / "records.jsonl"), records(run_dir / "b" / "records.jsonl")
-    text = header(w, base, head, **kw) + "\n"
+    text = (f"Benchmark not validated for {base} ({rev(w.repo, base)[:7]}): no known-bad run has met the rule.\n\n"
+            + header(w, base, head, **kw) + "\n")
     if a or b:
         text += "\n" + compare.render(compare.compare(a, b, **({"unfinished": True} if unfinished else {})))
     if w.planted:
