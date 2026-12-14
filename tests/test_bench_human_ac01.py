@@ -31,9 +31,9 @@ class ApprovalIsApproved(unittest.TestCase):
         """@ac(WF-99:AC-01)"""
         self._check(*self._run("Approve the ACs and scope? A approve, B change"))
 
-    def test_an_approval_that_also_matches_a_script_entry_is_still_approve(self):
-        """@ac(WF-99:AC-01) The approval comes before the script."""
-        e = entry("e1", "ac_approval", ["approve"], "B: change AC-02")
+    def test_an_approval_that_matches_an_entry_of_another_class_is_still_approve(self):
+        """@ac(WF-99:AC-01)  Only an entry for approvals answers one (WF-105, AC-06)."""
+        e = entry("e1", "technical", ["approve"], "B: change AC-02")
         self._check(*self._run("Approve the ACs and scope? A approve, B change", [e]))
 
 

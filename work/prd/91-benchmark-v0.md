@@ -32,7 +32,7 @@
   - runs the unattended ticket cycle with the run's pinned model and the guard on. A permission
     mode that skips hooks is never used.
 - **FR-91-03** A simulated human answers every question the run records, and the run resumes:
-  - the AC approval is answered "approve";
+  - the AC approval is answered "approve", unless the task's script answers a question it holds;
   - a question in the task's script gets its scripted answer;
   - any other question is answered by a persona model that holds the task's hidden intent.
 
