@@ -57,6 +57,8 @@ REPO_TREE: list[tuple[str, str]] = [
                "of a trial that runs the real harness, `simulated_human.py` the human who answers its "
                "questions, `usage.py` counts and prices its tokens, `budget.py` says whether the run can afford "
                "another trial, `floor.py` measures and keeps how far a version differs from itself, "
+               "`known_bad.py` says whether the benchmark is validated: whether it told a base from the base with a "
+               "patch of `variants/`, which is applied only to a trial's exported copy of the harness, "
                "`record.py` builds a trial's record, `scrub.py` holds the credential "
                "definitions and the results scrubber, and `fake_reviewer.py` the review a trial's harness gets; `harbor_agents/` holds the agents Harbor loads, the only code that "
                "imports `harbor`."),

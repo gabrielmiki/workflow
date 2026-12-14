@@ -74,7 +74,7 @@ def task_hash(smoke_folder) -> str | None:
     if len(paths) != SMOKE_TRIALS:
         return None
     for path in paths:
-        result, _ = _json(path)
+        result, _ = read_object(path)
         value = result.get("task_checksum") if result else None
         if not isinstance(value, str) or not value:
             return None
@@ -118,7 +118,7 @@ def check(key: dict, records: list[dict], secrets: list[str]) -> None:
             raise compare.FingerprintMismatch("task_hash", f"task {r['task']} changed since the smoke check")
 
 
-def _json(path: Path) -> tuple[dict | None, str | None]:
+def read_object(path: Path) -> tuple[dict | None, str | None]:
     """The JSON object in the file at ``path``, or None and why not (None for no file). It follows no
     link, waits for no writer and reads at most ``MAX_READ``."""
     try:
@@ -149,7 +149,7 @@ def load(folder, key: dict) -> tuple[Floor | None, str | None]:
     The reason never repeats the file's content."""
     if None in key["tasks"].values():
         return None, None
-    entry, why = _json(path(folder, key))
+    entry, why = read_object(path(folder, key))
     if entry is None:
         return None, why
     if entry.get("key") != key:
@@ -159,12 +159,17 @@ def load(folder, key: dict) -> tuple[Floor | None, str | None]:
         return None, "its floor is not one number or null per measure"
     if type(pairs) is not int or pairs < 0:
         return None, "its pairs are not a count"
-    try:
-        if datetime.datetime.strptime(date, DATE).strftime(DATE) != date:
-            raise ValueError
-    except (TypeError, ValueError):
+    if not is_date(date):
         return None, "its date is not a date"
     return Floor({name: values[name] for name in record.MEASURES}, pairs, date), None
+
+
+def is_date(value) -> bool:
+    """Whether ``value`` is a date as ``DATE`` writes it."""
+    try:
+        return datetime.datetime.strptime(value, DATE).strftime(DATE) == value
+    except (TypeError, ValueError):
+        return False
 
 
 def _is_floor(value) -> bool:
@@ -173,8 +178,7 @@ def _is_floor(value) -> bool:
 
 def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dict] = ()) -> str | None:
     """Stores ``floor`` under ``key``; returns None, or why it is not stored. ``records``: the trials it
-    was computed from. The file is a new one renamed over the name, so nothing is written through a
-    link and a reader never sees half of it."""
+    was computed from."""
     if None in key["tasks"].values():
         return NO_HASH
     data = (json.dumps({"key": key, "computed_at": floor.computed_at, "pairs": floor.pairs, "floor": floor.values},
@@ -188,10 +192,15 @@ def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dic
         return MISMATCH
     if not same:  # the benchmark was edited while the trials ran
         return MISMATCH
-    target = path(folder, key)
+    return write(path(folder, key), data)
+
+
+def write(target: Path, data: bytes) -> str | None:
+    """Writes a stored entry; None, or ``NOT_WRITTEN``. The file is a new one renamed over the name, so
+    nothing is written through a link and a reader never sees half of it."""
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".floor-")
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".entry-")
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)

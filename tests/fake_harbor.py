@@ -46,6 +46,12 @@ Defaults per agent: oracle reward 1, nop reward 0, the harness agent reward 1 an
 holding this checkout's HEAD tree of template/.harness/bin with preflight_exit 0, any other agent
 a clean listing.
 The layout is the one recorded in work/handoffs/harness/evidence/WF-97/prototype-harbor-runs.md.
+WF-106 additions:
+  A model-mode trial takes its outcome from the list "<task>:variant:<name>" when it has `--ak variant=<name>`,
+    else from the list "<task>:base": the n-th such call of the task takes the n-th entry (null: the default).
+  tests      written as verifier/test-stdout.txt (absent by default)
+  tests_link verifier/test-stdout.txt is a link to this path instead
+  append     a newline is added to this file; remove: this file is deleted (a patch changed meanwhile)
 """
 
 import argparse
@@ -118,6 +124,17 @@ def _linger(trial, knob):
         time.sleep(1)
 
 
+def _nth_like_this(task, variant):
+    """How many model-mode calls of ``task`` with this ``variant`` (None: without one) came before this
+    one (its own argv line is already written)."""
+    n = -1
+    for line in Path(os.environ["FAKE_HARBOR_ARGV"]).read_text().splitlines():
+        call = json.loads(line)
+        given = [w.split("=", 1)[1] for w in call if w.startswith("variant=")]
+        n += "mode=model" in call and Path(call[call.index("-p") + 1]).name == task and (given or [None])[0] == variant
+    return n
+
+
 def _nth_model_call():
     """How many model-mode calls came before this one (its own argv line is already written)."""
     lines = Path(os.environ["FAKE_HARBOR_ARGV"]).read_text().splitlines()
@@ -149,6 +166,11 @@ def main(argv):
     if kwargs.get("mode") == "model":
         outcome = plan.get(f"{task.name}:model:{kwargs.get('ref')}",
                            plan.get(f"{task.name}:model", outcome))
+        variant = kwargs.get("variant")
+        listed = plan.get(f"{task.name}:variant:{variant}" if variant else f"{task.name}:base")
+        if listed is not None:
+            n = _nth_like_this(task.name, variant)
+            outcome = listed[n] if n < len(listed) and listed[n] is not None else outcome
         if "*:model" in plan:
             n = _nth_model_call()
             given = plan["*:model"][n] if n < len(plan["*:model"]) else None
@@ -174,6 +196,15 @@ def main(argv):
         record = {**harness_record(), **outcome.get("harness", {})}
         text = outcome["harness_corrupt"] if "harness_corrupt" in outcome else json.dumps(record)
         (trial / "agent" / "harness.json").write_text(text)
+    if "tests" in outcome:  # WF-106
+        (trial / "verifier" / "test-stdout.txt").write_text(outcome["tests"])
+    if "tests_link" in outcome:
+        (trial / "verifier" / "test-stdout.txt").symlink_to(outcome["tests_link"])
+    if outcome.get("remove"):
+        Path(outcome["remove"]).unlink()
+    if outcome.get("append"):
+        with open(outcome["append"], "a") as f:
+            f.write("\n")
     if outcome.get("no_result"):
         return 1
     reward = outcome.get("reward")

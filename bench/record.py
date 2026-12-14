@@ -174,8 +174,13 @@ _COUNT = re.compile(r"(?:^|, )(failures|errors|skipped)=(\d+)")  # not "expected
 _OUTCOME = re.compile(r"^(OK|FAILED)(?: \(([^)]*)\))?\s*$", re.M)
 
 
+def test_output(trial_dir):
+    """What the trial's hidden tests printed: ``(text, None)``, or ``(None, reason)``."""
+    return _read(Path(trial_dir) / "verifier" / "test-stdout.txt")
+
+
 def _tests_passed(trial: Path, m: _Measures) -> None:
-    text, why = _read(trial / "verifier" / "test-stdout.txt")
+    text, why = test_output(trial)
     if text is None:
         return m.set("tests_passed", None, f"verifier/{why}")
     ran = _RAN.findall(text)
