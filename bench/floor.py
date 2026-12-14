@@ -178,8 +178,7 @@ def _is_floor(value) -> bool:
 
 def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dict] = ()) -> str | None:
     """Stores ``floor`` under ``key``; returns None, or why it is not stored. ``records``: the trials it
-    was computed from. The file is a new one renamed over the name, so nothing is written through a
-    link and a reader never sees half of it."""
+    was computed from."""
     if None in key["tasks"].values():
         return NO_HASH
     data = (json.dumps({"key": key, "computed_at": floor.computed_at, "pairs": floor.pairs, "floor": floor.values},
@@ -193,10 +192,15 @@ def store(folder, key: dict, floor: Floor, secrets: list[str], records: list[dic
         return MISMATCH
     if not same:  # the benchmark was edited while the trials ran
         return MISMATCH
-    target = path(folder, key)
+    return write(path(folder, key), data)
+
+
+def write(target: Path, data: bytes) -> str | None:
+    """Writes a stored entry; None, or ``NOT_WRITTEN``. The file is a new one renamed over the name, so
+    nothing is written through a link and a reader never sees half of it."""
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".floor-")
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".entry-")
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)

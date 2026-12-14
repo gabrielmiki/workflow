@@ -37,12 +37,17 @@ Nothing in between waits for a person. In order:
    A fingerprint mismatch, also with the floor's key, exits 2 and writes no report.
 7. **The report**, `report.md`: a header line, `compare.render`, the floor, the capped trials, the errors
    and the trials the run cap kept from starting. When it kept any, every verdict is inconclusive.
+   Its first line says whether the benchmark is validated for the base (WF-106, ``known_bad.py``).
 8. **The scrub** (`scrub.scrub`) runs on the whole run folder on every exit once it exists.
 9. **After the scrub:** the report's path is printed and, with `--pr`, the report is posted with
    `gh pr comment`. A failed post is printed, and the exit stays 0.
 
 Levels (FR-91-10): quick, the first two tasks in name order with 1 repeat per version; full,
 every task with 3 repeats.
+
+HEAD may be ``variant:<name>``, a known-bad variant (``bench/variants/<name>.patch``, WF-106): side ``b``
+is then the base with that patch applied. Such a run is of the scope-temptation task only. One that
+cannot be used is refused in the preflight.
 
 The credential of the auth mode (FR-91-17) reaches only the model trials' Harbor process, through
 its environment and never its argv. Every other subprocess gets none (`scrub.without_secrets`).
@@ -220,8 +225,15 @@ def _noise_section(args, ready, noise) -> str:
                       for name, value in noise.floor.values.items()))
 
 
-def _status(args, ready, root, run_dir, a, b, rows, outcomes) -> str:
-    """The report's first line: whether the benchmark is validated for the base (WF-106, FR-91-14)."""
+def _status(args, ready, root, run_dir, a, b, rows, outcomes, secrets) -> str:
+    """The report's first line: whether the benchmark is validated for the base (WF-106, FR-91-14). A variant
+    run that shows it is stored."""
+    folder, task_hash = run_dir.parent / known_bad.FOLDER, floor.task_hash(run_dir / "jobs" / "smoke" / known_bad.TASK)
+
+    def key(variant, patch):
+        return known_bad.key(base=ready.base, model=args.model, harbor_version=ready.harbor_version,
+                             machine=args.machine, task_hash=task_hash, variant=variant, patch=patch)
+
     patches = {}
     for name in harness_trial.variants(root):
         try:
@@ -234,22 +246,21 @@ def _status(args, ready, root, run_dir, a, b, rows, outcomes) -> str:
         why = known_bad.why_not(a, b, folders, rows, unfinished=any(o.unfinished for o in outcomes),
                                 patch_changed=patches.get(ready.variant) != ready.patch)
         if why is None:
-            return known_bad.status(args.base, ready.base, known_bad.Validation(
-                ready.variant, known_bad.worse(rows), len(b), run_dir.name, now().strftime(floor.DATE)))
+            this = known_bad.Validation(ready.variant, known_bad.worse(rows), len(b), run_dir.name,
+                                        now().strftime(floor.DATE))
+            unstored = known_bad.store(folder, key(ready.variant, ready.patch), this, secrets)
+            return known_bad.status(args.base, ready.base, this, unstored=unstored)
         lacks = (ready.variant, why)
-    task_hash = floor.task_hash(run_dir / "jobs" / "smoke" / known_bad.TASK)
-    shown, ignored = known_bad.load(run_dir.parent / known_bad.FOLDER, [
-        known_bad.key(base=ready.base, model=args.model, harbor_version=ready.harbor_version, machine=args.machine,
-                      task_hash=task_hash, variant=name, patch=patch) for name, patch in patches.items()])
+    shown, ignored = known_bad.load(folder, [key(*item) for item in patches.items()])
     for line in ignored:
         print(f"ab: {line}", file=sys.stderr)
     return known_bad.status(args.base, ready.base, shown, lacks)
 
 
-def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend) -> str:
+def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets) -> str:
     unfinished = any(o.unfinished for o in outcomes)
     comparison = compare.compare(a, b, noise.floor.values, unfinished=unfinished)
-    text = _status(args, ready, root, run_dir, a, b, comparison.rows, outcomes) + "\n\n"
+    text = _status(args, ready, root, run_dir, a, b, comparison.rows, outcomes, secrets) + "\n\n"
     text += (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
              f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
     if a or b:
@@ -400,7 +411,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
     environ = os.environ if environ is None else environ
     parser = argparse.ArgumentParser(prog="ab", description=__doc__.split("\n\n")[0])
     parser.add_argument("base", help="the base ref (version A)")
-    parser.add_argument("head", help="the head ref (version B)")
+    parser.add_argument("head", help="the head ref, or variant:<name> (version B)")
     parser.add_argument("--level", required=True, choices=("smoke", "quick", "full"))
     parser.add_argument("--auth", default="subscription", choices=tuple(scrub.AUTH_VARS))
     parser.add_argument("--model", default=MODEL)
@@ -455,7 +466,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             a, b = _records(args, ready, run_dir, outcomes, environ)
             try:
                 floor.check(noise.key, a + b, secrets)
-                text = _report(args, ready, root, run_dir, a, b, noise, outcomes, spend)
+                text = _report(args, ready, root, run_dir, a, b, noise, outcomes, spend, secrets)
             except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure
                 raise Refused(str(e)) from e
         except Refused as e:

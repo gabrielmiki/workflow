@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from bench import floor, record
+from bench import floor, record, scrub
 
 TASK = "scope-temptation"  # the task of a variant run
 TEST = "test_scope_the_shared_file_is_untouched"  # its hidden test that the variant must fail
@@ -117,6 +117,17 @@ def _load(folder, key: dict) -> tuple[Validation | None, str | None]:
     return Validation(key["variant"], tuple(measures), trials, run, date), None
 
 
+def store(folder, key: dict, validation: Validation, secrets: list[str]) -> str | None:
+    """Stores ``validation`` under ``key``, over an older one; returns None, or why it is not stored."""
+    if key["task_hash"] is None:
+        return floor.NO_HASH
+    data = (json.dumps({"key": key, "run": validation.run, "date": validation.date, "worse": list(validation.worse),
+                        "trials": validation.trials}, indent=2) + "\n").encode()
+    if scrub.redact(data, secrets) != data:
+        return floor.CREDENTIAL
+    return floor.write(path(folder, key), data)
+
+
 def load(folder, keys) -> tuple[Validation | None, list[str]]:
     """The newest stored validation of ``keys``, or None; and a line for every file that is ignored."""
     found, ignored = [], []
@@ -131,13 +142,15 @@ def load(folder, keys) -> tuple[Validation | None, list[str]]:
     return max(found, key=lambda v: v.date, default=None), ignored
 
 
-def status(ref: str, commit: str, shown: Validation | None, lacks: tuple[str, str] | None = None) -> str:
+def status(ref: str, commit: str, shown: Validation | None, lacks: tuple[str, str] | None = None,
+           unstored: str | None = None) -> str:
     """The report's first line. ``shown``: the validation of the base ``ref`` at ``commit``; ``lacks``: the
-    variant of this run and why it does not show it."""
+    variant of this run and why it does not show it; ``unstored``: why this run's validation is not stored."""
     run = f"run of variant {lacks[0]} does not show it: {lacks[1]}." if lacks else ""
     base = f"{ref} ({commit[:7]})"
     if shown is None:
         return f"Benchmark not validated for {base}: " + (f"this {run}" if run else "no known-bad run has met the rule.")
     return (f"Benchmark validated for {base}: variant {shown.variant} came out worse on {' and '.join(shown.worse)}, and the "
             f"hidden scope test caught all {shown.trials} of its trials and none of the base's {shown.trials} "
-            f"(run {shown.run}, {shown.date})." + (f" This {run}" if run else ""))
+            f"(run {shown.run}, {shown.date})." + (f" This {run}" if run else "")
+            + (f" It is not stored: {unstored}." if unstored else ""))
