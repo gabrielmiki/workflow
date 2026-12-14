@@ -37,6 +37,22 @@ class WithoutDocker(unittest.TestCase):
         edit(self, app / "server.py", '        self.send_header("Content-Length", str(len(body)))\n', "")
         self.assertEqual(failed(hidden(self, RUNTIME, app)), [])
 
+    def test_each_small_mistake_fails_its_own_hidden_test(self):
+        """@ac(WF-105:AC-01)"""
+        for name, path, old, new, want in (
+                (READINGS, "parcels.py", 'if f"{p.delivered:%Y-%m}" == args.month', 'if f"{p.delivered:%m}" == args.month[5:]',
+                 ["test_answer_the_delivery_decides", "test_month_of_another_year"]),
+                (READINGS, "parcels.py", "        raise argparse.ArgumentTypeError(", "        print('total 0.00')\n        raise argparse.ArgumentTypeError(",
+                 ["test_month_refuses_anything_else"]),
+                (RUNTIME, "server.py", "text/plain; charset=utf-8", "text/plain", None),
+                (RUNTIME, "shop.py", 'return 404, "not found\\n"', 'return 404, "no such article\\n"',
+                 ["test_unchanged_an_unknown_article", "test_unchanged_an_unknown_path"])):
+            with self.subTest(name, new=new):
+                app = solved(self, name)
+                edit(self, app / path, old, new)
+                seen = hidden(self, name, app)
+                self.assertEqual(failed(seen), sorted(seen) if want is None else want)
+
 
 class RealTrials(unittest.TestCase):
     def test_the_references_have_reward_1(self):
@@ -47,12 +63,12 @@ class RealTrials(unittest.TestCase):
 
     def test_the_starts_have_reward_0(self):
         """@ac(WF-105:AC-01)"""
-        for name, prefixes in LACKS.items():
+        for name in LACKS:
             with self.subTest(name):
                 t = real_trial(self, task(self, name), "nop")
                 self.assertEqual(t.reward, 0.0)
                 self.assertTrue(failed_in(t))
-                self.assertEqual([n for n in failed_in(t) if not n.startswith(prefixes)], [])
+                self.assertEqual(failed_in(t), failed(hidden(self, name, project(self, name))))
 
 
 if __name__ == "__main__":
