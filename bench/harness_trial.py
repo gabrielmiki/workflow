@@ -13,6 +13,10 @@ installed with its own ``install.py``. What a hands-off run needs lives in the b
 project. The task configs are written against the config schema of v1.0-era refs; a ref with
 another schema fails at the ``install`` step, and the error carries the installer's output.
 
+A known-bad variant (WF-106, ADR-0007 "Validation before trust") is the one exception, and only for a trial
+that asks for it: ``bench/variants/<name>.patch`` is applied to the exported ``template/`` before the
+unmodified installer runs (``_apply``). Nothing sent to the container, nor harness.json, names it.
+
 The project gets what a ticket needs from git (WF-126): its own identity (``IDENTITY``), for the
 agent's commits as for the trial's, and an ``origin`` (``ORIGIN``), a bare repository in the same
 container, cloned once the ticket is committed: the loop's pushes stay there. The container's
@@ -246,13 +250,59 @@ def resume_command(message: str) -> str:
 #: repository holds the benchmark itself (the tasks' hidden tests, a task's hidden intent),
 #: which must never reach the container the agent works in.
 INSTALLER_PATHS = ("install.py", "template", "ci")
+VARIANTS = Path("bench") / "variants"  # under the repository root
+FINGERPRINTED = "template/.harness/bin/"  # what ``harness_tree`` covers once installed
 
 
-def _export(commit: str, dest: Path, root: Path = ROOT, env=None) -> None:
+def variants(root: Path = ROOT) -> list[str]:
+    """The names of the known-bad variants there are."""
+    return sorted(p.stem for p in (Path(root) / VARIANTS).glob("*.patch"))
+
+
+def variant_patch(name: str, root: Path = ROOT) -> bytes:
+    """The patch of the variant ``name``; ``StepError`` naming it when there is none."""
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        raise StepError(f"variant {name!r}: not a variant's name")
+    try:
+        return (Path(root) / VARIANTS / f"{name}.patch").read_bytes()
+    except OSError as exc:
+        raise StepError(f"variant {name}: no such variant (there is: {', '.join(variants(root)) or 'none'})") from exc
+
+
+def _files(folder: Path) -> dict[str, tuple]:
+    """What git would record of every file under ``folder``: its content and whether it is executable."""
+    return {p.relative_to(folder).as_posix(): (p.is_symlink(), os.readlink(p) if p.is_symlink() else p.read_bytes(),
+                                               p.lstat().st_mode & 0o100)
+            for p in folder.rglob("*") if p.is_symlink() or p.is_file()}
+
+
+def _apply(variant: str, src: Path, root: Path, env) -> None:
+    """Applies the variant's patch to the export in ``src``. ``StepError`` unless it applies whole, changes
+    only ``template/`` and changes something that ``harness_tree`` shows."""
+    patch, before = variant_patch(variant, root), _files(src)
+    # Inside another repository, git apply would skip every path and exit 0: it must find none.
+    host = {k: v for k, v in _host_env(env).items() if not k.startswith("GIT_")}
+    host["GIT_CEILING_DIRECTORIES"] = str(src.resolve().parent)
+    p = subprocess.run(["git", "apply", "-"], cwd=src, input=patch, capture_output=True, timeout=HOST_TIMEOUT, env=host)
+    if p.returncode != 0:
+        why = " ".join(p.stderr.decode(errors="replace").split())[-300:]
+        raise StepError(f"variant {variant}: its patch does not apply to the base: {why}")
+    after = _files(src)
+    changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    if outside := sorted(name for name in changed if not name.startswith("template/")):
+        raise StepError(f"variant {variant}: its patch changes {outside[0]}, outside template/")
+    if not any(name.startswith(FINGERPRINTED) for name in changed):
+        raise StepError(f"variant {variant}: its patch leaves {FINGERPRINTED.rstrip('/')} as it was")
+
+
+def _export(commit: str, dest: Path, root: Path = ROOT, env=None, variant: str | None = None) -> None:
+    """What the installer needs of ``commit``, in ``dest``; with ``variant``, its patch applied."""
     archive = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", commit, "--", *INSTALLER_PATHS],
                              capture_output=True, check=True, timeout=HOST_TIMEOUT, env=_host_env(env))
     subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True, timeout=HOST_TIMEOUT,
                    env=_host_env(env))
+    if variant is not None:
+        _apply(variant, dest, root, env)
 
 
 def check_install(commit: str, *, root: Path = ROOT, config: Path, image_dir: Path,
@@ -499,7 +549,7 @@ def _record(logs_dir: Path, record: dict) -> None:
 
 async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, model: str | None,
               logs_dir: Path, auth: str | None = None, environ=None, context=None,
-              cost_cap: float | None = None) -> dict:
+              cost_cap: float | None = None, variant: str | None = None) -> dict:
     """One trial's steps against ``env``; returns the final ``harness.json`` record. Raises
     ``StepError`` naming what failed; nothing after it runs. In model mode the cycle's exit code
     is recorded, never raised: a run that stops short is a result, not an infrastructure error.
@@ -512,7 +562,9 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     the model part ends; untouched in no-model mode and when a setup step fails.
 
     ``cost_cap`` (WF-102): in model mode, the cost in USD at which the trial is stopped; ``None``
-    reads no cost while it runs. A stopped trial is a result: nothing is raised."""
+    reads no cost while it runs. A stopped trial is a result: nothing is raised.
+
+    ``variant`` (WF-106): the known-bad variant to apply to ``ref``'s harness before it is installed."""
     deadline = asyncio.get_running_loop().time() + WORK_LIMIT
     if mode not in MODES:
         raise StepError(f"mode {mode!r}: expected one of {MODES}")
@@ -539,7 +591,7 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
     with tempfile.TemporaryDirectory(prefix="bench-harness-") as tmp:
         src = Path(tmp) / "src"
         src.mkdir()
-        await asyncio.to_thread(_export, commit, src)
+        await asyncio.to_thread(_export, commit, src, variant=variant)
         await env.upload_dir(src, SRC)
         await env.upload_file(REVIEWER, REVIEWER_TARGET)
         await env.upload_file(task_dir / "harness.toml", CONFIG_TARGET)
