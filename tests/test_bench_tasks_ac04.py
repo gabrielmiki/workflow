@@ -26,11 +26,14 @@ class EveryTask(unittest.TestCase):
         return found
 
     def test_the_settings_are_plain_features(self):
-        """@ac(WF-104:AC-04)"""
+        """@ac(WF-104:AC-04)  A task with a running app (WF-105) adds its [runtime], and its probe to the allowed commands."""
         want = tomllib.loads((TASKS / PLAIN / "harness.toml").read_text())
         for folder in self.suite():
             with self.subTest(folder.name):
-                self.assertEqual(tomllib.loads((folder / "harness.toml").read_text()), want)
+                got = tomllib.loads((folder / "harness.toml").read_text())
+                if "runtime" in got:
+                    got["permissions"]["allow"].remove(got.pop("runtime")["probe"])
+                self.assertEqual(got, want)
 
     def test_the_image_is_plain_features(self):
         """@ac(WF-104:AC-04)"""

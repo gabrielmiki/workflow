@@ -123,9 +123,9 @@ def _run(cmd, cwd, case):
 GIT = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
 
 
-def scratch_install(case, ref="HEAD"):
+def scratch_install(case, ref="HEAD", config=TASK / "harness.toml"):
     """The harness at ``ref`` installed into a temporary git repository holding plain-feature's
-    starting project, with plain-feature's ``harness.toml`` (the reviewer path mapped from
+    starting project, with ``config`` (default plain-feature's ``harness.toml``; the reviewer path mapped from
     ``REVIEWER_TARGET`` to this repository's ``bench/fake_reviewer.py``), rendered and committed.
     Returns the repository's path."""
     mod = trial_mod(case)
@@ -136,7 +136,7 @@ def scratch_install(case, ref="HEAD"):
     archive = subprocess.run(["git", "-C", str(ROOT), "archive", ref], capture_output=True, check=True)
     subprocess.run(["tar", "-x", "-C", str(src)], input=archive.stdout, check=True)
     subprocess.run(["cp", "-r", str(TASK / "environment" / "repo"), str(repo)], check=True)
-    config = (TASK / "harness.toml").read_text()
+    config = Path(config).read_text()
     case.assertIn(mod.REVIEWER_TARGET, config, "the task config must name the agent's upload path")
     (tmp / "harness.toml").write_text(config.replace(mod.REVIEWER_TARGET, str(ROOT / "bench" / "fake_reviewer.py")))
     _run(["git", "init", "-q", "-b", "main"], repo, case)

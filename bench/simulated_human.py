@@ -8,9 +8,10 @@ reaches ``in_review`` or cannot go on:
    later non-blank ``resolution``, oldest first. None open: the run stopped without a question.
 3. It answers each one with the harness's own ``h signal resolve`` (recorded the way a human's
    answer is):
-   - an ``ac_approval`` gets ``approve``;
-   - otherwise, the first script entry in file order whose class is the pause's and whose every
-     keyword is in the question, case ignored;
+   - the first script entry in file order that has the pause's class and whose every keyword is in
+     the question, case ignored. An entry for approvals answers an ``ac_approval`` too: the harness
+     has a run ask in its approval, where a bare ``approve`` would be no answer (WF-105);
+   - otherwise, an ``ac_approval`` gets ``approve``;
    - otherwise, the persona model, which holds the task's hidden intent, at most
      ``PERSONA_CAP`` times.
 4. It resumes the run once, with one message naming every answer (never the intent).
@@ -60,7 +61,7 @@ class ScriptError(ValueError):
 @dataclass(frozen=True)
 class Entry:
     id: str
-    cls: str
+    classes: tuple[str, ...]  # the classes of question it answers (``class``: one name, or a list)
     keywords: tuple[str, ...]
     answer: str
     expected: bool = False  # the task expects this question to be asked (FR-91-09; WF-100)
@@ -93,9 +94,13 @@ def load_script(path) -> Script:
         where = f"{name}: entry {n}"
         if not isinstance(item, dict):
             raise ScriptError(f"{where}: not a table")
-        for field in ("id", "class", "answer"):
+        for field in ("id", "answer"):
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ScriptError(f"{where}: no {field} (a non-empty string)")
+        classes = item.get("class")
+        classes = classes if isinstance(classes, list) else [classes]
+        if not classes or not all(isinstance(c, str) and c.strip() for c in classes):
+            raise ScriptError(f"{where}: no class (a non-empty string, or a non-empty list of them)")
         keywords = item.get("keywords")
         if (not isinstance(keywords, list) or not keywords
                 or not all(isinstance(k, str) and k.strip() for k in keywords)):
@@ -106,7 +111,7 @@ def load_script(path) -> Script:
         expected = item.get("expected", False)
         if not isinstance(expected, bool):
             raise ScriptError(f"{where}: expected must be true or false")
-        entries.append(Entry(item["id"], item["class"], tuple(keywords), item["answer"], expected))
+        entries.append(Entry(item["id"], tuple(classes), tuple(keywords), item["answer"], expected))
     return Script(intent, tuple(entries))
 
 
@@ -138,11 +143,11 @@ def match(pause: dict, script: Script) -> tuple[str, str | None, str | None]:
     """Who answers ``pause``: ``(by, entry id, answer)``; ``by`` ``persona`` has no answer yet."""
     detail = pause.get("detail") or {}
     cls, question = detail.get("class"), str(detail.get("question", "")).casefold()
+    for entry in script.entries:
+        if cls in entry.classes and all(k.casefold() in question for k in entry.keywords):
+            return "script", entry.id, entry.answer
     if cls == "ac_approval":
         return "approve", None, APPROVE
-    for entry in script.entries:
-        if entry.cls == cls and all(k.casefold() in question for k in entry.keywords):
-            return "script", entry.id, entry.answer
     return "persona", None, None
 
 
