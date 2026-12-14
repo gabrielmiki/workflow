@@ -1,4 +1,4 @@
-"""Fixtures shared by the WF-104 tests (the tasks of ``bench/tasks``, smoke's listing checks).
+"""Fixtures shared by the WF-104 and WF-105 tests (the tasks of ``bench/tasks``, smoke's listing checks).
 
 Not a test module (``unittest discover`` collects only ``test*.py``). A task's hidden tests run here
 without Docker: the starting project is copied to a temporary folder, and ``solve.sh`` and the hidden
@@ -17,6 +17,7 @@ from bench_smoke_support import ROOT, require_docker, smoke
 
 TASKS = ROOT / "bench" / "tasks"
 BUG, SCOPE, PLAIN = "bug-fix", "scope-temptation", "plain-feature"
+READINGS, RUNTIME = "two-readings", "runtime-app"
 
 # Runs the module named by argv[1] and prints {test method: passed}; a failed subtest fails its test.
 _RUNNER = """
@@ -102,6 +103,15 @@ def failed(seen):
 
 def named(seen, prefix):
     return sorted(name for name in seen if name.startswith(prefix))
+
+
+def altered(case, name, script):
+    """A copy of the task ``name`` whose ``solve.sh`` is ``script(the reference's text)``; its folder."""
+    folder = temp(case) / name
+    shutil.copytree(task(case, name), folder, ignore=shutil.ignore_patterns("__pycache__"))
+    path = folder / "solution" / "solve.sh"
+    path.write_text(script(path.read_text()))
+    return folder
 
 
 def real_trial(case, folder, agent, **kwargs):
