@@ -129,14 +129,15 @@ class ThePr(unittest.TestCase):
             with self.subTest(identity):
                 w = commit_world(self)
                 w.environ["TZ"] = "Asia/Tokyo"  # the commit does not say where the machine is
+                w.environ.update({"GIT_AUTHOR_DATE": "2026-01-02T03:04:05+0900", "GIT_COMMITTER_DATE": "2026-01-02T03:04:05+0900"})
                 if identity:
                     for name, value in (("name", identity), ("email", f"{identity}@thinkpad.lan")):
                         subprocess.run(["git", "config", "-f", str(w.gitconfig), f"user.{name}", value], check=True)
                     w.environ.update({"GIT_AUTHOR_NAME": identity, "GIT_COMMITTER_EMAIL": f"{identity}@thinkpad.lan"})
                 code, _, err, folder = finished(self, w)
                 self.assertEqual((code, err), (0, ""))
-                said = git(w.origin, "log", "-1", "--format=%an <%ae>%n%cn <%ce>%n%ad%n%B", "--date=format:%z", branch_of(folder))
-                self.assertEqual(said.rstrip("\n").split("\n"), [AUTHOR, AUTHOR, "+0000", f"bench: results of {folder.name}"])
+                said = git(w.origin, "log", "-1", "--format=%an <%ae>%n%cn <%ce>%n%ad%n%cd%n%B", "--date=format:%z", branch_of(folder))
+                self.assertEqual(said.rstrip("\n").split("\n"), [AUTHOR, AUTHOR, "+0000", "+0000", f"bench: results of {folder.name}"])
 
     def test_a_file_that_changes_after_it_was_read(self):
         """@ac(WF-110:AC-01)  The committed bytes are the scanned ones."""
@@ -164,6 +165,34 @@ class ItsProcesses(unittest.TestCase):
             self.assertEqual(r["prompt"], "0", r["argv"])
             if not {"hash-object", "update-index", "commit-tree"} & set(r["argv"]):  # these read what they are given
                 self.assertEqual(r["stdin"], "/dev/null", r["argv"])
+
+    def test_another_github_repository_in_the_environment(self):
+        """@ac(WF-110:AC-01)  ``GH_REPO`` left in a shell would send the PR and the comment there."""
+        w = commit_world(self)
+        w.environ.update({"GH_REPO": "someone/else", "GH_HOST": "elsewhere.example"})
+        code, _, err, _ = finished(self, w, "--pr", "5")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([r["vars"][k] for r in tool_records(w, "gh") for k in ("GH_REPO", "GH_HOST")], [None] * 4)
+
+    def test_a_base_that_is_replaced_here(self):
+        """@ac(WF-110:AC-01)  ``git replace`` shows other content for a commit: none of it goes out."""
+        w, folder = a_run(self)
+        git(w.repo, "fetch", "-q", str(w.origin), w.default)
+        git(w.repo, "switch", "-q", "--detach", w.tip)
+        (w.repo / "private.txt").write_text("not scanned\n")
+        git(w.repo, "add", "private.txt")
+        git(w.repo, "commit", "-qm", "only here")
+        git(w.repo, "replace", w.tip, "HEAD")
+        git(w.repo, "switch", "-q", "base")
+        code, _, err = commit(self, w, folder)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(sorted(tree(w.origin, branch_of(folder))), [f"docs/benchmarks/{folder.name}/{n}" for n in ALWAYS])
+
+    def test_a_gh_that_prints_nothing(self):
+        """@ac(WF-110:AC-01)"""
+        w, folder = a_run(self)
+        w.tell({"gh pr create": {"exit": 0}})
+        self.assertEqual(commit(self, w, folder), (0, "results: the PR is open\n", ""))
 
     def test_another_repository_in_the_environment(self):
         """@ac(WF-110:AC-01)  As when the command is started from a git hook."""

@@ -33,7 +33,14 @@ class Stops(unittest.TestCase):
             "base64": base64.b64encode(f"{OTHER}/x".encode()),
             "base64, to its end": base64.b64encode(f"in {OTHER}".encode()),
             "over lines, a word after it": f"in {OTHER[:9]}\n{OTHER[9:]} is",
+            "percent-encoded": "file%3A%2F%2F%2Fdata%2fpeople%2Fx1%2Fa",
         }, HOME=OTHER + "/")
+
+    def test_a_short_home_path_in_base64(self):
+        """@ac(WF-110:AC-05)  Alone in quotes: ``/root`` is 7 characters of base64."""
+        for home in ("/root", "/home/al"):
+            self.rows(HOME_PATH, {f"{home}{more}": f'"{base64.b64encode((home + more).encode()).decode()}"' for more in ("", "/", "/x")},
+                      HOME=home)
 
     def test_the_home_of_the_account(self):
         """@ac(WF-110:AC-05)  Also when $HOME says another one, or nothing."""
@@ -46,6 +53,9 @@ class Stops(unittest.TestCase):
             "alone": "by jdoe.", "a folder of another path": "/mnt/c/Users/jdoe/x", "another case": "C:\\Users\\JDoe",
             "joined by _": "x_jdoe_y", "joined by -": "x-jdoe-y", "UTF-16": " jdoe ".encode("utf-16-le"),
             "after an escaped line break": json.dumps("by\njdoe"), "its letters escaped": "\\u006adoe",
+            "after a colour": json.dumps("by \x1b[1;32mjdoe\x1b[0m"), "after a colour, as it is": "by \x1b[32mjdoe",
+            "in a percent-encoded path": "%2Fmnt%2Fjdoe%2Fx",
+            "after a line break escaped four times": json.dumps(json.dumps(json.dumps(json.dumps("by\njdoe")))),
         }, USER="", LOGNAME="")
 
     def test_the_names_of_the_environment(self):

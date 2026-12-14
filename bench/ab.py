@@ -87,12 +87,13 @@ VARIANT = "variant:"  # a head that starts with it names a known-bad variant (WF
 # The words of a run's data and its PR that no module lists (``_check_words``): of the records, the floor, a validation and
 # the report. ``tests/test_bench_commit_ac07.py`` derives them from runs and finds one that is missing.
 WORDS = """
-a against agent all and at b bad base bench benchmark better by cached came can cap capped catch caught ci comparison computed
-could counts credential date difference does error errors false fingerprint floor for harness has hash hidden in incomplete
-inconclusive input is it its itself json jsonl key known left match may measure measures met missing more n no none not nothing
-null of on one or other out output pair pairs patch r1 r2 r3 read readable recorded repeat repeats reported results retried
-room rule run s same scope setup show shown signal signals spent started stdout store stored task tasks test tests than that the
-this token too tree trial trials true txt unknown validated variant verdict verifier version was were with worse written
+a against agent all and at b bad base be bench benchmark better both by cached came can cannot cap capped catch caught changed ci
+comparison compared computed cost could counts credential date difference do does each error errors false fewer fingerprint finishing
+floor for from harness has hash hidden holds in incomplete inconclusive input is it its itself json jsonl kept key known left match may
+measure measures met missing more n neither no none nor not nothing null of on one or other out output pair pairs patch r1 r2 r3 ran
+read readable recorded repeat repeats reported results retried room rule run s same scope setup show shown signal signals spent
+started stdout store stored task tasks test tests than that the them this time to token too tree trial trials true two txt unknown
+validated variant verdict verifier version versions was were which while with worse written
 """
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
 CHECK_TIMEOUT = 120  # seconds for docker info, harbor --version and git config
@@ -156,7 +157,7 @@ def check_caps(args) -> None:
 
 def _scanner(environ) -> scan.Scanner:
     try:
-        return scan.Scanner(scrub.secrets(environ), scan.identity(environ))
+        return scan.of(environ)
     except scrub.ScrubError as e:
         raise Refused(str(e)) from e
 
@@ -167,7 +168,7 @@ def _label(args, root, environ) -> str:
     if not any(label and label.strip() for label in found):
         try:
             p = subprocess.run(["git", "-C", str(root), "config", "--local", "--get", "bench.machine"], capture_output=True,
-                               text=True, timeout=CHECK_TIMEOUT, env=scrub.without_secrets(environ))
+                               text=True, timeout=CHECK_TIMEOUT, env=publish.here(environ))
             found.append(p.stdout)
         except (OSError, subprocess.SubprocessError):
             pass
@@ -182,19 +183,21 @@ def _label(args, root, environ) -> str:
     return label
 
 
+def _run_tasks(args, tasks) -> list:
+    """Those of the suite's ``tasks`` whose trials this level and head run (FR-91-10, WF-106)."""
+    if args.head.startswith(VARIANT):
+        tasks = [t for t in tasks if t.name == known_bad.TASK]
+    return tasks[:LEVELS[args.level][0]]
+
+
 def _check_words(args, environ) -> None:
     """``Refused`` when the run's data would hold what the scan stops, as far as that is known before the trials are paid
     for: what the command line names, and the words of every report. Nothing is committed at smoke or with ``--local``."""
     if args.local or args.level == "smoke":
         return
-    scanner, tasks = _scanner(environ), [t.name for t in smoke.tasks(args.tasks)]
-    if args.head.startswith(VARIANT):
-        tasks = [t for t in tasks if t == known_bad.TASK]
-    elif LEVELS[args.level][0]:
-        tasks = tasks[:LEVELS[args.level][0]]
-    side = {"ref": "", "commit": "", "variant": None, "patch": None}
-    entry = publish.manifest("", base=side, head=side, level=args.level, model=args.model, trial_cap=0, run_cap=0, auth=args.auth,
-                             harbor_version="", machine="", noise_floor="", started="", ended="")
+    scanner, tasks = _scanner(environ), [t.name for t in _run_tasks(args, smoke.tasks(args.tasks))]
+    entry = publish.manifest(**{**dict.fromkeys(publish.KEYS, ""), "base": ("", ""), "head": ("", "", None, None),
+                                "level": args.level, "model": args.model, "auth": args.auth})
     fixed = [publish.text(entry, ""), json.dumps(entry), *record.MEASURES, *record.ERRORS, WORDS]
     for what, text in (("the base's name", args.base), ("the head's name", args.head), ("a task's name", "\n".join(tasks)),
                        ("every report", "\n".join(fixed))):
@@ -346,8 +349,7 @@ def _write_data(args, ready, run_dir, noise, validation, started, ended) -> None
     """The run's data beside the report and the records (``publish.ALWAYS``). When one cannot be written the report
     stays, and ``publish`` refuses the run for the missing file."""
     entry = publish.manifest(
-        run_dir.name, base={"ref": args.base, "commit": ready.base},
-        head={"ref": args.head, "commit": ready.head, "variant": ready.variant, "patch": ready.patch}, level=args.level,
+        run=run_dir.name, base=(args.base, ready.base), head=(args.head, ready.head, ready.variant, ready.patch), level=args.level,
         model=args.model, trial_cap=args.trial_cap, run_cap=args.run_cap, auth=args.auth, harbor_version=ready.harbor_version,
         machine=args.machine, noise_floor=noise.how, started=started.strftime(floor.DATE), ended=ended.strftime(floor.DATE))
     data = {publish.MANIFEST: (json.dumps(entry, indent=2) + "\n").encode(), publish.NOISE: floor.entry(noise.key, noise.floor)}
@@ -534,8 +536,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             print(f"smoke: {len(ready.tasks)} task(s) passed")
             return 0
         spend = budget.Budget(args.trial_cap, args.run_cap)
-        count, repeats = LEVELS[args.level]
-        tasks = ready.tasks[:count] if count else ready.tasks
+        tasks, repeats = _run_tasks(args, ready.tasks), LEVELS[args.level][1]
         try:
             noise = _noise(args, ready, tasks, repeats, run_dir, environ, spend, secrets)
             outcomes = _trials(args, tasks, repeats, {"a": ready.base, "b": ready.head}, run_dir, environ, spend,

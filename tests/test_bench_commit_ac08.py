@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, rev
+from bench_ab_support import GIT, ctrl_c, rev
 from bench_commit_support import (PR, a_run, branch_of, calls, commit, commit_world, finished, git, printed_command,
                                   publish_mod, results_branches, tool_records)
 
@@ -126,6 +126,53 @@ class Kept(unittest.TestCase):
         self.assertEqual(results_branches(w.origin), [])
         hook.write_text("#!/bin/sh\nexit 0\n")
         self.finish(w, folder, printed_command(err))
+
+    def test_a_comment_that_fails_does_not_stop_the_commit(self):
+        """@ac(WF-110:AC-08)"""
+        w = commit_world(self)
+        w.tell({"gh pr comment": {"exit": 4, "says": SAID}})
+        code, out, err, folder = finished(self, w, "--pr", "5")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[-1], f"results: {PR}")
+        self.assertIn("not posted", err)
+        self.assertIn("exit 4", err)
+        self.assertNotIn(SAID, err)
+        self.assertEqual(results_branches(w.origin), [branch_of(folder)])
+
+    def test_an_origin_without_a_head(self):
+        """@ac(WF-110:AC-08)  It answers, and names no default branch: the last one known here."""
+        w, folder = a_run(self, commit_world(self, head_ref=True))
+        (w.origin / "HEAD").write_text("ref: refs/heads/gone\n")
+        code, _, err = commit(self, w, folder)
+        self.assertEqual((code, err), (0, ""))
+        self.kept(w, folder, parent=w.known)
+
+    def test_ctrl_c_during_the_push(self):
+        """@ac(WF-110:AC-08)  Its process and that one's child end too, and the branch stays."""
+        import os
+        import threading
+        w, folder = a_run(self)
+        pids = w.tmp / "pids"
+        w.tell({"git push": {"sleep": 50, "pids": str(pids)}})
+        stop = ctrl_c(self)
+
+        def press():
+            while not (pids.exists() and pids.read_text().endswith("\n")):
+                time.sleep(0.05)
+            stop()
+        threading.Thread(target=press, daemon=True).start()
+        with self.assertRaises(KeyboardInterrupt):
+            commit(self, w, folder)
+        self.kept(w, folder)
+        for pid in pids.read_text().split():
+            for _ in range(100):
+                state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+                if not state or state.startswith("Z"):
+                    break
+                time.sleep(0.05)
+            else:
+                os.kill(int(pid), 9)
+                self.fail(f"process {pid} is still there: {state}")
 
     def test_a_hostile_ref(self):
         """@ac(WF-110:AC-08)  The printed command gives gh the exact text and runs nothing else."""

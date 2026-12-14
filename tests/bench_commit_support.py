@@ -46,6 +46,8 @@ for path, text in (told.get('write') or {{}}).items():
 print(told.get('says', ''), file=sys.stderr, end='')
 if 'sleep' in told:
     child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+    if 'pids' in told:
+        open(told['pids'], 'w').write(f'{{os.getpid()}} {{child.pid}}\\n')
     time.sleep(told['sleep'])
 if 'exit' in told:
     sys.exit(told['exit'])
@@ -96,7 +98,7 @@ def with_origin(case, w, default="trunk", url=URL, head_ref=False):
     plan.write_text("{}")
     w.tell = lambda told: plan.write_text(json.dumps(told))  # {"git push": {"exit": 1}, "gh pr create": …}
     real = shutil.which("git")
-    said = dict(names=tuple(TOKENS) + ("GIT_DIR",), log=str(w.tool_log), plan=str(plan))
+    said = dict(names=tuple(TOKENS) + ("GIT_DIR", "GH_REPO", "GH_HOST"), log=str(w.tool_log), plan=str(plan))
     _tool(w.tmp / "shim" / "git", TOLD.format(tool="git", words=1, **said) + f"os.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
     _tool(w.gh, TOLD.format(tool="gh", words=2, **said) + f"print({PR!r} if name == 'gh pr create' else '')\n")
     return w

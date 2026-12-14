@@ -47,36 +47,46 @@ FLOOR = (f"floor/a/{record.RECORDS}", f"floor/b/{record.RECORDS}")  # when the r
 AUTHOR = ("workflow-bench", "bench@localhost")  # git's own choice may be <username>@<host name>
 TIMEOUT = 120  # seconds for one process
 MAX_FILE = 8 * 1024 * 1024  # a run's data is a few KB a file
-# An inherited one would send the commit to another repository (a git hook sets them).
-GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-              "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
-KEYS = {"run", "base", "head", "level", "model", "trial_cap", "run_cap", "auth", "harbor_version", "machine", "noise_floor",
-        "started", "ended"}
+# An inherited one would send the commit, the PR or the comment to another repository (a git hook sets some of them), show
+# git other content than the repository's, or date the commit.
+ELSEWHERE = frozenset({
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+    "GIT_NAMESPACE", "GIT_PREFIX", "GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_AUTHOR_DATE",
+    "GIT_COMMITTER_DATE", "GH_REPO", "GH_HOST"})
+# The manifest's keys (NFR-91-03), and those of its two sides. ``variant`` and ``patch`` are null for a ref.
+KEYS = ("run", "base", "head", "level", "model", "trial_cap", "run_cap", "auth", "harbor_version", "machine", "noise_floor",
+        "started", "ended")
+SIDES = {"base": ("ref", "commit"), "head": ("ref", "commit", "variant", "patch")}
 _GITHUB = re.compile(r"(?:https://(?:[^/@]*@)?|ssh://git@|git@)github\.com[:/]([A-Za-z0-9-]+)/[^/]+?/?")
 
 
 class Refused(Exception):
-    """Nothing went out; the message names why, never what a scan found."""
+    """Nothing was committed, pushed or kept; the message names why, never what a scan found."""
 
 
 class Failed(Exception):
     """A step after the checks failed; the message names the tool and how."""
 
 
-def manifest(run: str, *, base: dict, head: dict, level, model, trial_cap, run_cap, auth, harbor_version, machine, noise_floor,
-             started, ended) -> dict:
-    """The manifest of a run (NFR-91-03). ``base``: ``{ref, commit}``; ``head``: also ``variant`` and ``patch``."""
-    return {"run": run, "base": base, "head": head, "level": level, "model": model, "trial_cap": trial_cap, "run_cap": run_cap,
-            "auth": auth, "harbor_version": harbor_version, "machine": machine, "noise_floor": noise_floor, "started": started,
-            "ended": ended}
+def manifest(**fields) -> dict:
+    """The manifest of a run, from one value for each of ``KEYS``; a side is a tuple, as ``SIDES`` says."""
+    sides = {side: dict(zip(keys, fields[side], strict=True)) for side, keys in SIDES.items()}
+    if set(fields) != set(KEYS):
+        raise TypeError(f"not the manifest's keys: {sorted(set(fields) ^ set(KEYS))}")
+    return {key: sides.get(key, fields[key]) for key in KEYS}
+
+
+def here(environ) -> dict[str, str]:
+    """``environ`` for a process that acts on this repository: no credential, and nothing that sends it elsewhere."""
+    return {k: v for k, v in scrub.without_secrets(environ).items() if k not in ELSEWHERE}
 
 
 def _call(argv, *, root, environ, what, data: bytes | None = None, index: str | None = None) -> str:
     """The output of a process; ``Failed`` naming ``what`` when it cannot run, fails or does not answer. Its whole
     process group ends with it: a child that holds the output open keeps nobody waiting."""
-    env = {k: v for k, v in scrub.without_secrets(environ).items() if k not in GIT_PLACES}
     name, email = AUTHOR
-    env.update({"GIT_TERMINAL_PROMPT": "0", "TZ": "UTC", "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+    env = here(environ)
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1", "TZ": "UTC", "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
                 "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email, **({"GIT_INDEX_FILE": index} if index else {})})
     try:
         p = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
@@ -130,11 +140,10 @@ def _manifest(data: bytes, run: str) -> dict:
         raise Refused(f"{MANIFEST}: {why}")
 
     def is_side(side, keys):
-        return (isinstance(side, dict) and set(side) == keys and isinstance(side["ref"], str)
+        return (isinstance(side, dict) and set(side) == set(keys) and isinstance(side["ref"], str)
                 and isinstance(side["commit"], str) and re.fullmatch(r"[0-9a-f]{40,64}", side["commit"]) is not None)
-    if (set(entry) != KEYS or entry["run"] != run or not all(isinstance(entry[k], str) for k in ("auth", "level", "model", "machine"))
-            or entry["auth"] not in scrub.AUTH_VARS or not is_side(entry["base"], {"ref", "commit"})
-            or not is_side(entry["head"], {"ref", "commit", "variant", "patch"})):
+    if (set(entry) != set(KEYS) or entry["run"] != run or not all(isinstance(entry[k], str) for k in ("auth", "level", "model", "machine"))
+            or entry["auth"] not in scrub.AUTH_VARS or not all(is_side(entry[side], keys) for side, keys in SIDES.items())):
         raise Refused(f"{MANIFEST}: it is not the manifest of this run")
     return entry
 
@@ -155,7 +164,7 @@ def title(run: str) -> str:
 def _scan(texts: dict[str, bytes], environ) -> None:
     """``Refused`` naming every one of ``texts`` that holds what must not be published."""
     try:
-        scanner = scan.Scanner(scrub.secrets(environ), scan.identity(environ))
+        scanner = scan.of(environ)
     except scrub.ScrubError as e:
         raise Refused(str(e)) from e
     hits = [f"{name} holds {' and '.join(kinds)}" for name, data in texts.items() if (kinds := scanner.find(data))]
@@ -253,7 +262,7 @@ def _send(run_dir: Path, *, root, environ, gh: list[str], pr: int | None, commit
 
 def send(run_dir, *, root, environ, gh: str, pr: int | None = None, commit: bool = True) -> int:
     """The one way out of a run's data; see the module's text. ``commit=False`` sends only the comment. Returns 0, 1 when
-    a step after the checks failed, or 2 when nothing went out. It prints why."""
+    a step after the checks failed, or 2 when nothing was committed. It prints why."""
     try:
         _send(Path(os.path.abspath(run_dir)), root=root, environ=environ, gh=shlex.split(gh), pr=pr, commit=commit)
     except Refused as e:

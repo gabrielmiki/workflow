@@ -95,6 +95,25 @@ class Stops(unittest.TestCase):
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", err)
 
 
+class ShortValues(unittest.TestCase):
+    def test_the_shortest_value_in_base64(self):
+        """@ac(WF-110:AC-03)  Eight characters, the least ``scrub`` takes, alone in quotes."""
+        w, folder = a_run(self)
+        w.environ["CLAUDE_CODE_OAUTH_TOKEN"] = "q7RzT2pX"
+        for lead in ("", "x", "xy"):
+            with self.subTest(lead), edited(folder / "report.md", f'"{b64("q7RzT2pX", lead)}"'.encode()):
+                stopped(self, w, folder, "report.md", KIND, "q7RzT2pX")
+
+    def test_a_value_too_short_to_look_for(self):
+        """@ac(WF-110:AC-03)"""
+        w, folder = a_run(self)
+        with nothing_committed(self, w, folder):
+            code, _, err = commit(self, w, folder, environ={**w.environ, "ANTHROPIC_API_KEY": "abc"})
+        self.assertEqual(code, 2, err)
+        self.assertIn("ANTHROPIC_API_KEY", err)
+        self.assertNotIn("abc", err)
+
+
 class Scrubbed(unittest.TestCase):
     def test_the_new_files_of_a_run_are_scrubbed_too(self):
         """@ac(WF-110:AC-03)  A ref named like the token: no file of the run folder has it, the manifest included."""

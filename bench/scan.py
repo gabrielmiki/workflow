@@ -1,18 +1,18 @@
 """What must not be in a run's committed data (WF-110, NFR-91-09): the scan's one question, "is it in these bytes?".
 
-``Scanner(secrets, identity).find(data)`` names the kinds of hit in ``data``:
-- a token value: one of ``secrets`` (``scrub.secrets`` of the run's environment);
+``of(environ).find(data)`` names the kinds of hit in ``data``:
+- a token value: one of ``scrub.secrets(environ)``;
 - a token format: ``scrub.TOKEN_FORMATS``, and those of OpenAI, GitHub and AWS, and a private key's header;
 - the home path, the username and the host name of ``identity(environ)``.
 
-Each is looked for in the bytes as they are, with JSON's escapes undone (a string in a string too) and without NUL
-bytes, which is how UTF-16 writes ASCII. All but the two names are also looked for in every base64 run, and split:
+Each is looked for in the bytes as they are, with JSON's escapes undone (a string in a string too), with percent-encoding
+and a terminal's colours undone, and without NUL bytes, which is how UTF-16 writes ASCII. All but the two names are also looked for in every base64 run, and split:
 spaces and line breaks, escaped ones too, may stand between any two characters. They are not taken out first, so
 what stands before and after a hit is judged on the text as it is.
 
 A name, and the end of the home path, must not touch an ASCII letter or digit: ``/home/al`` is not in ``/home/alice``.
-Limits: a token changed since the run is found only by its format; a short ``sk-ant-`` followed by plain words is a
-false alarm, and so is a home path cut in two names by a line break.
+Limits: a token changed since the run is found only by its format, and one written in a form not named here (hex, say) is
+not found. A short ``sk-ant-`` followed by plain words is a false alarm, and so is a home path cut in two by a line break.
 
 Stdlib, and ``bench.scrub``, which owns the credential definitions. It knows nothing of files or of the run.
 """
@@ -24,6 +24,7 @@ import os
 import pwd
 import re
 import socket
+import urllib.parse
 from typing import NamedTuple
 
 from bench import scrub
@@ -41,14 +42,17 @@ def _split(prefix: bytes, chars: bytes, count: int) -> bytes:
 
 _WORD, _ID = rb"[A-Za-z0-9_-]", rb"[A-Za-z0-9_]"
 _FORMATS = re.compile(
-    _split(b"sk-ant-", _WORD, 20) + rb"|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?<!" + _ALNUM + rb")(?:" + b"|".join([
+    _split(b"sk-ant-", _WORD, 20) + rb"|" + _split(b"-----BEGIN", b"", 0) + rb"[A-Z\s]{0,60}?"
+    + _split(b"PRIVATEKEY-----", b"", 0) + rb"|(?<!" + _ALNUM + rb")(?:" + b"|".join([
         *(_split(p, _WORD, 20) for p in (b"sk-proj-", b"sk-svcacct-", b"sk-admin-")),
         _split(b"sk-", _ALNUM, 40),
         *(_split(p, _ALNUM, 36) for p in (b"ghp_", b"gho_", b"ghu_", b"ghs_", b"ghr_")),
         _split(b"github_pat_", _ID, 22),
         *(_split(p, rb"[A-Z0-9]", 16) for p in (b"AKIA", b"ASIA")),
     ]) + rb")")
-_BASE64 = re.compile(rb"[A-Za-z0-9+/_-](?:\s*[A-Za-z0-9+/_-]){11,}")
+_BASE64 = re.compile(rb"[A-Za-z0-9+/_-](?:\s*[A-Za-z0-9+/_-])+")  # a short home path is a short run
+_COLOUR = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+_DEPTH = 6  # of JSON strings in JSON strings: each one doubles the backslashes
 _ESCAPE = re.compile(rb"\\(?:u([0-9a-fA-F]{4})|(.))", re.S)
 _CONTROL = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
 
@@ -86,11 +90,13 @@ def _unescape(data: bytes) -> bytes:
 
 
 def _texts(data: bytes) -> list[bytes]:
-    """``data``, with its JSON escapes undone once and twice, each also without NUL bytes."""
+    """``data``, and with its JSON escapes undone until none is left; each also with percent-encoding and colours undone,
+    and without NUL bytes."""
     found = [data]
-    for _ in range(2):
+    while len(found) <= _DEPTH and b"\\" in found[-1]:
         found.append(_unescape(found[-1]))
-    return list(dict.fromkeys(found + [text.replace(b"\0", b"") for text in found]))
+    plain = [_COLOUR.sub(b" ", urllib.parse.unquote_to_bytes(text) if b"%" in text else text) for text in found]
+    return list(dict.fromkeys(found + [text.replace(b"\0", b"") for text in found + plain]))
 
 
 def _decoded(text: bytes):
@@ -127,3 +133,9 @@ class Scanner:
             for part in _decoded(text):
                 found |= {kind for kind, pattern in self._anywhere if pattern and pattern.search(part)}
         return tuple(kind for kind in (VALUE, FORMAT, HOME, USER, HOST) if kind in found)
+
+
+def of(environ) -> Scanner:
+    """The scanner of a run's environment: its credentials, and whose account and machine this is. Raises
+    ``scrub.ScrubError`` for a credential that is too short to look for."""
+    return Scanner(scrub.secrets(environ), identity(environ))

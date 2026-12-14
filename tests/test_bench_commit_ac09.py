@@ -138,7 +138,10 @@ class Refuses(unittest.TestCase):
                 "no auth mode": {**good, "auth": "password"}, "an auth mode that is no text": {**good, "auth": ["subscription"]},
                 "a key is missing": {k: v for k, v in good.items() if k != "level"}, "one too many": {**good, "more": 1},
                 "a base that is no object": {**good, "base": "base"}, "a base without a commit": {**good, "base": {"ref": "base"}},
-                "a commit that is no text": {**good, "head": {**good["head"], "commit": 5}}}
+                "a commit that is no text": {**good, "head": {**good["head"], "commit": 5}},
+                "a commit that is no hash": {**good, "base": {**good["base"], "commit": "main"}},
+                "a ref that is no text": {**good, "base": {**good["base"], "ref": None}},
+                **{f"a {k} that is no text": {**good, k: 5} for k in ("level", "model", "machine")}}
         for name, content in rows.items():
             path.write_text(content if isinstance(content, str) else json.dumps(content))
             with self.subTest(name):

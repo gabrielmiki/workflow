@@ -67,6 +67,17 @@ class Labels(unittest.TestCase):
                 self.assertEqual({r["fingerprint"]["machine"] for r in records(folder / "a" / "records.jsonl")}, {want})
                 self.assertEqual(json.loads((folder / "manifest.json").read_text())["machine"], want)
 
+    def test_another_repository_in_the_environment(self):
+        """@ac(WF-110:AC-07)  The label is this repository's, as the commit is."""
+        w, extra = self.world(local="mine")
+        elsewhere = w.tmp / "elsewhere"
+        subprocess.run(["git", "init", "-q", str(elsewhere)], check=True)
+        git(elsewhere, "config", "--local", "bench.machine", "theirs")
+        from bench import ab
+        args = type("Args", (), {"machine": None})
+        env = {**w.environ, "GIT_DIR": str(elsewhere / ".git")}
+        self.assertEqual(ab._label(args, w.repo, env), "mine")
+
     def test_a_label_that_gives_something_away(self):
         """@ac(WF-110:AC-07)"""
         for kind, label in (("the host name", HOST), ("the host name", "ThinkPad"), ("the host name", "my thinkpad 2"),
@@ -103,6 +114,13 @@ class KnownWords(unittest.TestCase):
         with self.subTest("a task that quick does not run"):
             w = commit_world(self, tasks=("a", "b", f"{USER}-task"))
             code, _, err, folder = finished(self, w)
+            self.assertEqual((code, err), (0, ""))
+            self.assertEqual(results_branches(w.origin), [branch_of(folder)])
+        with self.subTest("a task that a variant run leaves out"):
+            w = bad_world(self, tasks=(TASK, f"{USER}-task"))
+            publish_mod(self)
+            with_origin(self, w)
+            code, _, err, folder = finished(self, w, level="full", head=f"variant:{NAME}")
             self.assertEqual((code, err), (0, ""))
             self.assertEqual(results_branches(w.origin), [branch_of(folder)])
         with self.subTest("a variant"):
@@ -197,6 +215,24 @@ class KnownWords(unittest.TestCase):
         publish_mod(self)
         with_origin(self, w)
         self.assertEqual(self.missed(more, w, level="full", head=f"variant:{NAME}"), [])
+
+
+    def test_the_words_of_every_reason(self):
+        """@ac(WF-110:AC-07)  Those of outcomes the runs above do not have: each sentence of the modules that write them."""
+        import ast
+        import inspect
+
+        from bench import budget, floor, known_bad, record
+        sentences = [*record.ERRORS, record.BY_COST, record.BY_TIME, floor.INCOMPLETE, floor.NO_HASH, floor.CREDENTIAL,
+                     floor.MISMATCH, floor.NOT_WRITTEN, str(budget.Budget(1, 2))]
+        for function in (known_bad.why_not, known_bad.status):
+            body = ast.parse(inspect.getsource(function)).body[0]
+            sentences += [n.value for part in body.body[1:] for n in ast.walk(part)
+                          if isinstance(n, ast.Constant) and isinstance(n.value, str) and " " in n.value]
+        words = {w.lower() for s in sentences for w in re.findall(r"[A-Za-z]+", s)}
+        for word in ("provider", "fewer", "time", "cannot"):
+            self.assertIn(word, words)
+        self.assertEqual(self.missed(words, commit_world(self)), [])
 
 
 if __name__ == "__main__":

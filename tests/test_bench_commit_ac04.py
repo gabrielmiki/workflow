@@ -37,6 +37,7 @@ class Stops(unittest.TestCase):
             rows[f"{name}, over lines after a word"] = split(FORMATS[name])
             rows[f"{name}, over lines in a JSON string"] = json.dumps(split(FORMATS[name]))
             parts[f"{name}, over lines after a word"] = parts[f"{name}, over lines in a JSON string"] = FORMATS[name][12:]
+        rows["a private key, over lines after a word"] = "key-----BEGIN " + "RSA\n  PRIVATE\nKEY-----"
         rows["Anthropic, in base64"] = base64.b64encode(f"x{ANT}".encode()).decode()
         rows["Anthropic, right after a word"] = "key" + ANT
         parts["Anthropic, right after a word"] = ANT
