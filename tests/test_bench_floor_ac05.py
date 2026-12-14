@@ -54,9 +54,9 @@ class Used(unittest.TestCase):
         w, code, _, err, _ = first(self, [BUILD_FAILED] * 8, tasks=("t1",))
         self.assertEqual(code, 0, err)
         lines = last_report(w).splitlines()
-        self.assertEqual(lines[1:3], ["", "## Noise floor"])
-        self.assertTrue(lines[3].endswith("against itself: 0 pairs, computed in this run, not stored: "
-                                          "the floor run is incomplete."), lines[3])
+        self.assertEqual(lines[3:5], ["", "## Noise floor"])
+        self.assertTrue(lines[5].endswith("against itself: 0 pairs, computed in this run, not stored: "
+                                          "the floor run is incomplete."), lines[5])
         self.assertIn("- cost_usd: n/a", lines)
 
     def test_a_stored_floor_is_applied_exactly(self):
