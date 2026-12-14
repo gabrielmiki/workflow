@@ -59,13 +59,15 @@ REPO_TREE: list[tuple[str, str]] = [
                "another trial, `floor.py` measures and keeps how far a version differs from itself, "
                "`known_bad.py` says whether the benchmark is validated: whether it told a base from the base with a "
                "patch of `variants/`, which is applied only to a trial's exported copy of the harness, "
+               "`publish.py` is the one way out of a run's data: the PR comment, and the commit of the data through its own PR, "
+               "after `scan.py` looked for what must not be published, "
                "`record.py` builds a trial's record, `scrub.py` holds the credential "
                "definitions and the results scrubber, and `fake_reviewer.py` the review a trial's harness gets; `harbor_agents/` holds the agents Harbor loads, the only code that "
                "imports `harbor`."),
     ("ci/", "The CI workflow `install.py` adds to a GitHub project."),
     ("examples/", "Filled configs for real stacks, optional extras, the friction log template; not installed."),
     ("docs/", "The architecture views (module, runtime, implementation, allocation), the ADRs, the "
-              "evaluation rules and the version notes."),
+              "evaluation rules, the version notes and the data of the benchmark's runs (`benchmarks/`)."),
     ("README.md", "What the harness is, how to install it, the repository layout."),
     ("GLOSSARY.md", "The harness's terms."),
     (".gitignore", "This repository's ignore rules."),

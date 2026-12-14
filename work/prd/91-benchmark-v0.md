@@ -105,9 +105,12 @@
   every PR that touches the harness or the benchmark.
 - **FR-91-20** v1.0 has baseline results and a cached noise floor, and ADR-0007 records the method.
 - **FR-91-21** A run's committed data arrives on its own branch, through its own PR, never on the
-  branch of the PR being measured. From a fork, the PR goes from the fork.
+  branch of the PR being measured. From a fork, the PR goes from the fork. A run can be told to keep
+  its data local; one command commits it later.
 - **FR-91-22** Every run records a machine label the owner chooses for that machine, never its
-  hostname. A run on a machine with no label is refused.
+  hostname. A run on a machine with no label is refused, and so is a label that holds what
+  NFR-91-09 looks for. It is set per run, in the environment, or in the repository's own git
+  configuration, which is not tracked.
 
 ### Non-functional
 - **NFR-91-01** The benchmark is advisory. It never closes, labels, approves or blocks a PR; it
@@ -115,20 +118,23 @@
   owner's branch-protection choice.
 - **NFR-91-02** Results never contain a credential. Tokens enter a trial only through its
   environment, and their values are scrubbed from everything written to results. A test proves it.
-- **NFR-91-03** A run's relevant data is committed: the report, the trial records, the noise-floor
-  entry, and a manifest (refs, level, model, caps, auth mode, Harbor version, machine label, start
-  and end). Transcripts, logs and diffs stay local and are not committed.
+- **NFR-91-03** A run's relevant data is committed: the report, the trial records (the noise floor's
+  too, when the run computed it), the noise-floor entry, the validation when the run showed one
+  (FR-91-14), and a manifest (refs, level, model, caps, auth mode, Harbor version, machine label,
+  start and end). Transcripts, logs and diffs stay local and are not committed.
 - **NFR-91-04** The benchmark runs against an unmodified harness. The driver, the simulated
   human and the fake reviewer live in the benchmark, not in the installed template.
 - **NFR-91-05** Time targets on this machine's local Docker, 2 trials at a time: smoke under
   10 min, quick under 2 h, full under 12 h.
 - **NFR-91-06** One model per run, pinned and shared by both versions. The default is
   `claude-sonnet-5-5`; the persona uses `claude-haiku-5-5`.
-- **NFR-91-07** Host requirements: Harbor (Apache-2.0), Docker, Python 3.12 or newer.
+- **NFR-91-07** Host requirements: Harbor (Apache-2.0), Docker, Python 3.12 or newer, git 2.29 or newer,
+  and an authenticated `gh` for a run that comments on a PR or commits its data.
 - **NFR-91-08** Before any trial, a run refuses to start if Docker, Harbor, the auth, either ref,
   or the installer at a ref is missing or broken. It names the reason, and no tokens are spent.
 - **NFR-91-09** Before a run's data is committed, it is scanned for the run's token values, known
-  token formats, the home path and the OS username. Any hit stops the commit and names the file.
+  token formats, the home path, the OS username and the host name. Any hit stops the commit and the
+  PR comment, and names the file.
 
 ## User stories
 - **Owner.** After opening a harness PR of class *change*, I start one command. Hours later the
@@ -158,11 +164,11 @@
 - **Prior art:** `h review canary` (planted defects, scored); this repo's `tests/` for tools.
 
 ## Data
-- Committed, a few KB per run: the report, the trial records, the noise-floor entry and the
-  manifest (NFR-91-03).
+- Committed, a few KB per run: the report, the trial records, the noise-floor entry, the
+  manifest and a validation (NFR-91-03).
 - Local only: transcripts, logs and diffs.
 - Sensitivity: internal; public once the repository is. Committed data holds no credential, home
-  path or username (NFR-91-02, NFR-91-09).
+  path, username or host name (NFR-91-02, NFR-91-09).
 - Retention: committed data is kept; local data is deleted by the owner.
 
 ## Compliance and safety
