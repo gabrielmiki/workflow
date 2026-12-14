@@ -36,6 +36,13 @@ class WithoutDocker(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stderr)
                 self.assertIn(want, p.stdout.splitlines())
 
+    def test_the_probe_says_when_the_server_does_not_answer(self):
+        """@ac(WF-105:AC-03)"""
+        app = project(self, RUNTIME)
+        (app / "server.py").write_text("raise SystemExit(3)\n")
+        p = subprocess.run([sys.executable, "probe.py", "/prices/lamp"], cwd=app, capture_output=True, text=True, timeout=60)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (1, "", "probe: the server does not answer\n"))
+
 
 class RealTrial(unittest.TestCase):
     def test_the_sign_without_the_servers_change_has_reward_0(self):
