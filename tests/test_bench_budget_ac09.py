@@ -1,7 +1,7 @@
 """WF-102 AC-09: the caps hold in a real run.
 
 The run is made by hand, once (it spends about $0.55):
-``python3 bench/ab.py v1.0 HEAD --level quick --trial-cap 0.50 --run-cap 0.90``, its exit code
+``python3 bench/ab.py v1.0 HEAD --level quick --trial-cap 0.50 --run-cap 0.90 --local``, its exit code
 written to ``<run folder>/exit.txt``. ``BENCH_CAP_RUN`` names the folder."""
 
 import json
