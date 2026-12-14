@@ -220,12 +220,40 @@ def _noise_section(args, ready, noise) -> str:
                       for name, value in noise.floor.values.items()))
 
 
-def _report(args, ready, a, b, noise, outcomes, spend) -> str:
-    text = (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
-            f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
+def _status(args, ready, root, run_dir, a, b, rows, outcomes) -> str:
+    """The report's first line: whether the benchmark is validated for the base (WF-106, FR-91-14)."""
+    patches = {}
+    for name in harness_trial.variants(root):
+        try:
+            patches[name] = hashlib.sha256(harness_trial.variant_patch(name, root)).hexdigest()
+        except harness_trial.StepError:  # a file that is no variant, or one that is gone
+            continue
+    lacks = None
+    if ready.variant is not None:
+        folders = [[d for d, _, _ in side] for side in _pairs(outcomes).values()]
+        why = known_bad.why_not(a, b, folders, rows, unfinished=any(o.unfinished for o in outcomes),
+                                patch_changed=patches.get(ready.variant) != ready.patch)
+        if why is None:
+            return known_bad.status(args.base, ready.base, known_bad.Validation(
+                ready.variant, known_bad.worse(rows), len(b), run_dir.name, now().strftime(floor.DATE)))
+        lacks = (ready.variant, why)
+    task_hash = floor.task_hash(run_dir / "jobs" / "smoke" / known_bad.TASK)
+    shown, ignored = known_bad.load(run_dir.parent / known_bad.FOLDER, [
+        known_bad.key(base=ready.base, model=args.model, harbor_version=ready.harbor_version, machine=args.machine,
+                      task_hash=task_hash, variant=name, patch=patch) for name, patch in patches.items()])
+    for line in ignored:
+        print(f"ab: {line}", file=sys.stderr)
+    return known_bad.status(args.base, ready.base, shown, lacks)
+
+
+def _report(args, ready, root, run_dir, a, b, noise, outcomes, spend) -> str:
     unfinished = any(o.unfinished for o in outcomes)
+    comparison = compare.compare(a, b, noise.floor.values, unfinished=unfinished)
+    text = _status(args, ready, root, run_dir, a, b, comparison.rows, outcomes) + "\n\n"
+    text += (f"# Benchmark {args.base} ({ready.base[:7]}) → {args.head} ({ready.head[:7]}): "
+             f"level {args.level}, model {args.model}, auth {args.auth}, machine {args.machine}\n")
     if a or b:
-        text += "\n" + compare.render(compare.compare(a, b, noise.floor.values, unfinished=unfinished))
+        text += "\n" + compare.render(comparison)
     text += _noise_section(args, ready, noise)
     outcomes = noise.outcomes + outcomes
     text += _section("Capped trials", [f"{o.label}: {o.capped}" for o in outcomes if o.capped])
@@ -427,7 +455,7 @@ def main(argv=None, *, root: Path = ROOT, environ=None) -> int:
             a, b = _records(args, ready, run_dir, outcomes, environ)
             try:
                 floor.check(noise.key, a + b, secrets)
-                text = _report(args, ready, a, b, noise, outcomes, spend)
+                text = _report(args, ready, root, run_dir, a, b, noise, outcomes, spend)
             except (compare.FingerprintMismatch, ValueError) as e:  # InvalidMeasure
                 raise Refused(str(e)) from e
         except Refused as e:
