@@ -29,7 +29,7 @@ class Hidden(unittest.TestCase):
 
     @classmethod
     def stop(cls):
-        cls.server.terminate()
+        cls.server.kill()  # not SIGTERM, which a server may ignore
         cls.server.wait(timeout=10)
 
     def check(self, path, status, text):

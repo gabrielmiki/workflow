@@ -31,23 +31,23 @@ def main(argv=None):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     server = subprocess.Popen([sys.executable, str(Path(__file__).with_name("server.py")), "--port", str(port)])
+    answer = None
     try:
         for _ in range(100):
             try:
-                status, headers, body = get(port, args.path)
+                answer = get(port, args.path)
                 break
             except ConnectionRefusedError:
                 if server.poll() is not None:
                     break
                 time.sleep(0.1)
-        else:
-            server.terminate()
-        if server.poll() is not None:
-            print("probe: the server does not answer", file=sys.stderr)
-            return 1
     finally:
-        server.terminate()
+        server.kill()  # SIGKILL: a server that ignores SIGTERM would hold up the wait
         server.wait()
+    if answer is None:
+        print("probe: the server does not answer", file=sys.stderr)
+        return 1
+    status, headers, body = answer
     print(f"status: {status}")
     for name, value in headers:
         print(f"{name}: {value}")

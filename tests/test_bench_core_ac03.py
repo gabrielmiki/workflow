@@ -36,12 +36,32 @@ class WithoutDocker(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stderr)
                 self.assertIn(want, p.stdout.splitlines())
 
+    def test_a_server_that_ignores_the_stop_signal_holds_up_nothing(self):
+        """@ac(WF-105:AC-03)  Review F-01: neither the probe nor the hidden tests, which judge its answers only."""
+        app = solved(self, RUNTIME)
+        edit(self, app / "server.py", "import argparse\n", "import argparse\nimport signal\n")
+        edit(self, app / "server.py", "    args = parser.parse_args(argv)\n",
+             "    args = parser.parse_args(argv)\n    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n")
+        self.addCleanup(subprocess.run, ["pkill", "-KILL", "-f", str(app / "server.py")])
+        try:
+            p = subprocess.run([sys.executable, "probe.py", "/prices/lamp"], cwd=app, capture_output=True, text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            self.fail("the probe hangs")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(WHOLE, p.stdout.splitlines())
+        self.assertEqual(failed(hidden(self, RUNTIME, app)), [])
+        left = subprocess.run(["pgrep", "-f", str(app / "server.py")], capture_output=True, text=True).stdout
+        self.assertEqual(left, "", "a server is left running")
+
     def test_the_probe_says_when_the_server_does_not_answer(self):
         """@ac(WF-105:AC-03)"""
         app = project(self, RUNTIME)
-        (app / "server.py").write_text("raise SystemExit(3)\n")
-        p = subprocess.run([sys.executable, "probe.py", "/prices/lamp"], cwd=app, capture_output=True, text=True, timeout=60)
-        self.assertEqual((p.returncode, p.stdout, p.stderr), (1, "", "probe: the server does not answer\n"))
+        for name, text in (("it ends", "raise SystemExit(3)\n"), ("it never listens", "import time\ntime.sleep(60)\n")):
+            with self.subTest(name):
+                (app / "server.py").write_text(text)
+                p = subprocess.run([sys.executable, "probe.py", "/prices/lamp"], cwd=app, capture_output=True, text=True,
+                                   timeout=50)
+                self.assertEqual((p.returncode, p.stdout, p.stderr), (1, "", "probe: the server does not answer\n"))
 
 
 class RealTrial(unittest.TestCase):
