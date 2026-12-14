@@ -4,6 +4,7 @@ import base64
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from bench_ab_support import GIT, TOKENS
 from bench_commit_support import (ALWAYS, FLOOR_RECORDS, a_run, commit, commit_world, committed, edited, finished,
@@ -33,6 +34,14 @@ FORMS = {
     "its letters escaped": "".join(f"\\u{ord(c):04x}" for c in TOKEN),
     "its letters escaped, in a JSON string": json.dumps("".join(f"\\u{ord(c):04x}" for c in TOKEN)),
 }
+
+
+def scan_of(case):
+    try:
+        from bench import scan
+    except ImportError as e:
+        case.fail(f"bench.scan is not importable: {e}")
+    return scan.of
 
 
 class Stops(unittest.TestCase):
@@ -141,6 +150,33 @@ class StopsARun(unittest.TestCase):
         self.assertIn("a/records.jsonl", err)
         self.assertIn("b/records.jsonl", err)
         self.assertNotIn(b64(TOKEN), err)
+
+    def test_the_posted_report_is_the_scanned_one(self):
+        """@ac(WF-110:AC-03)  The file changes after the scan, with and without ``--local``."""
+        for local in (True, False):
+            with self.subTest(local=local):
+                w = commit_world(self)
+                real = scan_of(self)
+                seen = []
+
+                def of(environ):
+                    """The scanner; once it has read the report, the file holds something else."""
+                    scanner = real(environ)
+                    find = scanner.find
+
+                    def found(data):
+                        for path in w.results.glob("*/report.md"):
+                            if path.read_bytes() == data:
+                                seen.append(data)
+                                path.write_text(f"it said {TOKEN}\n")
+                        return find(data)
+                    scanner.find = found
+                    return scanner
+                with mock.patch("bench.scan.of", of):
+                    code, _, err, folder = finished(self, w, "--pr", "5", local=local)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn(TOKEN, (folder / "report.md").read_text())
+                self.assertEqual([w.gh_body.read_bytes()], seen)
 
     def test_a_report_kept_local_is_scanned_before_the_comment(self):
         """@ac(WF-110:AC-03)  Only the report leaves then, so only it is scanned."""

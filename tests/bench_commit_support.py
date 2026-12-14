@@ -48,6 +48,9 @@ plan = json.load(open({plan!r}))
 told = plan.get(name, {{}})
 for path, text in (told.get('write') or {{}}).items():
     open(path, 'w').write(text)
+if '--body-file' in sys.argv:  # what gh would post, read as late as gh reads it
+    source = sys.argv[sys.argv.index('--body-file') + 1]
+    open({body!r}, 'w').write((sys.stdin if source == '-' else open(source)).read())
 print(told.get('says', ''), file=sys.stderr, end='')
 if 'sleep' in told:
     child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
@@ -103,7 +106,7 @@ def with_origin(case, w, default="trunk", url=URL, head_ref=False):
     plan.write_text("{}")
     w.tell = lambda told: plan.write_text(json.dumps(told))  # {"git push": {"exit": 1}, "gh pr create": …}
     real = shutil.which("git")
-    said = dict(names=tuple(TOKENS) + ELSEWHERE, log=str(w.tool_log), plan=str(plan))
+    said = dict(names=tuple(TOKENS) + ELSEWHERE, log=str(w.tool_log), plan=str(plan), body=str(w.gh_body))
     _tool(w.tmp / "shim" / "git", TOLD.format(tool="git", words=1, **said) + f"os.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
     _tool(w.gh, TOLD.format(tool="gh", words=2, **said) + f"print({PR!r} if name == 'gh pr create' else '')\n")
     return w
