@@ -17,6 +17,7 @@ class Refused(unittest.TestCase):
     def check(self, w, start, *also, base="base", head=VARIANT, level="full", early=False):
         code, out, err = run(self, w, argv(w, base, head, level))
         self.assertEqual(code, 2, err)
+        err = "".join(line for line in err.splitlines(True) if "tar: " not in line)  # it warns when the clock went back
         self.assertEqual(len(err.splitlines()), 1, err)
         self.assertTrue(err.startswith(f"ab: refused: {start}"), err)
         for text in also:
