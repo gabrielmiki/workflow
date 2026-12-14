@@ -59,13 +59,12 @@ class TheApproval(unittest.TestCase):
 
     def test_the_other_tasks_approve_as_before(self):
         """@ac(WF-105:AC-06)"""
-        match = human_mod(self).match
         self.assertIn(READINGS, [t.name for t in smoke.tasks(TASKS)])
         for folder in smoke.tasks(TASKS):
             if folder.name != READINGS:
                 with self.subTest(folder.name):
-                    pause_ = {"detail": {"class": "ac_approval", "question": " ".join((QUESTION, *WORDINGS, "follow-up"))}}
-                    self.assertEqual(match(pause_, self.own(folder.name)), ("approve", None, "approve"))
+                    row, _ = self.ask(self.own(folder.name), "ac_approval", " ".join((QUESTION, *WORDINGS, "follow-up")))
+                    self.assertEqual((row["by"], row["entry"], row["answer"]), ("approve", None, "approve"))
 
     def missed(self, row):
         """``expected_missed`` of the record of a two-readings trial whose one answer is ``row``."""
