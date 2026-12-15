@@ -75,3 +75,6 @@ Report:
 - the dependency manifest, and any ask-once gate still waiting for an answer.
 
 Write no code. Stop after the summary.
+
+Under `/ticket-run`, the summary does not end the run. An ask-once gate still waiting for an answer stops it,
+as above; otherwise continue with `/ticket-normalize <ID>`.
