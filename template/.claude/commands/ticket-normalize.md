@@ -193,3 +193,7 @@ Use the **continuation** skill to fill the handoff with what Steps 0–4 establi
 
 Foundation paths (`[paths] foundation`) are denied to write tools in every session; changes to
 them go through their own reviewed PR. Stop after Step 5.
+
+Under `/ticket-run`, do not stop here: continue with RED, `/ac-red <ID>`, in the order `/ticket-run` §2 gives.
+A `verify-only` area has no RED: go on to the gates, G0 first. The approval of Step 1c still stops the run
+until the human answers.
