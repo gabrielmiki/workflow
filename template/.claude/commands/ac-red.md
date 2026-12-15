@@ -57,3 +57,6 @@ attempt.
 
 Done when: `h trace --expect red` exits 0, every failure is an assertion, and the RED verdict has
 no open finding. Report the AC → test mapping and stop. Write no production code.
+
+Under `/ticket-run`, do not stop here: continue with GREEN. With `[ac] red = "all"` that is
+`/ac-green <ID> AC-01`, then each AC in order; with `"per-ac"` it is `/ac-green <ID> <AC>` for the same AC.
