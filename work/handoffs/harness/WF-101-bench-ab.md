@@ -724,7 +724,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
   ],
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/fake_harbor.py; planned in allowed_paths. argparse requires verb and -p today, so `--version` must be handled before parse.",
+      "notes": "tests/fake_harbor.py; planned in allowed_paths. argparse requires verb and -p today, so `--version` must be handled before parse.",
       "requirement": "fake Harbor: `--version`, FAKE_HARBOR_ENV (records the credential variables' values to a log outside the run folder), an echo knob (writes the credential into the trial folder, its stderr and exception_info)",
       "status": "INCOMPLETE"
     },
@@ -744,12 +744,12 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "status": "INCOMPLETE"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_record_support.py:207 walk_bytes",
+      "notes": "tests/bench_record_support.py:207 walk_bytes",
       "requirement": "outside byte walk",
       "status": "EXISTS"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_harness_support.py:61 RecordingEnv (records env per exec)",
+      "notes": "tests/bench_harness_support.py:61 RecordingEnv (records env per exec)",
       "requirement": "recording Harbor environment for the exec envs",
       "status": "EXISTS"
     }
@@ -918,7 +918,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
   ],
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/fake_harbor.py. The plan key is '<task>:<agent>' (line 69), and there is no config block in result.json (lines 88-97). Planned in allowed_paths.",
+      "notes": "tests/fake_harbor.py. The plan key is '<task>:<agent>' (line 69), and there is no config block in result.json (lines 88-97). Planned in allowed_paths.",
       "requirement": "fake Harbor: `--version` before argparse, the FAKE_HARBOR_ENV log, a per-ref `model` knob writing config.agent.model_name, an echo knob (trial folder, stderr, exception_info), and outcome keys that tell model-mode trials from smoke's harness trial",
       "status": "INCOMPLETE"
     },
@@ -938,12 +938,12 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "status": "INCOMPLETE"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_record_support.py:207 walk_bytes",
+      "notes": "tests/bench_record_support.py:207 walk_bytes",
       "requirement": "outside byte walk",
       "status": "EXISTS"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_harness_support.py:61 RecordingEnv",
+      "notes": "tests/bench_harness_support.py:61 RecordingEnv",
       "requirement": "recording Harbor environment for the exec envs",
       "status": "EXISTS"
     }
@@ -1097,7 +1097,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
   ],
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/fake_harbor.py is planned in allowed_paths. Align the allowed_paths knob names.",
+      "notes": "tests/fake_harbor.py is planned in allowed_paths. Align the allowed_paths knob names.",
       "requirement": "fake Harbor: --version, FAKE_HARBOR_ENV, a model_by_ref knob writing config.agent.model_name, an echo knob, and outcomes keyed by mode and ref (AC-10 and AC-12; today the key is '<task>:<agent>', tests/fake_harbor.py:69)",
       "status": "INCOMPLETE"
     },
@@ -1112,12 +1112,12 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "status": "INCOMPLETE"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_record_support.py:207 walk_bytes",
+      "notes": "tests/bench_record_support.py:207 walk_bytes",
       "requirement": "outside byte walk",
       "status": "EXISTS"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_harness_support.py:61 RecordingEnv",
+      "notes": "tests/bench_harness_support.py:61 RecordingEnv",
       "requirement": "recording Harbor environment for exec envs",
       "status": "EXISTS"
     }
@@ -1256,7 +1256,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
   ],
   "infrastructure": [
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/fake_harbor.py, planned in allowed_paths with the knob names now aligned",
+      "notes": "tests/fake_harbor.py, planned in allowed_paths with the knob names now aligned",
       "requirement": "fake Harbor: --version before argparse, FAKE_HARBOR_ENV, outcomes keyed by mode and --ak ref=, a model_by_ref knob written as config.agent.model_name, an echo knob",
       "status": "INCOMPLETE"
     },
@@ -1271,12 +1271,12 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "status": "INCOMPLETE"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_record_support.py:207 walk_bytes",
+      "notes": "tests/bench_record_support.py:207 walk_bytes",
       "requirement": "outside byte walk",
       "status": "EXISTS"
     },
     {
-      "notes": "/home/gmiki/GitHub/workflow/tests/bench_harness_support.py:61 RecordingEnv",
+      "notes": "tests/bench_harness_support.py:61 RecordingEnv",
       "requirement": "recording Harbor environment for the exec envs",
       "status": "EXISTS"
     }
@@ -1509,17 +1509,17 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
   ],
   "infrastructure": [
     {
-      "notes": "Finding 1 resolved. /home/gmiki/GitHub/workflow/tests/fake_harbor.py:55-62: harness_record runs git with the three VARS removed. The PATH shim still logs those git calls, but with every var null, which matches only(None) at test_bench_ab_ac05.py:69-70.",
+      "notes": "Finding 1 resolved. tests/fake_harbor.py:55-62: harness_record runs git with the three VARS removed. The PATH shim still logs those git calls, but with every var null, which matches only(None) at test_bench_ab_ac05.py:69-70.",
       "requirement": "fake Harbor WF-101 knobs (--version, FAKE_HARBOR_ENV, mode/ref outcomes, model, FAKE_HARBOR_ECHO)",
       "status": "EXISTS"
     },
     {
-      "notes": "Finding 2 resolved. /home/gmiki/GitHub/workflow/tests/bench_ab_support.py:79-83: the base commit carries template/README.md and ci/README.md, and every ref inherits them. test_bench_ab_ac03.py:81 also asserts 'exit 1'.",
+      "notes": "Finding 2 resolved. tests/bench_ab_support.py:79-83: the base commit carries template/README.md and ci/README.md, and every ref inherits them. test_bench_ab_ac03.py:81 also asserts 'exit 1'.",
       "requirement": "test git repository with installable refs",
       "status": "EXISTS"
     },
     {
-      "notes": "Finding 4 resolved. /home/gmiki/GitHub/workflow/tests/bench_ab_support.py:167-205 dup2s descriptors 1 and 2 into temporary files, as well as redirecting at Python level.",
+      "notes": "Finding 4 resolved. tests/bench_ab_support.py:167-205 dup2s descriptors 1 and 2 into temporary files, as well as redirecting at Python level.",
       "requirement": "descriptor-level capture of stdout and stderr in run()",
       "status": "EXISTS"
     },
@@ -1592,7 +1592,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "data_at_risk": "CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY (whichever the auth mode forwards)",
       "dimension": "data-protection",
       "evidence": "ab now gives the model trials' Harbor process the credential (ab.py:163 `without_secrets(environ, keep=(var,))`, passed to smoke.run_trial at ab.py:168). When a trial runs past TRIAL_TIMEOUT (1200 s), smoke.py:57 `subprocess.run(..., timeout=TRIAL_TIMEOUT)` sends SIGKILL to the direct child only, which is `uvx` under the default HARBOR command. smoke.py:60-61 then returns `Trial(None, 'harbor timed out…')` and the run carries on. SIGKILL gives nothing a chance to clean up. The `harbor` process uvx started can be left running, and so can its Docker container and the cycle, resume and persona execs, all holding CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY. Harbor bind-mounts the trial's agent/ folder, which is under run_dir (harness_trial._write docstring), so those leftover processes can still write into the run folder. The only scrub runs once, in the `finally` at ab.py:251-252, and scrub.py's own docstring requires 'Call it only once every trial's environment has stopped'. On this path nothing guarantees that, so a credential written after the scrub stays in plaintext under bench/results/. That breaks the ticket's rule that the whole run folder is scrubbed on every exit (WF-101, NFR-91-02), and a credential-holding process outlives the run. A full model trial (`h cycle` through a whole ticket plus persona and resumes) can plausibly run longer than 1200 s. Whether uvx passes the kill on to its child and whether Harbor removes its containers when its parent is killed is assumed, not verified. Nothing in ab or smoke enforces either. No test covers a model trial that times out. The PR comment is not affected, because it is built from the scrubbed records and report.",
-      "location": "/home/gmiki/GitHub/workflow/bench/smoke.py:57-61 (reached from /home/gmiki/GitHub/workflow/bench/ab.py:163-168 and :251-252)",
+      "location": "bench/smoke.py:57-61 (reached from bench/ab.py:163-168 and :251-252)",
       "owasp": "A04:2021-Insecure Design",
       "remediation": "In smoke.run_trial, start Harbor in its own process group (`start_new_session=True`, via Popen and communicate with a timeout). On timeout, send SIGTERM or SIGINT to the whole group so Harbor can tear down its environment, wait a bounded grace period, then SIGKILL the group. Then confirm the trial's containers are gone (for example `docker ps` filtered by Harbor's label, then `docker rm -f`, run with scrub.without_secrets). If that cannot be confirmed, stop the run before the final scrub: refuse with a message naming the trial and leave no unscrubbed folder. Add an AC-05-style test where the fake Harbor ignores SIGTERM or forks a child that writes the token after the timeout, and assert that walk_bytes on the run folder is clean and no child is left running.",
       "severity": "P2"
@@ -1601,7 +1601,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
       "data_at_risk": "CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN",
       "dimension": "invariant-tests",
       "evidence": "The ticket requires the run folder to be scrubbed 'on every exit once it exists (a finally): after the report, after a refusal such as a fingerprint mismatch, and after an exception'. tests/test_bench_ab_ac05.py covers a normal run, a trial with no result and a fingerprint mismatch. No test makes `ab.main` raise an unexpected exception after the run folder exists (for example `record.write` or `smoke.check` raising) and then walks the run folder for the echoed values. The code is correct today because of the `finally`, but this security path has no test. Separately, the host git and tar calls that `harness_trial.run` makes inside the credential-bearing Harbor process (resolve and _export with env=None, so `_host_env(os.environ)`) are scrubbed by construction. AC-05's AgentExecs tests check only container execs, not those host subprocess environments.",
-      "location": "/home/gmiki/GitHub/workflow/bench/ab.py:251-252",
+      "location": "bench/ab.py:251-252",
       "owasp": "A04:2021-Insecure Design",
       "remediation": "Add an @ac(WF-101:AC-05) test in which the fake echoes, `bench.record.write` (or `compare.render`) is patched to raise RuntimeError after the trials, the exception is asserted to propagate, and `holding(run_dir, value)` is asserted to be empty for every token. Optionally, in AgentExecs, patch `os.environ` with TOKENS and wrap subprocess.run to assert that the env given to resolve/_export holds none of the three variables.",
       "severity": "P3"
@@ -1751,7 +1751,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
     }
   ],
   "mode": "final",
-  "summary": "Both blocking gaps from the previous verdict are closed. The finally is now pinned by an exception that propagates out of ab.main, and smoke's harness-check git is shown to run through the environment it is given (PATH shim) with no credential. No ACs are uncovered and there are no orphan tests: all 12 ACs have tagged tests in their own files. What remains is non-blocking: a redundant inner scrub, an ab.main except arm that cannot be reached without mocking an internal module, and a timeout test that depends on wall-clock timing. Files: /home/gmiki/GitHub/workflow/bench/ab.py, /home/gmiki/GitHub/workflow/bench/smoke.py, /home/gmiki/GitHub/workflow/tests/test_bench_ab_ac05.py, /home/gmiki/GitHub/workflow/tests/fake_harbor.py, /home/gmiki/GitHub/workflow/tests/bench_ab_support.py.",
+  "summary": "Both blocking gaps from the previous verdict are closed. The finally is now pinned by an exception that propagates out of ab.main, and smoke's harness-check git is shown to run through the environment it is given (PATH shim) with no credential. No ACs are uncovered and there are no orphan tests: all 12 ACs have tagged tests in their own files. What remains is non-blocking: a redundant inner scrub, an ab.main except arm that cannot be reached without mocking an internal module, and a timeout test that depends on wall-clock timing. Files: bench/ab.py, bench/smoke.py, tests/test_bench_ab_ac05.py, tests/fake_harbor.py, tests/bench_ab_support.py.",
   "traceability": {
     "orphan_tests": [],
     "uncovered_acs": []
@@ -1791,7 +1791,7 @@ None for this ticket. Real model trials continue in #126; the leftovers are on #
     "Harness check: smoke.check always passes a filtered, non-None env (bench/smoke.py:163, 192), and _harness_failure's git call now uses scrub.without_secrets(env). The aux-process test checks that this git call appears in the clean log. Fixed.",
     "Other changes: the gh-after-scrub spy test, the api-key channel test, and the switch to compare.load (ValueError covers InvalidMeasure and InvalidRecords) add no new security issues.",
     "Scanner: none configured (work/handoffs/harness/evidence/WF-101/security-scan.txt), so there is nothing to triage.",
-    "Files: /home/gmiki/GitHub/workflow/bench/smoke.py, /home/gmiki/GitHub/workflow/bench/ab.py, /home/gmiki/GitHub/workflow/bench/scrub.py, /home/gmiki/GitHub/workflow/tests/test_bench_ab_ac05.py, /home/gmiki/GitHub/workflow/tests/fake_harbor.py"
+    "Files: bench/smoke.py, bench/ab.py, bench/scrub.py, tests/test_bench_ab_ac05.py, tests/fake_harbor.py"
   ],
   "sast_triage": [],
   "verdict": "CHANGES_REQUIRED"
