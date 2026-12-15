@@ -90,6 +90,10 @@ class Labels(unittest.TestCase):
         for label in ("x" * 41, "a\nb", "a\x1b[31mb", "a‮b"):
             with self.subTest(repr(label)):
                 self.refused("machine", secret=label, flag=label)
+        for label in ("\nlab-1", "lab-1\t", "lab-1\r\n"):  # also at its ends, wherever it is set
+            for place in ("flag", "env", "local"):
+                with self.subTest(repr(label), place=place):
+                    self.refused("machine", secret="lab-1", **{place: label})
 
 
 class KnownWords(unittest.TestCase):

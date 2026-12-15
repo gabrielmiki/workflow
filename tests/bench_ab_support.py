@@ -183,7 +183,8 @@ def world(case, tasks=("t1", "t2", "t3"), plan=None, docker_exit=0, gh_exit=0, w
                      + f"sys.exit({docker_exit})\n")
     w.gh = _tool(bin_dir / "g-prog", _env_line("gh", w.tool_log) + textwrap.dedent(f"""\
         if '--body-file' in sys.argv:
-            open({str(w.gh_body)!r}, 'w').write(open(sys.argv[sys.argv.index('--body-file') + 1]).read())
+            source = sys.argv[sys.argv.index('--body-file') + 1]
+            open({str(w.gh_body)!r}, 'w').write((sys.stdin if source == '-' else open(source)).read())
         sys.exit({gh_exit})
         """))
     shim = tmp / "shim"

@@ -14,7 +14,7 @@ class Posted(unittest.TestCase):
         self.assertEqual(code, 0, err)
         report = the_run(self, w) / "report.md"
         gh = tool_records(w, "gh")
-        self.assertEqual([r["argv"] for r in gh], [["pr", "comment", "7", "--body-file", str(report)]])
+        self.assertEqual([r["argv"] for r in gh], [["pr", "comment", "7", "--body-file", "-"]])
         self.assertEqual(w.gh_body.read_text(), report.read_text())
 
     def test_without_a_pr_number_gh_is_never_called(self):

@@ -15,8 +15,9 @@ commits the data of a finished run that ``bench/ab.py`` kept local. ``ab.py`` ca
    branches stay as they are. The author is always ``AUTHOR``;
 5. pushes the branch to ``origin`` and opens its PR in gh's default repository (FR-91-21).
 
-When 5 fails the branch stays, and the command that finishes the step is printed. Every process gets no credential, no
-input and ``TIMEOUT`` seconds; what it wrote is never repeated. The comment's file is read again by gh, after the scan.
+When 5 fails the branch stays, and the command that finishes the step is printed. Every process gets no credential, only
+the input this module gives it (for the comment, the scanned bytes) and ``TIMEOUT`` seconds; what it wrote is never
+repeated.
 
 Stdlib only, besides the benchmark's own modules.
 """
@@ -245,7 +246,8 @@ def _send(run_dir: Path, *, root, environ, gh: list[str], pr: int | None, commit
         _scan({"the PR's text": body.encode()}, environ)
     if pr is not None:
         try:
-            _call([*gh, "pr", "comment", str(pr), "--body-file", str(run_dir / REPORT)], root=root, environ=environ, what="gh")
+            _call([*gh, "pr", "comment", str(pr), "--body-file", "-"], root=root, environ=environ, what="gh",
+                  data=files[REPORT])
         except Failed as e:
             print(f"publish: the report was not posted: {e}", file=sys.stderr)
     if not commit:
