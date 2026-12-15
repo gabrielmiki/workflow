@@ -16,6 +16,8 @@ class DashedHome(HomeCase):
             (self.h, f"/tmp/claude-1000/-tmp-claude-1000-{d}-GitHub-x/f.py",
              "/tmp/claude-1000/-tmp-claude-1000--~-GitHub-x/f.py", USER),
         ]
+        rows.append((self.h, f"/tmp/c/{d}", "/tmp/c/-~", USER))  # the dashed home ends the text
+        rows.append((self.h, f"{d}/../../../x.py", "-~/../../../x.py", USER))  # and starts it (relative, climbs out)
         john = str(Path(self.t) / "home" / "john.doe")
         rows.append((john, f"/tmp/c/{dashed(john)}-GitHub-x/f.py", "/tmp/c/-~-GitHub-x/f.py", "john"))
         for home, path, expected, name in rows:
