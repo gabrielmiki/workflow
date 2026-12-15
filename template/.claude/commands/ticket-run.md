@@ -52,8 +52,9 @@ Done when: `PREFLIGHT OK`.
 
 ## 1. Load and normalize
 Run `/ticket-load <ID>`, then `/ticket-normalize <ID>`. Their pauses stand under this driver: the
-ask-once dependency gate and the AC/scope approval stop the run and ask. Autonomy covers
-implementation, not outward-facing decisions.
+ask-once dependency gate and the AC/scope approval stop the run and ask. Their closing stop
+(`/ticket-load`'s "Stop after the summary", `/ticket-normalize`'s "Stop after Step 5") does not end the run:
+go on to the next command. Autonomy covers implementation, not outward-facing decisions.
 
 Check that the guard is armed before any code:
 ```bash
@@ -73,6 +74,7 @@ The order depends on `[ac] red`:
 - `"all"` (default): `/ac-red <ID>` for every AC, then `/ac-green <ID> AC-NN` for each AC in order;
 - `"per-ac"` (pilot): for each AC in order, `/ac-red <ID> AC-NN`, then `/ac-green <ID> AC-NN`.
 
+Under this driver `/ac-red`'s closing stop does not end the run either: GREEN follows.
 Under this driver `/ac-green` continues to the next AC instead of stopping.
 
 **Caps.** `h commit --ac` keeps the per-AC count: each call whose AC tests are red is one attempt
