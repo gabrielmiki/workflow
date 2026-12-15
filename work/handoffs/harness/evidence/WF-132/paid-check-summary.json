@@ -1,0 +1,44 @@
+[
+ {
+  "trial": 1,
+  "reward": 0.0,
+  "error": null,
+  "cycle_exit": null,
+  "capped": {
+   "by": "cost",
+   "limit": 0.3
+  },
+  "cost": 0.3669265,
+  "phases": [
+   "normalize"
+  ]
+ },
+ {
+  "trial": 2,
+  "reward": 0.0,
+  "error": null,
+  "cycle_exit": null,
+  "capped": {
+   "by": "cost",
+   "limit": 0.3
+  },
+  "cost": 0.3838589,
+  "phases": [
+   "normalize"
+  ]
+ },
+ {
+  "trial": 3,
+  "reward": 0.0,
+  "error": null,
+  "cycle_exit": null,
+  "capped": {
+   "by": "cost",
+   "limit": 0.3
+  },
+  "cost": 0.3795067,
+  "phases": [
+   "normalize"
+  ]
+ }
+]
