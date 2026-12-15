@@ -214,18 +214,47 @@ def commit_kind(command: str) -> str:
     return "plain"
 
 
+def _home() -> str | None:
+    """The user's home without its trailing ``/``, read now: ``HOME``, or the account's home when ``HOME`` is unset or
+    empty. ``None`` for a home that is not absolute or is only ``/``: such a home names nobody."""
+    home = os.environ.get("HOME") or ""
+    if not home:
+        try:
+            import pwd
+
+            home = pwd.getpwuid(os.getuid()).pw_dir or ""
+        except (ImportError, KeyError, AttributeError):
+            return None
+    if not home.startswith("/") or not home.strip("/"):
+        return None
+    return home.rstrip("/")
+
+
+def redact_home(path: str) -> str:
+    """``path`` with the home written as ``~``, also in the dashed form Claude Code names its folders with (every
+    character but an ASCII letter or digit made ``-``): ``/home/al/x`` → ``~/x``, ``/tmp/c/-home-al-repo/x`` →
+    ``/tmp/c/-~-repo/x``. Only a whole home is replaced; the text is not resolved. The signal store is committed,
+    and a home path names the user (#124)."""
+    home = _home()
+    if home is None:
+        return path
+    path = re.sub(re.escape(home) + r"(?=/|$)", "~", path)
+    dashed = re.sub(r"[^A-Za-z0-9]", "-", home)
+    return re.sub(r"(?:^|(?<=[/-]))" + re.escape(dashed) + r"(?=[-/]|$)", "-~", path)
+
+
 def block_detail(payload: dict, cfg, state: dict | None) -> tuple[str, str]:
     """``(path, reason)`` recorded for a block that ``decide`` made with this ``state``.
 
     The reason comes from ``scope.classify``, never from the message text. Outside-repo blocks
-    keep their real path.
+    keep their path, with the home written as ``~`` (``redact_home``); the message keeps it raw.
     """
     if payload.get("tool_name") == "Bash":
         return "<git commit>", "raw_commit:" + commit_kind((payload.get("tool_input") or {}).get("command") or "")
     raw = (payload.get("tool_input") or {}).get("file_path") or ""
     path = rel_path(raw, cfg.root)
     if path is None:
-        return (raw or "<no file_path>"), "outside_repo"
+        return (redact_home(raw) if raw else "<no file_path>"), "outside_repo"
     kind = scope.classify(cfg, state, path).kind
     return path, kind if kind in (scope.FOUNDATION, scope.HARNESS) else scope.OUT_OF_SCOPE
 
