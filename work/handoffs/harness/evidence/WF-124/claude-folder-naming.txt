@@ -1,0 +1,17 @@
+Folder names Claude Code made under ~/.claude/projects on the owner's machine, 2026-12-15, redacted (names in <>).
+Sources of the dashes: '/' in paths, ' ' in '<first> <last>' (a Windows user folder), '_' in a project folder named with underscores (<project-b>).
+
+-home-<user>-GitHub-<project-c>
+-home-<user>-GitHub-<project-c>-<suffix>
+-home-<user>-GitHub-<project-d>
+-home-<user>-GitHub-<project-b>
+-home-<user>-GitHub-<project-e>
+-home-<user>-GitHub-<project-e>-1
+-home-<user>-GitHub-<project-e>-2
+-home-<user>-GitHub-<project-e>-3
+-home-<user>-GitHub-<project-e>-4
+-home-<user>-GitHub-workflow
+-mnt-c-Users-<first>-<last>-GitHub-<project-a>
+-tmp-claude-1000--home-<user>-GitHub-workflow-<session-id>-scratchpad-fleetreal
+-tmp-claude-1000--home-<user>-GitHub-workflow-<session-id>-scratchpad-fleetreal--harness-run-fleet-slots-PROBE
+-tmp-claude-1000--home-<user>-GitHub-workflow-<session-id>-scratchpad-fleetreal--harness-run-fleet-slots-REF-3
