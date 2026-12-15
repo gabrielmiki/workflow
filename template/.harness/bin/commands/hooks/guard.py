@@ -359,6 +359,10 @@ def main(stdin=None) -> int:
     if code != 0:
         print(message, file=sys.stderr)
         if state is not None:
-            path, reason = block_detail(payload, cfg, state)
-            _emit_block(cfg, state, payload, path, reason)
+            try:  # telemetry: a failure here must never turn the refusal into a crash, which allows the write
+                path, reason = block_detail(payload, cfg, state)
+            except Exception:
+                path = reason = None
+            if reason is not None:
+                _emit_block(cfg, state, payload, path, reason)
     return code
