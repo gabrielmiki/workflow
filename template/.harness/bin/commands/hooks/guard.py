@@ -247,7 +247,7 @@ def block_detail(payload: dict, cfg, state: dict | None) -> tuple[str, str]:
     """``(path, reason)`` recorded for a block that ``decide`` made with this ``state``.
 
     The reason comes from ``scope.classify``, never from the message text. Outside-repo blocks
-    keep their path, with the home written as ``~`` (``redact_home``); the message keeps it raw.
+    and in-repo blocks keep their path, with the home written as ``~`` (``redact_home``); the message keeps it raw.
     """
     if payload.get("tool_name") == "Bash":
         return "<git commit>", "raw_commit:" + commit_kind((payload.get("tool_input") or {}).get("command") or "")
@@ -255,8 +255,8 @@ def block_detail(payload: dict, cfg, state: dict | None) -> tuple[str, str]:
     path = rel_path(raw, cfg.root)
     if path is None:
         return (redact_home(raw) if raw else "<no file_path>"), "outside_repo"
-    kind = scope.classify(cfg, state, path).kind
-    return path, kind if kind in (scope.FOUNDATION, scope.HARNESS) else scope.OUT_OF_SCOPE
+    kind = scope.classify(cfg, state, path).kind  # the real path decides; the recorded one is redacted
+    return redact_home(path), kind if kind in (scope.FOUNDATION, scope.HARNESS) else scope.OUT_OF_SCOPE
 
 
 # ── I/O shell ────────────────────────────────────────────────────────────────────────────

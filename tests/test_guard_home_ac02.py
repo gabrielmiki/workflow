@@ -25,6 +25,19 @@ class DashedHome(HomeCase):
                 raw, _ = self.assert_recorded(path, expected, home=home)
                 self.assertNotIn(name, raw)
 
+    def test_a_refused_path_inside_the_repository_is_redacted_too(self):
+        """@ac(WF-124:AC-02): review F-01, a repo path can hold the dashed home or the home text."""
+        d = dashed(self.h)
+        rows = [
+            (f"cache/{d}-GitHub-x/note.md", "cache/-~-GitHub-x/note.md", "out_of_scope"),
+            (f"src/other{self.h}/n.md", "src/other~/n.md", "out_of_scope"),
+        ]
+        for path, expected, reason in rows:
+            with self.subTest(path=path):
+                raw, line = self.assert_recorded(path, expected)
+                self.assertEqual(line["detail"]["reason"], reason)
+                self.assertNotIn(USER, raw)
+
 
 if __name__ == "__main__":
     unittest.main()
