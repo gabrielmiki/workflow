@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from bench_ab_support import ROOT, ab_mod, floors_flag, local_flag, run, tool_records, world
+from bench_ab_support import ROOT, TIP, ab_mod, floors_flag, local_flag, run, tool_records, world
 
 
 class StaysLocal(unittest.TestCase):
@@ -50,7 +50,7 @@ class CwdIndependent(unittest.TestCase):
         import tempfile
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        args = ["base", "head", "--level", "quick", "--tasks", str(w.suite), "--harbor", w.harbor,
+        args = ["base", TIP, "--level", "quick", "--tasks", str(w.suite), "--harbor", w.harbor,
                 "--docker", str(w.docker), *floors_flag(w), *local_flag()]
         old = os.getcwd()
         with tempfile.TemporaryDirectory(prefix="wf101-cwd-") as cwd:

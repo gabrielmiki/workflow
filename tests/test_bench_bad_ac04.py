@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 
+from bench_ab_support import TIP
 from bench_bad_support import (BAD_TREE, BASE_TREE, MEETS, NAME, NOTHING, TASK, again, bad, bad_world, entry, first, good,
                                key, lacks, line, patch_path, plant, rev, said, trial, write_patch)
 
@@ -110,7 +111,7 @@ class NothingStored(unittest.TestCase):
     """A run of two refs."""
 
     def check(self, w, *extra, warned=None, **kw):
-        code, _, err, report, _ = again(self, w, (), (), *extra, head="head", level="quick", **kw)
+        code, _, err, report, _ = again(self, w, (), (), *extra, head=TIP, level="quick", **kw)
         self.assertEqual(code, 0, err)
         said(self, w, report, NOTHING)
         warnings = [text for text in err.splitlines() if "validation" in text]
@@ -141,7 +142,7 @@ class NothingStored(unittest.TestCase):
     def test_a_validation_of_another_key(self):
         """@ac(WF-106:AC-04)"""
         w = bad_world(self)
-        for name, value in {"base": rev(w.repo, "head"), "model": "claude-opus-5-5", "harbor_version": "0.27.0",
+        for name, value in {"base": rev(w.repo, TIP), "model": "claude-opus-5-5", "harbor_version": "0.27.0",
                             "machine": "other", "task_hash": "other", "patch": "0" * 64}.items():
             other = key(w, **{name: value})
             plant(w, entry(w, key=other), other)

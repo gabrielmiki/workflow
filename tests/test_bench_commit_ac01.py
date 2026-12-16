@@ -4,7 +4,7 @@ import json
 import subprocess
 import unittest
 
-from bench_ab_support import MODEL, TOKENS, floor_module, rev
+from bench_ab_support import MODEL, TIP, TOKENS, floor_module, rev
 from bench_bad_support import BAD_TREE, NAME, TASK, bad, bad_world, good
 from bench_commit_support import (ALWAYS, AUTHOR, ELSEWHERE, FLOOR_RECORDS, HOME, PR, URL, a_run, branch_of, calls, commit, commit_world,
                                   finished, git, publish_mod, results_branches, tool_records, tree, with_origin)
@@ -113,7 +113,7 @@ class ThePr(unittest.TestCase):
                 code, out, err, folder = finished(self, w)
                 self.assertEqual((code, err), (0, ""))
                 self.assertNotIn("s3cret-in-url", out + err)
-                base, tip = rev(w.repo, "base")[:7], rev(w.repo, "head")[:7]
+                base, tip = rev(w.repo, "base")[:7], rev(w.repo, TIP)[:7]
                 body = (f"The data of the benchmark run `{folder.name}` (NFR-91-03), scanned for credentials, the home path, the "
                         f"username and the host name (NFR-91-09).\n\n- Base: `base` ({base})\n- Head: `head` ({tip})\n"
                         f"- Level quick, model {MODEL}, machine unlabelled\n\n"

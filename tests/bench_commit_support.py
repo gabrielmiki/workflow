@@ -87,7 +87,7 @@ def with_origin(case, w, default="trunk", url=URL, head_ref=False):
     w.environ.update({"GIT_CONFIG_GLOBAL": str(w.gitconfig), "GIT_CONFIG_NOSYSTEM": "1", "HOME": HOME})
     own = {**w.environ, "PATH": os.environ["PATH"]}
     git(w.repo, "remote", "add", "origin", url)
-    git(w.repo, "push", "-q", "origin", f"base:refs/heads/{default}", "head:refs/heads/head", env=own)
+    git(w.repo, "push", "-q", "origin", f"base:refs/heads/{default}", f"{TIP}:refs/heads/{TIP}", env=own)
     git(w.repo, "fetch", "-q", "origin", env=own)
     if head_ref:
         git(w.repo, "remote", "set-head", "origin", default)

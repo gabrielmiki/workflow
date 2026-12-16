@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bench_ab_support import (MODEL, SMOKE_AGENTS, ab_mod, aks, expected_report, harbor_calls,
+from bench_ab_support import (MODEL, SMOKE_AGENTS, TIP, ab_mod, aks, expected_report, harbor_calls,
                               model_calls, opt, records, rev, run, run_dirs, task_of, the_run,
                               world, argv)
 
@@ -24,7 +24,7 @@ class QuickRun(unittest.TestCase):
         models = calls[12:]
         self.assertEqual(len(models), 4, models)
         self.assertEqual(models, model_calls(w))
-        refs = {"a": rev(w.repo, "base"), "b": rev(w.repo, "head")}
+        refs = {"a": rev(w.repo, "base"), "b": rev(w.repo, TIP)}
         want = [(Path(t).name, refs[side]) for t, _, side in ab.schedule([w.suite / "t1", w.suite / "t2"], 1)]
         self.assertEqual([(task_of(c), aks(c)["ref"]) for c in models], want)
         run_dir = the_run(self, w)
@@ -72,7 +72,7 @@ class QuickRun(unittest.TestCase):
                     extra += ["--machine", "lab-1"]
                 else:
                     w.environ["BENCH_MACHINE"] = "lab-1"
-                code, _, err = run(self, w, argv(w, "base", "head", "quick", *extra))
+                code, _, err = run(self, w, argv(w, "base", TIP, "quick", *extra))
                 self.assertEqual(code, 0, err)
                 run_dir = the_run(self, w)
                 for c in model_calls(w):
@@ -98,7 +98,7 @@ class QuickRun(unittest.TestCase):
         ab = ab_mod(self)
         w = world(self, tasks=("t1",))
         fixed = datetime.datetime(2026, 12, 11, 12, 0, 0, tzinfo=datetime.timezone.utc)
-        name = f"20261211T120000Z-{rev(w.repo, 'base')[:7]}-{rev(w.repo, 'head')[:7]}"
+        name = f"20261211T120000Z-{rev(w.repo, 'base')[:7]}-{rev(w.repo, TIP)[:7]}"
         (w.results / name).mkdir()
         with mock.patch.object(ab, "now", return_value=fixed):
             code, _, err = run(self, w, argv(w))

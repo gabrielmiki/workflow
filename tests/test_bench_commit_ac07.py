@@ -102,10 +102,10 @@ class KnownWords(unittest.TestCase):
 
     def test_a_ref_a_task_or_a_variant_that_gives_something_away(self):
         """@ac(WF-110:AC-07)  Its data could not be committed after the trials are paid for."""
-        for place in ("base", "head"):
+        for place, ref in {"base": "base", "head": TIP}.items():
             with self.subTest(place):
                 w = commit_world(self)
-                subprocess.run([*GIT, "-C", str(w.repo), "branch", f"{USER}/x", place], check=True)
+                subprocess.run([*GIT, "-C", str(w.repo), "branch", f"{USER}/x", ref], check=True)
                 self.refused(w, "the username", secret=f"{USER}/x", **{place: f"{USER}/x"})
                 code, _, err, _ = finished(self, w, local=True, **{place: f"{USER}/x"})
                 self.assertEqual(code, 0, err)

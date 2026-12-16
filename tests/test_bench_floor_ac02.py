@@ -3,7 +3,7 @@
 import subprocess
 import unittest
 
-from bench_ab_support import GIT, rev
+from bench_ab_support import GIT, TIP, rev
 from bench_floor_support import QUICK, again, commit, costs, entry, first, floor_line, last_report
 
 
@@ -30,7 +30,7 @@ class Reused(unittest.TestCase):
 
     def test_what_does_not_shape_a_trial_of_the_base(self):
         """@ac(WF-103:AC-02)"""
-        commit(self.w, "head")
+        commit(self.w, TIP)
         self.check()
         self.check("--auth", "api-key")
         self.check("--run-cap", "40")

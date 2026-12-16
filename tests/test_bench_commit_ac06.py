@@ -4,7 +4,7 @@ import json
 import subprocess
 import unittest
 
-from bench_ab_support import HOST, MODEL, model_calls, rev
+from bench_ab_support import HOST, MODEL, TIP, model_calls, rev
 from bench_bad_support import NAME, bad_world, sha
 from bench_commit_support import branch_of, clock, commit_world, finished, publish_mod, tree, with_origin
 
@@ -42,7 +42,7 @@ class Manifest(unittest.TestCase):
         manifest = self.check(
             w, folder, log, 2, machine="lab 1", level="quick", model=MODEL, trial_cap=5, run_cap=20.5, auth="api-key",
             base={"ref": "base", "commit": rev(w.repo, "base")},
-            head={"ref": "head", "commit": rev(w.repo, "head"), "variant": None, "patch": None},
+            head={"ref": TIP, "commit": rev(w.repo, TIP), "variant": None, "patch": None},
             noise_floor="cached, computed 2026-01-02T03:04:05Z")
         self.assertNotIn(type(manifest["trial_cap"]), (str, bool))
         for name, data in tree(w.origin, branch_of(folder)).items():

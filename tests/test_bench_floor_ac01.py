@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, MODEL, TOKENS, ab_mod, aks, argv, env_records, model_calls, opt, rev, run, the_run, world
+from bench_ab_support import GIT, MODEL, TIP, TOKENS, ab_mod, aks, argv, env_records, model_calls, opt, rev, run, the_run, world
 from bench_floor_support import FLOOR, QUICK, again, costs, entries, entry, first, floor_line, floor_mod, last_report, verdict, warnings
 from bench_support import record_set
 from bench import record, smoke
@@ -24,7 +24,7 @@ class Stored(unittest.TestCase):
             w, code, out, err, jobs = first(self, costs(0.50, 0.90, 0.30, 0.50, 1, 1, 1, 1))
         self.assertEqual(code, 0, err)
         self.assertEqual(jobs, FLOOR + QUICK)
-        base, head = rev(w.repo, "base"), rev(w.repo, "head")
+        base, head = rev(w.repo, "base"), rev(w.repo, TIP)
         calls = model_calls(w)
         self.assertEqual([aks(c)["ref"] for c in calls], [base] * 4 + [base, head, head, base])
         for call in calls:
