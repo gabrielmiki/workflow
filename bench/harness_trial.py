@@ -39,7 +39,10 @@ Then the session transcripts are read in the container and summarized (``bench/u
 WF-126): harness.json's ``usage`` is that summary plus ``skipped_files``, ``prices_as_of`` and
 ``error`` (null, or why nothing was read), and ``context``, Harbor's agent context (anything with
 the settable fields ``usage.TOTALS``), gets the totals. Both happen however the model part ends,
-Harbor's own timeout included. The cost is the harness's: the cycle, its resumes and their
+Harbor's own timeout included. The texts themselves are kept, redacted, as ``<logs_dir>/transcript.jsonl``
+(``TRANSCRIPT``, WF-155): one file, the reader's texts in its order joined by a newline, so that a
+trial that stopped early can be explained. None is written when nothing was read. It stays under the
+results folder, which never leaves the machine. The cost is the harness's: the cycle, its resumes and their
 subagents. The persona saves no session, so its few answers are not in it.
 
 The model part runs under a watch (``_Watch``, WF-102). It reads the trial's cost every
@@ -96,6 +99,7 @@ USAGE_TIMEOUT = 120  # reading the transcripts (WF-126)
 USAGE_TIMED_OUT = "the transcripts could not be read: the read timed out"
 USAGE_LOST = "the transcripts could not be read: the container did not answer"
 USAGE_FAILED = "the transcripts could not be read: the reader failed"
+TRANSCRIPT = "transcript.jsonl"  # <logs_dir>/: the texts read, whole, redacted (WF-155)
 #: Claude Code keeps the sessions of a folder under its path with every ``/`` as ``-``.
 TRANSCRIPTS = "~/.claude/projects/" + APP.replace("/", "-")
 # Runs in the container. `list` prints the processes there (`<pid>:<start time>`, so that a PID used
@@ -655,6 +659,8 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
                 record["human"] = human
             await _copy_store(env, logs_dir)
             texts, skipped, unread = await _read_transcripts(env)
+            if texts:  # the agent's own words, for the diagnosis of a trial: redacted, local only
+                _write(logs_dir, TRANSCRIPT, scrub.redact("\n".join(texts).encode(), hidden))
             record["usage"] = _usage(texts, skipped, unread, hidden)
             record["error"] = _error(record, output, texts)
             if context is not None:
