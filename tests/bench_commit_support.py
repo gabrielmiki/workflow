@@ -41,7 +41,11 @@ for word in sys.argv[1:]:
     elif not word.startswith('-'):
         words.append(word)
 name = {tool!r} + ' ' + ' '.join(words[:{words}])
-log = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': os.path.realpath('/proc/self/fd/0'), 'cwd': os.getcwd(),
+try:  # before any open(): a closed descriptor 0 would be taken by the first file
+    stdin = '/dev/null' if os.path.samestat(os.fstat(0), os.stat(os.devnull)) else 'not /dev/null'
+except OSError:
+    stdin = 'closed'
+log = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': stdin, 'cwd': os.getcwd(),
        'vars': {{k: os.environ.get(k) for k in {names!r}}}, 'prompt': os.environ.get('GIT_TERMINAL_PROMPT')}}
 open({log!r}, 'a').write(json.dumps(log) + '\\n')
 plan = json.load(open({plan!r}))

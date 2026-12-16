@@ -105,7 +105,7 @@ class Arrives(unittest.TestCase):
 
 class ThePr(unittest.TestCase):
     def test_what_gh_is_asked(self):
-        """@ac(WF-110:AC-01)  One call, to gh's own default repository and base."""
+        """@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base."""
         for url, head in ((URL, "me:{}"), ("git@github.com:me/x.git", "me:{}"), ("ssh://git@github.com/me/x", "me:{}"),
                           ("https://user:s3cret-in-url@github.com/me/x", "me:{}"), ("/somewhere/on/disk", "{}")):
             with self.subTest(url):
