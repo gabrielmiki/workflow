@@ -141,6 +141,22 @@ class TheTranscript(unittest.TestCase):
             self.assertEqual(target.read_text(), "untouched\n", "the transcript was written through the link")
             self.check_kept(logs)
 
+    def test_a_folder_planted_at_its_name_does_not_lose_the_accounting(self):
+        """@ac(WF-155:AC-01) the diagnostic file must not cost the usage, the totals or harness.json"""
+        logs = logs_dir(self)
+        (logs / NAME).mkdir()
+        ctx = Ctx()
+        mod = trial_mod(self)
+        env = UsageEnv(("out", read(EXPENSIVE)))
+        with short(mod):
+            asyncio.run(asyncio.wait_for(mod.run(
+                env, INSTRUCTION, ref="HEAD", task_dir=TASK, mode="model", model="claude-sonnet-5-5", logs_dir=logs,
+                auth="api-key", environ=ENV, context=ctx), 30))
+        usage = harness_json(logs)["usage"]
+        self.assertAlmostEqual(usage["cost_usd"], 8.0)
+        self.assertAlmostEqual(ctx.cost_usd, 8.0)
+        self.assertEqual(holding(logs, CRED), [])
+
     def test_the_whole_run_scrub_redacts_a_planted_unredacted_file(self):
         """@ac(WF-155:AC-01) a regression pin: the second layer holds with the first bypassed"""
         from bench import scrub

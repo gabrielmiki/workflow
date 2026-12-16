@@ -660,7 +660,10 @@ async def run(env, instruction: str, *, ref: str, task_dir: Path, mode: str, mod
             await _copy_store(env, logs_dir)
             texts, skipped, unread = await _read_transcripts(env)
             if texts:  # the agent's own words, for the diagnosis of a trial: redacted, local only
-                _write(logs_dir, TRANSCRIPT, scrub.redact("\n".join(texts).encode(), hidden))
+                try:
+                    _write(logs_dir, TRANSCRIPT, scrub.redact("\n".join(texts).encode(), hidden))
+                except OSError:  # e.g. a folder planted at that name: a diagnostic never costs the accounting below
+                    pass
             record["usage"] = _usage(texts, skipped, unread, hidden)
             record["error"] = _error(record, output, texts)
             if context is not None:
