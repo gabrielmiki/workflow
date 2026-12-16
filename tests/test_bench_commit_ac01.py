@@ -115,7 +115,7 @@ class ThePr(unittest.TestCase):
                 self.assertNotIn("s3cret-in-url", out + err)
                 base, tip = rev(w.repo, "base")[:7], rev(w.repo, TIP)[:7]
                 body = (f"The data of the benchmark run `{folder.name}` (NFR-91-03), scanned for credentials, the home path, the "
-                        f"username and the host name (NFR-91-09).\n\n- Base: `base` ({base})\n- Head: `head` ({tip})\n"
+                        f"username and the host name (NFR-91-09).\n\n- Base: `base` ({base})\n- Head: `{TIP}` ({tip})\n"
                         f"- Level quick, model {MODEL}, machine unlabelled\n\n"
                         f"Benchmark not validated for base ({base}): no known-bad run has met the rule.\n")
                 self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
