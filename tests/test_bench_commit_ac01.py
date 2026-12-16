@@ -3,6 +3,7 @@
 import json
 import subprocess
 import unittest
+from pathlib import Path
 
 from bench_ab_support import MODEL, TIP, TOKENS, floor_module, rev
 from bench_bad_support import BAD_TREE, NAME, TASK, bad, bad_world, good
@@ -121,7 +122,7 @@ class ThePr(unittest.TestCase):
                 self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
                                  [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
                                    f"bench: results of {folder.name}", "--body", body]])
-                self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+                self.assertEqual(Path(tool_records(w, "gh")[0]["cwd"]).resolve(), Path(w.repo).resolve())  # /var is /private/var on macOS
 
     def test_the_commits_message_and_its_author(self):
         """@ac(WF-110:AC-01)  Also with an identity that names the user, and with none."""
