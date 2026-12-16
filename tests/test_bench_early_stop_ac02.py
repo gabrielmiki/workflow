@@ -91,6 +91,14 @@ class NotEarly(unittest.TestCase):
         rec = self.check(harness(capped={"by": "cost", "limit": 8.0}))
         self.assertEqual(rec["capped"], "cost")
 
+    def test_a_malformed_cap(self):
+        """@ac(WF-155:AC-02) `capped()` reads it as no cap; it is still not the exact early-stop record"""
+        self.check(harness(capped={"by": "x"}))
+
+    def test_the_exact_record_with_no_result_json(self):
+        """@ac(WF-155:AC-02) build never raises on a trial's content"""
+        self.check(harness(), result=GONE)
+
     def test_a_trial_that_completed(self):
         """@ac(WF-155:AC-02)"""
         self.check(harness({"completed": True}))
