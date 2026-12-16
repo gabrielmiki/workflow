@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from bench_ab_support import TOKENS, ab_mod, rev, run, the_run, world, argv
+from bench_ab_support import TIP, TOKENS, ab_mod, rev, run, the_run, world, argv
 from bench_record_support import holding
 
 
@@ -12,7 +12,7 @@ class Mismatch(unittest.TestCase):
         """@ac(WF-101:AC-10)"""
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        plan = {f"t1:model:{rev(w.repo, 'head')}": {"reward": 1.0, "model": "another-model"}}
+        plan = {f"t1:model:{rev(w.repo, TIP)}": {"reward": 1.0, "model": "another-model"}}
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan))
         w.environ["FAKE_HARBOR_ECHO"] = "1"
         code, out, err = run(self, w, argv(w))

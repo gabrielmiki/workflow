@@ -8,7 +8,7 @@ import json
 import re
 import unittest
 
-from bench_ab_support import ab_mod, expected_report, records, rev, run, the_run, world, argv
+from bench_ab_support import TIP, ab_mod, expected_report, records, rev, run, the_run, world, argv
 
 LINE = re.compile(r"^\d\d [ab] ")
 GONE = "no result from Harbor; retried: no result from Harbor"
@@ -18,9 +18,9 @@ class FailedTrial(unittest.TestCase):
     def go(self, plan_for, *extra):
         ab = ab_mod(self)
         w = world(self, tasks=("t1", "t2"))
-        base, head = rev(w.repo, "base"), rev(w.repo, "head")
+        base, head = rev(w.repo, "base"), rev(w.repo, TIP)
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan_for(base, head)))
-        code, out, err = run(self, w, argv(w, "base", "head", "quick", *extra))
+        code, out, err = run(self, w, argv(w, "base", TIP, "quick", *extra))
         self.assertEqual(code, 0, err)
         self.assertNotIn("boom", err)
         return ab, w, out
@@ -68,7 +68,7 @@ class FailedTrial(unittest.TestCase):
         """@ac(WF-101:AC-12)  Repeat-major: t1 r1, t2 r1, t1 r2, …"""
         ab_mod(self)
         w = world(self, tasks=("t1", "t2"))
-        head = rev(w.repo, "head")
+        head = rev(w.repo, TIP)
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(
             {f"t1:model:{head}": {"no_result": True}, f"t2:model:{head}": {"no_result": True}}))
         code, _, err = run(self, w, argv(w, level="full"))

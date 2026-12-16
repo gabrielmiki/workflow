@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bench_ab_support import (TOKENS, VARS, ab_mod, ctrl_c, env_records, harbor_calls, install_records,
+from bench_ab_support import (TIP, TOKENS, VARS, ab_mod, ctrl_c, env_records, harbor_calls, install_records,
                               run, the_run, tool_records, world, argv)
 from bench_harness_support import STEPS, RecordingEnv, trial_mod
 from bench_record_support import holding
@@ -38,7 +38,7 @@ class CommandProcesses(unittest.TestCase):
     def check_mode(self, mode):
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        code, _, err = run(self, w, argv(w, "base", "head", "quick", "--auth", mode))
+        code, _, err = run(self, w, argv(w, "base", TIP, "quick", "--auth", mode))
         self.assertEqual(code, 0, err)
         runs = [r for r in env_records(w) if r["kind"] == "run"]
         model = [r for r in runs if r["mode"] == "model"]
@@ -62,7 +62,7 @@ class CommandProcesses(unittest.TestCase):
         """@ac(WF-101:AC-05)  harbor --version, docker info, git, tar, install.py, gh."""
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        code, _, err = run(self, w, argv(w, "base", "head", "quick", "--pr", "7"))
+        code, _, err = run(self, w, argv(w, "base", TIP, "quick", "--pr", "7"))
         self.assertEqual(code, 0, err)
         version = [r for r in env_records(w) if r["kind"] == "version"]
         self.assertEqual(len(version), 1)
@@ -85,7 +85,7 @@ class Channels(unittest.TestCase):
         ab_mod(self)
         w = world(self, tasks=("t1",), plan=plan)
         w.environ["FAKE_HARBOR_ECHO"] = "1"
-        code, out, err = run(self, w, argv(w, "base", "head", "quick", *extra))
+        code, out, err = run(self, w, argv(w, "base", TIP, "quick", *extra))
         return w, code, out, err
 
     def assert_clean(self, w, out, err):
@@ -114,10 +114,10 @@ class Channels(unittest.TestCase):
         ab_mod(self)
         from bench_ab_support import rev
         w = world(self, tasks=("t1",))
-        plan = {f"t1:model:{rev(w.repo, 'head')}": {"no_result": True}}
+        plan = {f"t1:model:{rev(w.repo, TIP)}": {"no_result": True}}
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan))
         w.environ["FAKE_HARBOR_ECHO"] = "1"
-        code, out, err = run(self, w, argv(w, "base", "head", "quick", "--pr", "7"))
+        code, out, err = run(self, w, argv(w, "base", TIP, "quick", "--pr", "7"))
         self.assertEqual(code, 0, err)
         self.assertTrue(w.gh_body.is_file(), "gh was not called")
         self.assertTrue(list(the_run(self, w).rglob("echo.txt")), "the fake echoed nothing")
@@ -157,7 +157,7 @@ class Channels(unittest.TestCase):
             return real(*args, **kwargs)
 
         with mock.patch.object(scrub, "scrub", side_effect=spy):
-            code, _, err = run(self, w, argv(w, "base", "head", "quick", "--pr", "7"))
+            code, _, err = run(self, w, argv(w, "base", TIP, "quick", "--pr", "7"))
         self.assertEqual(code, 0, err)
         self.assertTrue(seen)
         self.assertEqual(set(seen), {0}, "gh ran before a scrub")
@@ -279,7 +279,7 @@ class Channels(unittest.TestCase):
         ab_mod(self)
         from bench_ab_support import rev, make_repo  # noqa: F401
         w = world(self, tasks=("t1",))
-        head = rev(w.repo, "head")
+        head = rev(w.repo, TIP)
         plan = {f"t1:model:{head}": {"reward": 1.0, "model": "another-model"}}
         (w.tmp / "logs" / "plan.json").write_text(json.dumps(plan))
         w.environ["FAKE_HARBOR_ECHO"] = "1"

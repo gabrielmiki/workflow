@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, HOST, TOKENS, USER, ab_mod, harbor_calls, records, run_dirs, tool_records
+from bench_ab_support import GIT, HOST, TIP, TOKENS, USER, ab_mod, harbor_calls, records, run_dirs, tool_records
 from bench_bad_support import NAME, TASK, bad, bad_world, good
 from bench_commit_support import (HOME, branch_of, calls, clock, commit_world, finished, git, publish_mod, results_branches, tree,
                                   with_origin)
@@ -29,7 +29,7 @@ class Labels(unittest.TestCase):
             subprocess.run(["git", "config", "-f", str(w.gitconfig), "bench.machine", everywhere], check=True)
         return w, [] if flag is None else ["--machine", flag]
 
-    def refused(self, *said, secret=None, level="quick", local=False, base="base", head="head", w=None, extra=(), **places):
+    def refused(self, *said, secret=None, level="quick", local=False, base="base", head=TIP, w=None, extra=(), **places):
         if w is None:
             w, extra = self.world(**places)
         code, out, err, folder = finished(self, w, *extra, level=level, local=local, base=base, head=head)
@@ -102,10 +102,10 @@ class KnownWords(unittest.TestCase):
 
     def test_a_ref_a_task_or_a_variant_that_gives_something_away(self):
         """@ac(WF-110:AC-07)  Its data could not be committed after the trials are paid for."""
-        for place in ("base", "head"):
+        for place, ref in {"base": "base", "head": TIP}.items():
             with self.subTest(place):
                 w = commit_world(self)
-                subprocess.run([*GIT, "-C", str(w.repo), "branch", f"{USER}/x", place], check=True)
+                subprocess.run([*GIT, "-C", str(w.repo), "branch", f"{USER}/x", ref], check=True)
                 self.refused(w, "the username", secret=f"{USER}/x", **{place: f"{USER}/x"})
                 code, _, err, _ = finished(self, w, local=True, **{place: f"{USER}/x"})
                 self.assertEqual(code, 0, err)

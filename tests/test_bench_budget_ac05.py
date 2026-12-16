@@ -2,7 +2,7 @@
 
 import unittest
 
-from bench_ab_support import ab_mod, aks, argv, env_records, harbor_calls, run, run_dirs, tool_records, world
+from bench_ab_support import TIP, ab_mod, aks, argv, env_records, harbor_calls, run, run_dirs, tool_records, world
 from bench_budget_support import budget_line, costs, go, model_calls, report
 
 
@@ -34,7 +34,7 @@ class Refused(unittest.TestCase):
         """``names`` must be in the message itself: argparse's usage text lists every option."""
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        code, _, err = run(self, w, argv(w, "base", "head", level, *extra))
+        code, _, err = run(self, w, argv(w, "base", TIP, level, *extra))
         self.assertEqual(code, 2, err)
         for name in names:
             self.assertIn(name, err.strip().splitlines()[-1])
@@ -59,7 +59,7 @@ class Refused(unittest.TestCase):
     def test_smoke_runs_no_model_so_it_needs_no_price(self):
         """@ac(WF-102:AC-05)"""
         w = world(self, tasks=("t1",))
-        code, _, err = run(self, w, argv(w, "base", "head", "smoke", "--model", "claude-unknown-9"))
+        code, _, err = run(self, w, argv(w, "base", TIP, "smoke", "--model", "claude-unknown-9"))
         self.assertEqual(code, 0, err)
 
 

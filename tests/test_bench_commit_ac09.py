@@ -8,7 +8,7 @@ import sys
 import unittest
 from unittest import mock
 
-from bench_ab_support import ROOT, ab_mod
+from bench_ab_support import ROOT, TIP, ab_mod
 from bench_commit_support import (ALWAYS, PR, a_run, branch_of, calls, commit, commit_world, finished, git, nothing_committed,
                                   publish_mod, results_branches, tool_records, tree)
 
@@ -152,7 +152,7 @@ class Refuses(unittest.TestCase):
         for where in ("here", "origin"):
             w, folder = a_run(self)
             repo = w.repo if where == "here" else w.origin
-            git(repo, "branch", branch_of(folder), "base" if where == "here" else "head")
+            git(repo, "branch", branch_of(folder), "base" if where == "here" else TIP)
             before = git(repo, "rev-parse", branch_of(folder))
             with self.subTest(where):
                 code, _, err = commit(self, w, folder)
@@ -170,7 +170,7 @@ class Refuses(unittest.TestCase):
         w, folder = a_run(self)
         path = w.repo / ".git" / "refs" / "heads" / branch_of(folder)
         path.parent.mkdir(parents=True)
-        theirs = git(w.repo, "rev-parse", "head").strip()
+        theirs = git(w.repo, "rev-parse", TIP).strip()
         w.tell({"git commit-tree": {"write": {str(path): theirs + "\n"}}})
         code, _, err = commit(self, w, folder)
         self.assertEqual(code, 1, err)

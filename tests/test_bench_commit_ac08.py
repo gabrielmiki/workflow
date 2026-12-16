@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, ctrl_c, rev
+from bench_ab_support import GIT, TIP, ctrl_c, rev
 from bench_commit_support import (PR, a_run, branch_of, calls, commit, commit_world, finished, git, printed_command,
                                   publish_mod, results_branches, tool_records)
 
@@ -189,7 +189,7 @@ class Kept(unittest.TestCase):
         w = commit_world(self)
         left = w.tmp / "left-by-the-ref"
         ref = f"it's;touch${{IFS}}{left.name}$(touch${{IFS}}{left.name})`touch${{IFS}}{left.name}`"
-        subprocess.run([*GIT, "-C", str(w.repo), "branch", ref, "head"], check=True)
+        subprocess.run([*GIT, "-C", str(w.repo), "branch", ref, TIP], check=True)
         w.tell({"gh pr create": {"exit": 1}})
         code, _, err, folder = finished(self, w, head=ref)
         self.assertEqual(code, 0, err)

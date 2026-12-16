@@ -3,7 +3,7 @@
 Not a test module (``unittest discover`` collects only ``test*.py``).
 
 - ``world(case, …)``: a temporary world for one run of the command: a test git repository with
-  the refs ``base``, ``head``, ``noinstall`` and ``badinstall``, a suite of copies of plain-feature,
+  the refs ``base``, ``TIP``, ``noinstall`` and ``badinstall``, a suite of copies of plain-feature,
   fake ``docker`` and ``gh`` programs, a PATH shim that logs the environment of every ``git`` and
   ``tar``, the fake Harbor's logs, and the environment ``ab.main`` is handed. Every log is outside
   the results folder.
@@ -45,6 +45,7 @@ TOKENS = {"CLAUDE_CODE_OAUTH_TOKEN": "oauth-VALUE-11aa22bb33cc",
           "ANTHROPIC_API_KEY": "apikey-VALUE-44dd55ee66ff",
           "ANTHROPIC_AUTH_TOKEN": "authtk-VALUE-77gg88hh99ii"}
 MODEL = "claude-sonnet-5-5"
+TIP = "tip"  # the fixture's second branch; never `head`: a case-insensitive filesystem (macOS) reads it as `HEAD`
 USER, HOME, HOST = "jdoe", "/home/jdoe", "thinkpad.lan"  # what ``run`` says this account and machine are
 GIT = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost"]
 
@@ -81,7 +82,7 @@ INSTALL_OK = ("import json, os, sys\n"
 
 
 def make_repo(root):
-    """A git repository (``install.py``, ``template/``, ``ci/``) with four branches: ``base`` and ``head`` (an installer that succeeds and
+    """A git repository (``install.py``, ``template/``, ``ci/``) with four branches: ``base`` and ``TIP`` (an installer that succeeds and
     logs its environment's credential variables to ``$INSTALL_ENV_LOG``), ``noinstall`` (no
     installer) and ``badinstall`` (an installer that exits 1)."""
     repo = root / "repo"
@@ -93,10 +94,10 @@ def make_repo(root):
         (repo / folder / "README.md").write_text(f"{folder}\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "base")
-    _git(repo, "switch", "-qc", "head")
-    (repo / "README.md").write_text("head\n")
+    _git(repo, "switch", "-qc", TIP)
+    (repo / "README.md").write_text(f"{TIP}\n")
     _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "head")
+    _git(repo, "commit", "-qm", TIP)
     _git(repo, "switch", "-qc", "badinstall")
     (repo / "install.py").write_text("import sys\nsys.exit(1)\n")
     _git(repo, "add", "-A")
@@ -210,7 +211,7 @@ def local_flag():
     return ["--local"] if importlib.util.find_spec("bench.publish") else []
 
 
-def argv(w, base="base", head="head", level="quick", *extra, local=True):
+def argv(w, base="base", head=TIP, level="quick", *extra, local=True):
     """The command line of a run in world ``w``. ``local=False``: the run commits its data."""
     return [base, head, "--level", level, "--tasks", str(w.suite), "--results", str(w.results),
             "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *floors_flag(w),
@@ -403,7 +404,7 @@ def floor_section(name, sha, values, how):
     return f"\n## Noise floor\n{name} ({sha[:7]}) against itself: {how}.\n\n" + "".join(lines)
 
 
-def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), unstarted=(), budget=None,
+def expected_report(w, run_dir, base="base", head=TIP, capped=(), errors=(), unstarted=(), budget=None,
                     unfinished=False, **kw):
     """The report's exact text, recomputed from the run's written records (WF-101 ACs 01, 12) and the
     lines of the three sections (WF-102). ``budget``: the ``Spent …`` line of ``## Not started``."""

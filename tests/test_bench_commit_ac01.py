@@ -3,8 +3,9 @@
 import json
 import subprocess
 import unittest
+from pathlib import Path
 
-from bench_ab_support import MODEL, TOKENS, floor_module, rev
+from bench_ab_support import MODEL, TIP, TOKENS, floor_module, rev
 from bench_bad_support import BAD_TREE, NAME, TASK, bad, bad_world, good
 from bench_commit_support import (ALWAYS, AUTHOR, ELSEWHERE, FLOOR_RECORDS, HOME, PR, URL, a_run, branch_of, calls, commit, commit_world,
                                   finished, git, publish_mod, results_branches, tool_records, tree, with_origin)
@@ -105,7 +106,7 @@ class Arrives(unittest.TestCase):
 
 class ThePr(unittest.TestCase):
     def test_what_gh_is_asked(self):
-        """@ac(WF-110:AC-01)  One call, to gh's own default repository and base."""
+        """@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base."""
         for url, head in ((URL, "me:{}"), ("git@github.com:me/x.git", "me:{}"), ("ssh://git@github.com/me/x", "me:{}"),
                           ("https://user:s3cret-in-url@github.com/me/x", "me:{}"), ("/somewhere/on/disk", "{}")):
             with self.subTest(url):
@@ -113,15 +114,15 @@ class ThePr(unittest.TestCase):
                 code, out, err, folder = finished(self, w)
                 self.assertEqual((code, err), (0, ""))
                 self.assertNotIn("s3cret-in-url", out + err)
-                base, tip = rev(w.repo, "base")[:7], rev(w.repo, "head")[:7]
+                base, tip = rev(w.repo, "base")[:7], rev(w.repo, TIP)[:7]
                 body = (f"The data of the benchmark run `{folder.name}` (NFR-91-03), scanned for credentials, the home path, the "
-                        f"username and the host name (NFR-91-09).\n\n- Base: `base` ({base})\n- Head: `head` ({tip})\n"
+                        f"username and the host name (NFR-91-09).\n\n- Base: `base` ({base})\n- Head: `{TIP}` ({tip})\n"
                         f"- Level quick, model {MODEL}, machine unlabelled\n\n"
                         f"Benchmark not validated for base ({base}): no known-bad run has met the rule.\n")
                 self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
                                  [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
                                    f"bench: results of {folder.name}", "--body", body]])
-                self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+                self.assertEqual(Path(tool_records(w, "gh")[0]["cwd"]).resolve(), Path(w.repo).resolve())  # /var is /private/var on macOS
 
     def test_the_commits_message_and_its_author(self):
         """@ac(WF-110:AC-01)  Also with an identity that names the user, and with none."""

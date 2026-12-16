@@ -6,7 +6,7 @@ import unittest
 
 from bench_bad_support import (AT, DATE, MEETS, NAME, TASK, VARIANT, added, again, bad, bad_world, entry, entry_path, first,
                                git, good, key, lacks, line, patch, plant, rev, sha, stored, write_patch)
-from bench_ab_support import TOKENS
+from bench_ab_support import TIP, TOKENS
 
 ERROR = {"exception": "boom"}
 
@@ -54,9 +54,9 @@ class Validated(unittest.TestCase):
     def test_a_later_run_of_the_same_base(self):
         """@ac(WF-106:AC-05)"""
         w, run = self.validated()
-        self.check(again(self, w, head="head", level="quick"), lambda _: shown(w, run))
+        self.check(again(self, w, head=TIP, level="quick"), lambda _: shown(w, run))
         git(w, "branch", "same", "base")
-        self.check(again(self, w, base="same", head="head", level="quick"), lambda _: shown(w, run, base="same"))
+        self.check(again(self, w, base="same", head=TIP, level="quick"), lambda _: shown(w, run, base="same"))
 
     def test_a_later_variant_run_that_does_not_meet_the_rule(self):
         """@ac(WF-106:AC-05)"""
@@ -73,7 +73,7 @@ class Validated(unittest.TestCase):
         new = self.check(again(self, w, [good()] * 3, [ERROR, ERROR, bad(), bad()], at=later),
                          lambda run: shown(w, run, trials=2, date="2026-12-15T15:00:00Z"))
         self.assertNotEqual(new, old)
-        self.check(again(self, w, head="head", level="quick"),
+        self.check(again(self, w, head=TIP, level="quick"),
                    lambda _: shown(w, new, trials=2, date="2026-12-15T15:00:00Z"))
         self.assertEqual(len(stored(w)), 1)
 
@@ -85,10 +85,10 @@ class Validated(unittest.TestCase):
         for name, day in ((NAME, 2), ("other", 3)):
             of = key(w, variant=name, patch=sha(w, name))
             plant(w, entry(w, key=of, date=f"2026-12-0{day}T00:00:00Z", run=second), of)
-        self.check(again(self, w, head="head", level="quick"),
+        self.check(again(self, w, head=TIP, level="quick"),
                    lambda _: shown(w, second, name="other", date="2026-12-03T00:00:00Z"))
         write_patch(w, added("template/x"), "other")  # its validation was another patch's
-        self.check(again(self, w, head="head", level="quick"),
+        self.check(again(self, w, head=TIP, level="quick"),
                    lambda _: shown(w, second, date="2026-12-02T00:00:00Z"))
 
 

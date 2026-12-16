@@ -18,7 +18,7 @@ import shutil
 import subprocess
 from unittest import mock
 
-from bench_ab_support import (GIT, HOME, TOKENS, _tool, ab_mod, argv, captured, rev, run, run_dirs, tool_records, world)
+from bench_ab_support import (GIT, HOME, TIP, TOKENS, _tool, ab_mod, argv, captured, rev, run, run_dirs, tool_records, world)
 
 URL = "https://github.com/me/x.git"
 PR = "https://github.com/me/x/pull/7"
@@ -41,7 +41,11 @@ for word in sys.argv[1:]:
     elif not word.startswith('-'):
         words.append(word)
 name = {tool!r} + ' ' + ' '.join(words[:{words}])
-log = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': os.path.realpath('/proc/self/fd/0'), 'cwd': os.getcwd(),
+try:  # before any open(): a closed descriptor 0 would be taken by the first file
+    stdin = '/dev/null' if os.path.samestat(os.fstat(0), os.stat(os.devnull)) else 'not /dev/null'
+except OSError:
+    stdin = 'closed'
+log = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': stdin, 'cwd': os.getcwd(),
        'vars': {{k: os.environ.get(k) for k in {names!r}}}, 'prompt': os.environ.get('GIT_TERMINAL_PROMPT')}}
 open({log!r}, 'a').write(json.dumps(log) + '\\n')
 plan = json.load(open({plan!r}))
@@ -87,7 +91,7 @@ def with_origin(case, w, default="trunk", url=URL, head_ref=False):
     w.environ.update({"GIT_CONFIG_GLOBAL": str(w.gitconfig), "GIT_CONFIG_NOSYSTEM": "1", "HOME": HOME})
     own = {**w.environ, "PATH": os.environ["PATH"]}
     git(w.repo, "remote", "add", "origin", url)
-    git(w.repo, "push", "-q", "origin", f"base:refs/heads/{default}", "head:refs/heads/head", env=own)
+    git(w.repo, "push", "-q", "origin", f"base:refs/heads/{default}", f"{TIP}:refs/heads/{TIP}", env=own)
     git(w.repo, "fetch", "-q", "origin", env=own)
     if head_ref:
         git(w.repo, "remote", "set-head", "origin", default)
@@ -117,7 +121,7 @@ def commit_world(case, tasks=("t1",), plan=None, **kw):
     return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
 
 
-def finished(case, w, *extra, local=False, level="quick", base="base", head="head", now=None):
+def finished(case, w, *extra, local=False, level="quick", base="base", head=TIP, now=None):
     """One run of the command; ``(exit code, stdout, stderr, its folder)``."""
     had = set(run_dirs(w))
     with mock.patch.object(ab_mod(case), "now", now) if now else contextlib.nullcontext():

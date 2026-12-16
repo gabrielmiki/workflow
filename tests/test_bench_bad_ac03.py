@@ -5,7 +5,7 @@ from pathlib import Path
 
 from bench_bad_support import (MEETS, NAME, TASK, VARIANT, again, aks, bad, bad_world, first, good, model_calls, opt, rev,
                                sha)
-from bench_ab_support import harbor_calls, is_model
+from bench_ab_support import TIP, harbor_calls, is_model
 
 ERROR = {"exception": "boom"}
 
@@ -67,11 +67,11 @@ class VariantRun(unittest.TestCase):
     def test_a_run_of_two_refs_is_todays(self):
         """@ac(WF-106:AC-03)"""
         w = bad_world(self)
-        code, _, err, _, folder = again(self, w, head="head", level="quick")
+        code, _, err, _, folder = again(self, w, head=TIP, level="quick")
         self.assertEqual(code, 0, err)
         self.assertEqual({tuple(aks(c)) for c in model_calls(w)}, {("ref", "mode", "auth", "cost_cap", "task_dir")})
         self.assertEqual({Path(opt(c, "-p")).name for c in model_calls(w)}, {"alpha", TASK})
-        self.assertEqual(folder.name, f"20261214T150000Z-{rev(w.repo, 'base')[:7]}-{rev(w.repo, 'head')[:7]}")
+        self.assertEqual(folder.name, f"20261214T150000Z-{rev(w.repo, 'base')[:7]}-{rev(w.repo, TIP)[:7]}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 import unittest
 
-from bench_ab_support import ab_mod, aks, model_calls, rev, run, task_of, world, argv
+from bench_ab_support import TIP, ab_mod, aks, model_calls, rev, run, task_of, world, argv
 
 
 class Interleaved(unittest.TestCase):
@@ -22,7 +22,7 @@ class Interleaved(unittest.TestCase):
         w = world(self, tasks=("t1", "t2"))
         code, _, err = run(self, w, argv(w, level="full"))
         self.assertEqual(code, 0, err)
-        refs = {"a": rev(w.repo, "base"), "b": rev(w.repo, "head")}
+        refs = {"a": rev(w.repo, "base"), "b": rev(w.repo, TIP)}
         want = [(t, refs[s]) for t, _, s in ab.schedule(["t1", "t2"], 3)]
         self.assertEqual([(task_of(c), aks(c)["ref"]) for c in model_calls(w)], want)
 
