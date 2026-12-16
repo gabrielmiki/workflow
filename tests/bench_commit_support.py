@@ -18,7 +18,7 @@ import shutil
 import subprocess
 from unittest import mock
 
-from bench_ab_support import (GIT, HOME, TOKENS, _tool, ab_mod, argv, captured, rev, run, run_dirs, tool_records, world)
+from bench_ab_support import (GIT, HOME, TIP, TOKENS, _tool, ab_mod, argv, captured, rev, run, run_dirs, tool_records, world)
 
 URL = "https://github.com/me/x.git"
 PR = "https://github.com/me/x/pull/7"
@@ -117,7 +117,7 @@ def commit_world(case, tasks=("t1",), plan=None, **kw):
     return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
 
 
-def finished(case, w, *extra, local=False, level="quick", base="base", head="head", now=None):
+def finished(case, w, *extra, local=False, level="quick", base="base", head=TIP, now=None):
     """One run of the command; ``(exit code, stdout, stderr, its folder)``."""
     had = set(run_dirs(w))
     with mock.patch.object(ab_mod(case), "now", now) if now else contextlib.nullcontext():

@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from bench_ab_support import GIT, HOST, TOKENS, USER, ab_mod, harbor_calls, records, run_dirs, tool_records
+from bench_ab_support import GIT, HOST, TIP, TOKENS, USER, ab_mod, harbor_calls, records, run_dirs, tool_records
 from bench_bad_support import NAME, TASK, bad, bad_world, good
 from bench_commit_support import (HOME, branch_of, calls, clock, commit_world, finished, git, publish_mod, results_branches, tree,
                                   with_origin)
@@ -29,7 +29,7 @@ class Labels(unittest.TestCase):
             subprocess.run(["git", "config", "-f", str(w.gitconfig), "bench.machine", everywhere], check=True)
         return w, [] if flag is None else ["--machine", flag]
 
-    def refused(self, *said, secret=None, level="quick", local=False, base="base", head="head", w=None, extra=(), **places):
+    def refused(self, *said, secret=None, level="quick", local=False, base="base", head=TIP, w=None, extra=(), **places):
         if w is None:
             w, extra = self.world(**places)
         code, out, err, folder = finished(self, w, *extra, level=level, local=local, base=base, head=head)

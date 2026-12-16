@@ -211,7 +211,7 @@ def local_flag():
     return ["--local"] if importlib.util.find_spec("bench.publish") else []
 
 
-def argv(w, base="base", head="head", level="quick", *extra, local=True):
+def argv(w, base="base", head=TIP, level="quick", *extra, local=True):
     """The command line of a run in world ``w``. ``local=False``: the run commits its data."""
     return [base, head, "--level", level, "--tasks", str(w.suite), "--results", str(w.results),
             "--harbor", w.harbor, "--docker", str(w.docker), "--gh", str(w.gh), *floors_flag(w),
@@ -404,7 +404,7 @@ def floor_section(name, sha, values, how):
     return f"\n## Noise floor\n{name} ({sha[:7]}) against itself: {how}.\n\n" + "".join(lines)
 
 
-def expected_report(w, run_dir, base="base", head="head", capped=(), errors=(), unstarted=(), budget=None,
+def expected_report(w, run_dir, base="base", head=TIP, capped=(), errors=(), unstarted=(), budget=None,
                     unfinished=False, **kw):
     """The report's exact text, recomputed from the run's written records (WF-101 ACs 01, 12) and the
     lines of the three sections (WF-102). ``budget``: the ``Spent …`` line of ``## Not started``."""
