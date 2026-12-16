@@ -1,5 +1,8 @@
 """Two sets of trial records in, a verdict per measure out (ADR-0007, FR-91-12, FR-91-13).
 
+A record's ``early_stop`` (true: the harness ended the trial by itself, WF-155) is counted per side
+under the measures; anything but true is not an early stop.
+
 A record is one trial, one JSON object per line:
 ``{"task", "repeat", "fingerprint": {"model", "harness_tree", "task_hash", "harbor_version",
 "machine"}, "measures": {<name>: <number or bool>}}``. A measure absent or ``null`` is missing,
@@ -77,6 +80,7 @@ class Comparison:
     rows: list[Row] = field(default_factory=list)
     tasks: list[TaskPass] = field(default_factory=list)
     fingerprint: dict[str, str] = field(default_factory=dict)  # the shared fields, and A's and B's tree
+    early_stops: dict[str, int] = field(default_factory=lambda: {"a": 0, "b": 0})  # trials the harness ended by itself (WF-155)
 
 
 def _values(records: list[dict], measure: str) -> dict[str, list[float]]:
@@ -153,6 +157,11 @@ def _task_passes(a: list[dict], b: list[dict]) -> list[TaskPass]:
             for t in sorted({r["task"] for r in a + b})]
 
 
+def _early_stops(records: list[dict]) -> int:
+    """The trials whose record says ``early_stop`` is true; a record without it, or with another value, is not."""
+    return sum(1 for r in records if r.get("early_stop") is True)
+
+
 def _check_fingerprints(a: list[dict], b: list[dict]) -> None:
     """Refuse two sets that are not comparable, naming the first field that differs."""
     for side, records in (("A", a), ("B", b)):
@@ -198,7 +207,8 @@ def compare(a: list[dict], b: list[dict], noise_floor: dict[str, float | None] |
     if unfinished:
         rows = [replace(r, verdict="inconclusive") for r in rows]
     return Comparison(rows=rows,
-                      tasks=_task_passes(a, b), fingerprint={**shared, **trees})
+                      tasks=_task_passes(a, b), fingerprint={**shared, **trees},
+                      early_stops={"a": _early_stops(a), "b": _early_stops(b)})
 
 
 def _num(x: float | None) -> str:
@@ -218,6 +228,9 @@ def render(comparison: Comparison) -> str:
         ci = "n/a" if r.ci is None else f"[{_num(r.ci[0])}, {_num(r.ci[1])}]"
         missing = f"{r.missing} missing" if r.missing else "none"
         lines.append(f"| {r.measure} | {_num(r.diff)} | {ci} | {r.verdict} | {r.n} | {missing} |")
+    early = comparison.early_stops
+    if early["a"] or early["b"]:  # a result of the harness, apart from the measures (WF-155)
+        lines += ["", f"Stopped early: A {early['a']}, B {early['b']}"]
     lines += ["", "| task | A pass@1 | A pass^3 | B pass@1 | B pass^3 |", "|---|---|---|---|---|"]
     lines += [f"| {t.task} | {_num(t.a_pass1)} | {t.a_pass3} | {_num(t.b_pass1)} | {t.b_pass3} |"
               for t in comparison.tasks]
