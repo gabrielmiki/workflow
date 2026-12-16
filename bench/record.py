@@ -2,7 +2,7 @@
 
 FR-91-08, FR-91-09, NFR-91-02. A record is the format ``bench/compare.py`` reads, one JSON object
 per line: ``{"task", "repeat", "fingerprint": {"model", "harness_tree", "task_hash",
-"harbor_version", "machine"}, "measures": {…}}``, plus three keys compare ignores: ``missing``
+"harbor_version", "machine"}, "measures": {…}}``, plus four keys compare ignores: ``missing``
 (measure → why it could not be read), ``store`` (the signal store's readable and unreadable line
 counts, or ``null`` without a store), ``error`` (Harbor's exception message), ``capped`` (``cost``
 or ``time`` when the benchmark stopped the trial there, WF-102; such a trial neither passed nor
