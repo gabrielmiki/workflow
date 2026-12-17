@@ -88,11 +88,11 @@ VARIANT = "variant:"  # a head that starts with it names a known-bad variant (WF
 # the report. ``tests/test_bench_commit_ac07.py`` derives them from runs and finds one that is missing.
 WORDS = """
 a against agent all and at b bad base be bench benchmark better both by cached came can cannot cap capped catch caught changed ci
-comparison compared computed cost could counts credential date difference do does each error errors false fewer fingerprint finishing
+comparison compared computed cost could counts credential date difference do does each early error errors false fewer fingerprint finishing
 floor for from harness has hash hidden holds in incomplete inconclusive input is it its itself json jsonl kept key known left match may
 measure measures met missing more n neither no none nor not nothing null of on one or other out output pair pairs patch r1 r2 r3 ran
 read readable recorded repeat repeats reported results retried room rule run s same scope setup show shown signal signals spent
-started stdout store stored task tasks test tests than that the them this time to token too tree trial trials true two txt unknown
+started stdout stop store stored task tasks test tests than that the them this time to token too tree trial trials true two txt unknown
 validated variant verdict verifier version versions was were which while with worse written
 """
 LEFT_OUT = "The other version's trial of the same task and repeat is left out too."
