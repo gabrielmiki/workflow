@@ -2,11 +2,14 @@
 
 FR-91-08, FR-91-09, NFR-91-02. A record is the format ``bench/compare.py`` reads, one JSON object
 per line: ``{"task", "repeat", "fingerprint": {"model", "harness_tree", "task_hash",
-"harbor_version", "machine"}, "measures": {…}}``, plus three keys compare ignores: ``missing``
+"harbor_version", "machine"}, "measures": {…}}``, plus four keys compare ignores: ``missing``
 (measure → why it could not be read), ``store`` (the signal store's readable and unreadable line
-counts, or ``null`` without a store), ``error`` (Harbor's exception message) and ``capped`` (``cost``
+counts, or ``null`` without a store), ``error`` (Harbor's exception message), ``capped`` (``cost``
 or ``time`` when the benchmark stopped the trial there, WF-102; such a trial neither passed nor
-completed, whatever its hidden tests say).
+completed, whatever its hidden tests say) and ``early_stop`` (true when the harness ended the trial by
+itself with no round and no question, WF-155: a result of the harness, shown apart; its ``pass``,
+``completed`` and ``expected_missed`` are missing, ``stopped early``, and what it spent and its
+tests keep their values).
 
 A measure that cannot be read is ``null`` with a reason, never ``0``: every name of ``MEASURES``
 is always a key. ``build`` never raises on a trial's content.
@@ -54,6 +57,9 @@ RECORDS = "records.jsonl"
 # harness.json's ``capped`` (WF-102): the trial writes these words, this module checks them.
 BY_COST, BY_TIME = "cost", "time"
 STOPPED = "stopped at its cap"  # human.reason of a capped trial
+EARLY_STOP = "stopped without a question"  # human.reason of a trial that ended with none: simulated_human.drive's literal (WF-155)
+EARLY_MISSING = "stopped early"
+EARLY_MEASURES = ("pass", "completed", "expected_missed")
 # Why a trial is an error, not a result (FR-91-16): fixed sentences, so that nothing Harbor or the
 # agent wrote reaches the report. The last three are the trial's to find (harness.json's ``error``).
 NO_RESULT = "no result from Harbor"
@@ -266,6 +272,24 @@ def capped(trial_dir) -> str | None:
     return by if isinstance(by, str) and by in (BY_COST, BY_TIME) else None
 
 
+def early_stop(trial_dir) -> bool:
+    """Whether the harness ended the trial by itself before any question (WF-155): the exact record
+    of ``simulated_human.drive`` (reason ``EARLY_STOP``, the integer 0 rounds, ``completed`` false),
+    no cap, no error, and no exception of Harbor's. The agent can write harness.json: anything
+    else is not an early stop."""
+    trial = Path(trial_dir)
+    harness, _ = _json(trial / "agent" / "harness.json")
+    human = _get(harness, "human")
+    if not isinstance(human, dict) or harness.get("capped") is not None or harness.get("error") is not None:
+        return False
+    rounds = human.get("rounds")
+    if human.get("reason") != EARLY_STOP or type(rounds) is not int or rounds != 0 \
+            or human.get("completed") is not False:
+        return False
+    result, _ = _json(trial / "result.json")
+    return result is not None and not result.get("exception_info")
+
+
 # ── the signal store ───────────────────────────────────────────────────────────────────────
 
 
@@ -376,6 +400,9 @@ def build(trial_dir, *, task_dir, repeat, harbor_version, machine) -> dict:
     if by is not None:
         m.set("pass", False)
         m.set("completed", False)
+    early = by is None and early_stop(trial)
+    if early:
+        m.lack(EARLY_MEASURES, EARLY_MISSING)
     records, counts, why = _store(trial)
     if records is None:
         m.lack(SIGNAL_MEASURES, why)
@@ -383,7 +410,7 @@ def build(trial_dir, *, task_dir, repeat, harbor_version, machine) -> dict:
         _signals(records, m)
     return {"task": task_dir.name, "repeat": repeat, "fingerprint": fingerprint,
             "measures": m.values, "missing": m.missing, "store": counts, "error": error,
-            "capped": by}
+            "capped": by, "early_stop": early}
 
 
 def write(results_dir, trials, *, harbor_version, machine, environ) -> Path:
