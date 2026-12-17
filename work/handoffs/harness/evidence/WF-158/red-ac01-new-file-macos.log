@@ -1,0 +1,66 @@
+======================================================================
+FAIL: test_the_fakes_read_no_proc_path (test_bench_commit_stdin_ac01.TheFakes.test_the_fakes_read_no_proc_path)
+@ac(WF-158:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_stdin_ac01.py", line 49, in test_the_fakes_read_no_proc_path
+    self.assertNotIn("/proc", support.TOLD)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc' unexpectedly found in "\nimport subprocess, time\nwords, skip = [], False\nfor word in sys.argv[1:]:\n    if skip or word in ('-C', '-c'):\n        skip = not skip\n    elif not word.startswith('-'):\n        words.append(word)\nname = {tool!r} + ' ' + ' '.join(words[:{words}])\nlog = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': os.path.realpath('/proc/self/fd/0'), 'cwd': os.getcwd(),\n       'vars': {{k: os.environ.get(k) for k in {names!r}}}, 'prompt': os.environ.get('GIT_TERMINAL_PROMPT')}}\nopen({log!r}, 'a').write(json.dumps(log) + '\\n')\nplan = json.load(open({plan!r}))\ntold = plan.get(name, {{}})\nfor path, text in (told.get('write') or {{}}).items():\n    open(path, 'w').write(text)\nif '--body-file' in sys.argv:  # what gh would post, read as late as gh reads it\n    source = sys.argv[sys.argv.index('--body-file') + 1]\n    open({body!r}, 'w').write((sys.stdin if source == '-' else open(source)).read())\nprint(told.get('says', ''), file=sys.stderr, end='')\nif 'sleep' in told:\n    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n    if 'pids' in told:\n        open(told['pids'], 'w').write(f'{{os.getpid()}} {{child.pid}}\\n')\n    time.sleep(told['sleep'])\nif 'exit' in told:\n    sys.exit(told['exit'])\n"
+
+======================================================================
+FAIL: test_the_fakes_tell_a_closed_stdin (test_bench_commit_stdin_ac01.TheFakes.test_the_fakes_tell_a_closed_stdin) [git]
+@ac(WF-158:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_stdin_ac01.py", line 45, in test_the_fakes_tell_a_closed_stdin
+    self.assertEqual(stdin_of(self, w, tool, "closed"), "closed")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != 'closed'
+- /proc/self/fd/0
++ closed
+
+
+======================================================================
+FAIL: test_the_fakes_tell_a_closed_stdin (test_bench_commit_stdin_ac01.TheFakes.test_the_fakes_tell_a_closed_stdin) [gh]
+@ac(WF-158:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_stdin_ac01.py", line 45, in test_the_fakes_tell_a_closed_stdin
+    self.assertEqual(stdin_of(self, w, tool, "closed"), "closed")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != 'closed'
+- /proc/self/fd/0
++ closed
+
+
+======================================================================
+FAIL: test_the_fakes_tell_dev_null_from_a_pipe (test_bench_commit_stdin_ac01.TheFakes.test_the_fakes_tell_dev_null_from_a_pipe) [git]
+@ac(WF-158:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_stdin_ac01.py", line 37, in test_the_fakes_tell_dev_null_from_a_pipe
+    self.assertEqual(stdin_of(self, w, tool, "devnull"), "/dev/null")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != '/dev/null'
+- /proc/self/fd/0
++ /dev/null
+
+
+======================================================================
+FAIL: test_the_fakes_tell_dev_null_from_a_pipe (test_bench_commit_stdin_ac01.TheFakes.test_the_fakes_tell_dev_null_from_a_pipe) [gh]
+@ac(WF-158:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_stdin_ac01.py", line 37, in test_the_fakes_tell_dev_null_from_a_pipe
+    self.assertEqual(stdin_of(self, w, tool, "devnull"), "/dev/null")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != '/dev/null'
+- /proc/self/fd/0
++ /dev/null
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 3.670s
+
+FAILED (failures=5)

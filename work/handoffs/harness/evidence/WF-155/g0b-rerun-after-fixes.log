@@ -1,0 +1,46 @@
+  note dirs: tests
+==> area[0]: rc=1 · full log: .harness/run/logs/20261216T113659942324-area-0.log  (python3 -m unittest discover -s tests -q)
+ERROR: test_a_taken_run_folder_name_gets_a_suffix (test_bench_ab_ac01.QuickRun.test_a_taken_run_folder_name_gets_a_suffix)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-trc2e_ep/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_each_model_trial_carries_the_defaults_and_its_kwargs (test_bench_ab_ac01.QuickRun.test_each_model_trial_carries_the_defaults_and_its_kwargs)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ojhmk0x3/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_each_model_trial_has_its_own_jobs_folder (test_bench_ab_ac01.QuickRun.test_each_model_trial_has_its_own_jobs_folder)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-fhnlmiro/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_records_are_written_only_after_every_trial (test_bench_ab_ac01.QuickRun.test_records_are_written_only_after_every_trial)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-i8ygc3hl/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_smoke_then_four_model_trials_then_the_report (test_bench_ab_ac01.QuickRun.test_smoke_then_four_model_trials_then_the_report)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-t_2b4kiz/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_the_machine_label_and_the_model_reach_the_header_records_and_argv (test_bench_ab_ac01.QuickRun.test_the_machine_label_and_the_model_reach_the_header_records_and_argv) [flag]
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-1ixdkxka/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_the_machine_label_and_the_model_reach_the_header_records_and_argv (test_bench_ab_ac01.QuickRun.test_the_machine_label_and_the_model_reach_the_header_records_and_argv) [env]
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-r2xtl7y2/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_level_full_runs_every_task_three_times_in_schedule_order (test_bench_ab_ac02.Interleaved.test_level_full_runs_every_task_three_times_in_schedule_order)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-8tnj_jpw/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_the_scratch_install_runs_in_a_container_without_network (test_bench_ab_ac03.Isolated.test_the_scratch_install_runs_in_a_container_without_network)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ochth3jy/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_a_commit_without_an_installer (test_bench_ab_ac03.Refused.test_a_commit_without_an_installer)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-jffszrit/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_a_ref_starting_with_a_dash (test_bench_ab_ac03.Refused.test_a_ref_starting_with_a_dash)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-00xvviz2/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_a_short_auth_variable_is_named_not_shown (test_bench_ab_ac03.Refused.test_a_short_auth_variable_is_named_not_shown)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-p7g77rju/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_an_empty_suite (test_bench_ab_ac03.Refused.test_an_empty_suite)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-fs9u500c/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_an_installer_that_fails (test_bench_ab_ac03.Refused.test_an_installer_that_fails)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-m982wrli/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+ERROR: test_an_unknown_level_or_auth_mode (test_bench_ab_ac03.Refused.test_an_unknown_level_or_auth_mode)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-b94n91i2/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+… 663 more failure lines in the log
+--- tail ---
+----------------------------------------------------------------------
+Ran 713 tests in 898.602s
+FAILED (failures=3, errors=343, skipped=34)
+==> area[1]: rc=0 · full log: .harness/run/logs/20261216T113919536943-area-1.log  (python3 template/.harness/bin/h selftest)
+--- tail ---
+----------------------------------------------------------------------
+Ran 471 tests in 138.367s
+OK
+G0b: RED: area[0]
+g0b exit 1
+
+[exited with code 0]

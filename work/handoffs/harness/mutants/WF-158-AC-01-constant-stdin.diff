@@ -1,0 +1,13 @@
+diff --git a/tests/bench_commit_support.py b/tests/bench_commit_support.py
+index 5ed8c65..8a9a8c4 100644
+--- a/tests/bench_commit_support.py
++++ b/tests/bench_commit_support.py
+@@ -42,7 +42,7 @@ for word in sys.argv[1:]:
+         words.append(word)
+ name = {tool!r} + ' ' + ' '.join(words[:{words}])
+ try:  # before any open(): a closed descriptor 0 would be taken by the first file
+-    stdin = '/dev/null' if os.path.samestat(os.fstat(0), os.stat(os.devnull)) else 'not /dev/null'
++    stdin = '/dev/null'
+ except OSError:
+     stdin = 'closed'
+ log = {{'tool': {tool!r}, 'argv': sys.argv[1:], 'stdin': stdin, 'cwd': os.getcwd(),

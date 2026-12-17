@@ -1,0 +1,87 @@
+======================================================================
+FAIL: test_no_credential_no_question_and_no_input (test_bench_commit_ac01.ItsProcesses.test_no_credential_no_question_and_no_input)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 167, in test_no_credential_no_question_and_no_input
+    self.assertEqual(r["stdin"], "/dev/null", r["argv"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != '/dev/null'
+- /proc/self/fd/0
++ /dev/null
+ : ['for-each-ref', 'refs/heads/bench/results-20261216T191018Z-531f2ea-f44369f']
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://github.com/me/x.git]
+@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 124, in test_what_gh_is_asked
+    self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ss78a1pk/repo' != '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ss78a1pk/repo'
+- /private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ss78a1pk/repo
+? --------
++ /var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ss78a1pk/repo
+
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [git@github.com:me/x.git]
+@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 124, in test_what_gh_is_asked
+    self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-rmz567jb/repo' != '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-rmz567jb/repo'
+- /private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-rmz567jb/repo
+? --------
++ /var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-rmz567jb/repo
+
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [ssh://git@github.com/me/x]
+@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 124, in test_what_gh_is_asked
+    self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pixxi2bj/repo' != '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pixxi2bj/repo'
+- /private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pixxi2bj/repo
+? --------
++ /var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pixxi2bj/repo
+
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://user:s3cret-in-url@github.com/me/x]
+@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 124, in test_what_gh_is_asked
+    self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-zwtcvt25/repo' != '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-zwtcvt25/repo'
+- /private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-zwtcvt25/repo
+? --------
++ /var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-zwtcvt25/repo
+
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [/somewhere/on/disk]
+@ac(WF-110:AC-01) @ac(WF-158:AC-02)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 124, in test_what_gh_is_asked
+    self.assertEqual(tool_records(w, "gh")[0]["cwd"], str(w.repo))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pskb5ljq/repo' != '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pskb5ljq/repo'
+- /private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pskb5ljq/repo
+? --------
++ /var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pskb5ljq/repo
+
+
+----------------------------------------------------------------------
+Ran 17 tests in 179.927s
+
+FAILED (failures=6)

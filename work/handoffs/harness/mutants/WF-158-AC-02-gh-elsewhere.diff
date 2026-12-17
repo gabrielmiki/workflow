@@ -1,0 +1,13 @@
+diff --git a/bench/publish.py b/bench/publish.py
+index 8aac8b0..e6a93f2 100644
+--- a/bench/publish.py
++++ b/bench/publish.py
+@@ -224,7 +224,7 @@ def _open(git: _Git, gh: list[str], run: str, branch: str, body: str) -> str:
+     create = [*gh, "pr", "create", "--head", f"{owner.group(1)}:{branch}" if owner else branch, "--title", title(run), "--body", body]
+     try:
+         git(*push[1:])
+-        return _call(create, root=git.root, environ=git.environ, what="gh pr create")
++        return _call(create, root=git.root.parent, environ=git.environ, what="gh pr create")
+     except Failed as e:
+         # The owner's shell still has what ``here`` leaves out.
+         unset = [word for name in ("GH_REPO", "GH_HOST") if name in git.environ for word in ("-u", name)]

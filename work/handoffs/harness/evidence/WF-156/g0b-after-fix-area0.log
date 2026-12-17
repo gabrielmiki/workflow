@@ -1,0 +1,152 @@
+======================================================================
+FAIL: test_no_credential_no_question_and_no_input (test_bench_commit_ac01.ItsProcesses.test_no_credential_no_question_and_no_input)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 167, in test_no_credential_no_question_and_no_input
+    self.assertEqual(r["stdin"], "/dev/null", r["argv"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/proc/self/fd/0' != '/dev/null'
+- /proc/self/fd/0
++ /dev/null
+ : ['for-each-ref', 'refs/heads/bench/results-20261216T175602Z-f7908b3-7ab10b5']
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://github.com/me/x.git]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 121, in test_what_gh_is_asked
+    self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       f"bench: results of {folder.name}", "--body", body]])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [['pr[347 chars]ad: `tip` (8cff630)\n- Level quick, model clau[115 chars]\n']] != [['pr[347 chars]ad: `head` (8cff630)\n- Level quick, model cla[116 chars]\n']]
+
+First differing element 0:
+['pr'[346 chars]ad: `tip` (8cff630)\n- Level quick, model clau[114 chars].\n']
+['pr'[346 chars]ad: `head` (8cff630)\n- Level quick, model cla[115 chars].\n']
+
+Diff is 684 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [git@github.com:me/x.git]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 121, in test_what_gh_is_asked
+    self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       f"bench: results of {folder.name}", "--body", body]])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [['pr[347 chars]ad: `tip` (8c48010)\n- Level quick, model clau[115 chars]\n']] != [['pr[347 chars]ad: `head` (8c48010)\n- Level quick, model cla[116 chars]\n']]
+
+First differing element 0:
+['pr'[346 chars]ad: `tip` (8c48010)\n- Level quick, model clau[114 chars].\n']
+['pr'[346 chars]ad: `head` (8c48010)\n- Level quick, model cla[115 chars].\n']
+
+Diff is 684 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [ssh://git@github.com/me/x]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 121, in test_what_gh_is_asked
+    self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       f"bench: results of {folder.name}", "--body", body]])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [['pr[347 chars]ad: `tip` (391c0a5)\n- Level quick, model clau[115 chars]\n']] != [['pr[347 chars]ad: `head` (391c0a5)\n- Level quick, model cla[116 chars]\n']]
+
+First differing element 0:
+['pr'[346 chars]ad: `tip` (391c0a5)\n- Level quick, model clau[114 chars].\n']
+['pr'[346 chars]ad: `head` (391c0a5)\n- Level quick, model cla[115 chars].\n']
+
+Diff is 684 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://user:s3cret-in-url@github.com/me/x]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 121, in test_what_gh_is_asked
+    self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       f"bench: results of {folder.name}", "--body", body]])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [['pr[347 chars]ad: `tip` (0a1fc99)\n- Level quick, model clau[115 chars]\n']] != [['pr[347 chars]ad: `head` (0a1fc99)\n- Level quick, model cla[116 chars]\n']]
+
+First differing element 0:
+['pr'[346 chars]ad: `tip` (0a1fc99)\n- Level quick, model clau[114 chars].\n']
+['pr'[346 chars]ad: `head` (0a1fc99)\n- Level quick, model cla[115 chars].\n']
+
+Diff is 684 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [/somewhere/on/disk]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 121, in test_what_gh_is_asked
+    self.assertEqual([r["argv"] for r in tool_records(w, "gh")],
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     [["pr", "create", "--head", head.format(branch_of(folder)), "--title",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       f"bench: results of {folder.name}", "--body", body]])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [['pr[344 chars]ad: `tip` (9c2a1b8)\n- Level quick, model clau[115 chars]\n']] != [['pr[344 chars]ad: `head` (9c2a1b8)\n- Level quick, model cla[116 chars]\n']]
+
+First differing element 0:
+['pr'[343 chars]ad: `tip` (9c2a1b8)\n- Level quick, model clau[114 chars].\n']
+['pr'[343 chars]ad: `head` (9c2a1b8)\n- Level quick, model cla[115 chars].\n']
+
+Diff is 681 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_check_fails_when_the_implementation_view_is_stale (test_module_view.ImplementationViewCase.test_check_fails_when_the_implementation_view_is_stale)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_module_view.py", line 357, in test_check_fails_when_the_implementation_view_is_stale
+    self.assertIn("impl.md is stale", err.getvalue())
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'impl.md is stale' not found in 'module_view: LICENSE is tracked but not in REPO_TREE: say what it holds\n'
+
+======================================================================
+FAIL: test_the_real_repository_matches_repo_tree (test_module_view.ImplementationViewCase.test_the_real_repository_matches_repo_tree)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_module_view.py", line 319, in test_the_real_repository_matches_repo_tree
+    self.assertEqual(module_view.repo_tree_errors(top), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['LICENSE is tracked but not in REPO_TREE: say what it holds'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'LICENSE is tracked but not in REPO_TREE: say what it holds'
+
+- ['LICENSE is tracked but not in REPO_TREE: say what it holds']
++ []
+
+======================================================================
+FAIL: test_architecture_doc_is_current (test_module_view.RealHarnessCase.test_architecture_doc_is_current)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_module_view.py", line 45, in test_architecture_doc_is_current
+    self.assertEqual(rc, 0, err.getvalue() + "Run: python3 tools/module_view.py")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : module_view: LICENSE is tracked but not in REPO_TREE: say what it holds
+Run: python3 tools/module_view.py
+
+----------------------------------------------------------------------
+Ran 683 tests in 3262.854s
+
+FAILED (failures=9, skipped=34)

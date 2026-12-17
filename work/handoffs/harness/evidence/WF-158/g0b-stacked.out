@@ -1,0 +1,19 @@
+  note dirs: tests
+==> area[0]: rc=1 · full log: .harness/run/logs/20261216T172304624970-area-0.log  (python3 -m unittest discover -s tests -q)
+FAIL: test_check_fails_when_the_implementation_view_is_stale (test_module_view.ImplementationViewCase.test_check_fails_when_the_implementation_view_is_stale)
+AssertionError: 'impl.md is stale' not found in 'module_view: LICENSE is tracked but not in REPO_TREE: say what it holds\n'
+FAIL: test_the_real_repository_matches_repo_tree (test_module_view.ImplementationViewCase.test_the_real_repository_matches_repo_tree)
+AssertionError: Lists differ: ['LICENSE is tracked but not in REPO_TREE: say what it holds'] != []
+FAIL: test_architecture_doc_is_current (test_module_view.RealHarnessCase.test_architecture_doc_is_current)
+AssertionError: 1 != 0 : module_view: LICENSE is tracked but not in REPO_TREE: say what it holds
+FAILED (failures=3, skipped=34)
+--- tail ---
+----------------------------------------------------------------------
+Ran 686 tests in 2984.235s
+FAILED (failures=3, skipped=34)
+==> area[1]: rc=0 · full log: .harness/run/logs/20261216T172523883014-area-1.log  (python3 template/.harness/bin/h selftest)
+--- tail ---
+----------------------------------------------------------------------
+Ran 471 tests in 138.737s
+OK
+G0b: RED: area[0]
