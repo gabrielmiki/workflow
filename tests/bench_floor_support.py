@@ -9,7 +9,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from bench_ab_support import (GIT, ROOT, ab_mod, argv, floor_module, model_calls, opt, rev, run,  # noqa: F401
+from bench_ab_support import (GIT, ROOT, TIP, ab_mod, argv, floor_module, model_calls, opt, rev, run,  # noqa: F401
                               the_run, world)
 
 QUICK = ["01-a-t1-r1", "02-b-t1-r1", "03-b-t2-r1", "04-a-t2-r1"]
@@ -28,7 +28,7 @@ def costs(*values):
     return [{"cost": v} for v in values]
 
 
-def again(case, w, outcomes=(), *extra, base="base", head="head", level="quick", checks=None):
+def again(case, w, outcomes=(), *extra, base="base", head=TIP, level="quick", checks=None):
     """One run in world ``w``, with no planted floor. Returns ``(exit code, stdout, stderr, the job
     folders of its model calls)``. ``checks``: more entries of the fake Harbor's plan."""
     floor_mod(case)

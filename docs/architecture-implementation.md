@@ -23,6 +23,7 @@ each file, and where each process runs, in
 | `docs/` | The architecture views (module, runtime, implementation, allocation), the ADRs, the evaluation rules, the version notes and the data of the benchmark's runs (`benchmarks/`). |
 | `README.md` | What the harness is, how to install it, the repository layout. |
 | `GLOSSARY.md` | The harness's terms. |
+| `LICENSE` | The MIT license of this repository. |
 | `.gitignore` | This repository's ignore rules. |
 | `.github/` | The pull request template with the harness-change checklist, and the harness's CI workflow for this repository's running copy. |
 | `.gitattributes` | Union merge for the running copy's signal store and ticket comments. |

@@ -16,7 +16,7 @@ import json
 import types
 from unittest import mock
 
-from bench_ab_support import LEFT_OUT, ab_mod, argv, model_calls, records, run, the_run, world  # noqa: F401
+from bench_ab_support import LEFT_OUT, TIP, ab_mod, argv, model_calls, records, run, the_run, world  # noqa: F401
 from bench_harness_support import INSTRUCTION, TASK, trial_mod
 from bench_real_support import CYCLE, PAUSE, USAGE_MARK, Ctx, UsageEnv, assistant, doc, harness_json, logs_dir, text
 
@@ -180,7 +180,7 @@ def go(case, outcomes, *extra, tasks=("t1", "t2"), level="quick"):
     Returns ``(world, exit code, stdout, stderr)``."""
     ab_mod(case)
     w = world(case, tasks=tasks, plan={"*:model": list(outcomes)})
-    code, out, err = run(case, w, argv(w, "base", "head", level, *extra))
+    code, out, err = run(case, w, argv(w, "base", TIP, level, *extra))
     return w, code, out, err
 
 

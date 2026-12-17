@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from bench_ab_support import ab_mod, harbor_calls, run, world, argv
+from bench_ab_support import TIP, ab_mod, harbor_calls, run, world, argv
 
 
 class Refused(unittest.TestCase):
@@ -40,19 +40,19 @@ class Refused(unittest.TestCase):
         """@ac(WF-101:AC-03)"""
         w = world(self)
         del w.environ["CLAUDE_CODE_OAUTH_TOKEN"]
-        self.refused(w, argv(w, "base", "head", "quick", "--auth", "subscription"), "CLAUDE_CODE_OAUTH_TOKEN")
+        self.refused(w, argv(w, "base", TIP, "quick", "--auth", "subscription"), "CLAUDE_CODE_OAUTH_TOKEN")
 
     def test_api_key_without_its_key(self):
         """@ac(WF-101:AC-03)"""
         w = world(self)
         del w.environ["ANTHROPIC_API_KEY"]
-        self.refused(w, argv(w, "base", "head", "quick", "--auth", "api-key"), "ANTHROPIC_API_KEY")
+        self.refused(w, argv(w, "base", TIP, "quick", "--auth", "api-key"), "ANTHROPIC_API_KEY")
 
     def test_a_short_auth_variable_is_named_not_shown(self):
         """@ac(WF-101:AC-03)"""
         w = world(self)
         w.environ["ANTHROPIC_AUTH_TOKEN"] = "Zq9#x"
-        self.refused(w, argv(w, "base", "head", "quick", "--auth", "api-key"), "ANTHROPIC_AUTH_TOKEN",
+        self.refused(w, argv(w, "base", TIP, "quick", "--auth", "api-key"), "ANTHROPIC_AUTH_TOKEN",
                      absent=("Zq9#x",))
 
     def test_the_base_ref_missing(self):
@@ -79,7 +79,7 @@ class Refused(unittest.TestCase):
     def test_an_installer_that_fails(self):
         """@ac(WF-101:AC-03)"""
         w = world(self)
-        self.refused(w, argv(w, "badinstall", "head"), "install", "badinstall", "exit 1")
+        self.refused(w, argv(w, "badinstall", TIP), "install", "badinstall", "exit 1")
 
     def test_an_empty_suite(self):
         """@ac(WF-101:AC-03)"""
@@ -89,8 +89,8 @@ class Refused(unittest.TestCase):
     def test_an_unknown_level_or_auth_mode(self):
         """@ac(WF-101:AC-03)"""
         w = world(self)
-        self.refused(w, argv(w, "base", "head", "huge"), "level")
-        self.refused(w, argv(w, "base", "head", "quick", "--auth", "password"), "auth")
+        self.refused(w, argv(w, "base", TIP, "huge"), "level")
+        self.refused(w, argv(w, "base", TIP, "quick", "--auth", "password"), "auth")
 
 
 

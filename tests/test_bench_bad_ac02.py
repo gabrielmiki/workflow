@@ -7,7 +7,7 @@ from pathlib import Path
 
 from bench_bad_support import (NAME, RULE, TASK, VARIANT, added, argv, bad_world, git, patch, rev, run, takes_variant,
                                write_patch)
-from bench_ab_support import harbor_calls, run_dirs, tool_records
+from bench_ab_support import TIP, harbor_calls, run_dirs, tool_records
 from bench_harness_support import trial_mod
 
 OF_IT = f"variant {NAME}: "
@@ -28,7 +28,7 @@ class Refused(unittest.TestCase):
 
     def test_a_patch_that_does_not_apply_to_the_base(self):
         """@ac(WF-106:AC-02)"""
-        self.check(bad_world(self), OF_IT, "does not apply", base="head")  # its harness has no rule.py
+        self.check(bad_world(self), OF_IT, "does not apply", base=TIP)  # its harness has no rule.py
 
     def test_a_patch_that_leaves_the_harness_as_it_was(self):
         """@ac(WF-106:AC-02)"""
@@ -57,7 +57,7 @@ class Refused(unittest.TestCase):
 
     def test_a_variant_where_none_can_run(self):
         """@ac(WF-106:AC-02)"""
-        self.check(bad_world(self), f"the base {VARIANT!r}", base=VARIANT, head="head", early=True)
+        self.check(bad_world(self), f"the base {VARIANT!r}", base=VARIANT, head=TIP, early=True)
         self.check(bad_world(self), OF_IT, "smoke", level="smoke", early=True)
         self.check(bad_world(self, tasks=("alpha",)), OF_IT, TASK, early=True)
 

@@ -2,7 +2,7 @@
 
 import unittest
 
-from bench_ab_support import ab_mod, run, the_run, tool_records, world, argv
+from bench_ab_support import TIP, ab_mod, run, the_run, tool_records, world, argv
 
 
 class Posted(unittest.TestCase):
@@ -10,7 +10,7 @@ class Posted(unittest.TestCase):
         """@ac(WF-101:AC-06)"""
         ab_mod(self)
         w = world(self, tasks=("t1",))
-        code, _, err = run(self, w, argv(w, "base", "head", "quick", "--pr", "7"))
+        code, _, err = run(self, w, argv(w, "base", TIP, "quick", "--pr", "7"))
         self.assertEqual(code, 0, err)
         report = the_run(self, w) / "report.md"
         gh = tool_records(w, "gh")
