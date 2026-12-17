@@ -1,0 +1,562 @@
+======================================================================
+ERROR: test_a_run_that_computed_its_floor (test_bench_commit_ac01.Arrives.test_a_run_that_computed_its_floor)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 38, in test_a_run_that_computed_its_floor
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-o9pt93zg/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_that_does_not_validate_has_no_validation (test_bench_commit_ac01.Arrives.test_a_run_that_does_not_validate_has_no_validation)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 83, in test_a_run_that_does_not_validate_has_no_validation
+    w, code, _, err, folder = self.validating(**{f"{TASK}:variant:{NAME}": [good(tree=BAD_TREE)] * 3})
+                              ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 59, in validating
+    w = bad_world(self, plan=plan)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_bad_support.py", line 57, in bad_world
+    w = world(case, tasks=tasks, **kw)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-s1tihfqb/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_that_validates (test_bench_commit_ac01.Arrives.test_a_run_that_validates)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 66, in test_a_run_that_validates
+    w, code, _, err, folder = self.validating()
+                              ~~~~~~~~~~~~~~~^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 59, in validating
+    w = bad_world(self, plan=plan)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_bad_support.py", line 57, in bad_world
+    w = world(case, tasks=tasks, **kw)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-1_4_mlnb/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_that_validates_and_cannot_store_it (test_bench_commit_ac01.Arrives.test_a_run_that_validates_and_cannot_store_it)
+@ac(WF-110:AC-01)  The entry is whole, stored or not.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 74, in test_a_run_that_validates_and_cannot_store_it
+    w, code, _, err, folder = self.validating(**{f"{TASK}:checksum": None})
+                              ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 59, in validating
+    w = bad_world(self, plan=plan)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_bad_support.py", line 57, in bad_world
+    w = world(case, tasks=tasks, **kw)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-glln69tb/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_the_cap_cut_short (test_bench_commit_ac01.Arrives.test_a_run_the_cap_cut_short)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 99, in test_a_run_the_cap_cut_short
+    w = commit_world(self, tasks=("t1", "t2"))
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-rzwz5gxu/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_whose_floor_is_not_stored (test_bench_commit_ac01.Arrives.test_a_run_whose_floor_is_not_stored)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 50, in test_a_run_whose_floor_is_not_stored
+    w = commit_world(self, plan={"t1:checksum": None})
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-b71brguv/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_with_a_stored_floor (test_bench_commit_ac01.Arrives.test_a_run_with_a_stored_floor)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 28, in test_a_run_with_a_stored_floor
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-a7x3dms0/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_run_without_a_comparable_pair (test_bench_commit_ac01.Arrives.test_a_run_without_a_comparable_pair)
+@ac(WF-110:AC-01)  Every trial of one side is an error: the records files are empty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 89, in test_a_run_without_a_comparable_pair
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-wl6o18ud/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_base_that_is_replaced_here (test_bench_commit_ac01.ItsProcesses.test_a_base_that_is_replaced_here)
+@ac(WF-110:AC-01)  ``git replace`` shows other content for a commit: none of it goes out.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 190, in test_a_base_that_is_replaced_here
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-c794la3q/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_gh_that_prints_nothing (test_bench_commit_ac01.ItsProcesses.test_a_gh_that_prints_nothing)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 204, in test_a_gh_that_prints_nothing
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-3j_avq42/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_another_github_repository_in_the_environment (test_bench_commit_ac01.ItsProcesses.test_another_github_repository_in_the_environment)
+@ac(WF-110:AC-01)  ``GH_REPO`` left in a shell would send the PR and the comment there.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 171, in test_another_github_repository_in_the_environment
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-pql_4mh8/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_another_repository_in_the_environment (test_bench_commit_ac01.ItsProcesses.test_another_repository_in_the_environment)
+@ac(WF-110:AC-01)  As when the command is started from a git hook.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 210, in test_another_repository_in_the_environment
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-8bd0xsov/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_no_credential_no_question_and_no_input (test_bench_commit_ac01.ItsProcesses.test_no_credential_no_question_and_no_input)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 156, in test_no_credential_no_question_and_no_input
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-8r7iok4l/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_no_process_gets_what_would_send_it_elsewhere (test_bench_commit_ac01.ItsProcesses.test_no_process_gets_what_would_send_it_elsewhere)
+@ac(WF-110:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 179, in test_no_process_gets_what_would_send_it_elsewhere
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-jequbg2u/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_a_file_that_changes_after_it_was_read (test_bench_commit_ac01.ThePr.test_a_file_that_changes_after_it_was_read)
+@ac(WF-110:AC-01)  The committed bytes are the scanned ones.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 144, in test_a_file_that_changes_after_it_was_read
+    w, folder = a_run(self)
+                ~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 132, in a_run
+    w = w or commit_world(case)
+             ~~~~~~~~~~~~^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-sceui750/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_the_commits_message_and_its_author (test_bench_commit_ac01.ThePr.test_the_commits_message_and_its_author) [None]
+@ac(WF-110:AC-01)  Also with an identity that names the user, and with none.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 130, in test_the_commits_message_and_its_author
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-nsnmp4x0/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_the_commits_message_and_its_author (test_bench_commit_ac01.ThePr.test_the_commits_message_and_its_author) [jdoe]
+@ac(WF-110:AC-01)  Also with an identity that names the user, and with none.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 130, in test_the_commits_message_and_its_author
+    w = commit_world(self)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ltig7tyn/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://github.com/me/x.git]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 112, in test_what_gh_is_asked
+    w = commit_world(self, url=url)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-c739qvmu/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [git@github.com:me/x.git]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 112, in test_what_gh_is_asked
+    w = commit_world(self, url=url)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-ge2b0cz2/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [ssh://git@github.com/me/x]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 112, in test_what_gh_is_asked
+    w = commit_world(self, url=url)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-hzczbgzs/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [https://user:s3cret-in-url@github.com/me/x]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 112, in test_what_gh_is_asked
+    w = commit_world(self, url=url)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-w2u6rckb/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_what_gh_is_asked (test_bench_commit_ac01.ThePr.test_what_gh_is_asked) [/somewhere/on/disk]
+@ac(WF-110:AC-01)  One call, to gh's own default repository and base.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/test_bench_commit_ac01.py", line 112, in test_what_gh_is_asked
+    w = commit_world(self, url=url)
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_commit_support.py", line 117, in commit_world
+    return with_origin(case, world(case, tasks=tasks, plan=plan), **kw)
+                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 170, in world
+    w.repo = make_repo(tmp) if repo else ROOT
+             ~~~~~~~~~^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 100, in make_repo
+    _git(repo, "switch", "-qc", "badinstall")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/workflow/tests/bench_ab_support.py", line 74, in _git
+    subprocess.run(GIT + ["-C", str(repo), *args], check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-C', '/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/wf101-zpa9gla6/repo', 'switch', '-qc', 'badinstall']' returned non-zero exit status 128.
+
+----------------------------------------------------------------------
+Ran 17 tests in 6.081s
+
+FAILED (errors=22)
