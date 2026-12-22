@@ -61,9 +61,49 @@ def tokens(lines: list[dict]) -> tuple[int, int]:
         if line.get("type") != "assistant":
             continue
         usage = line.get("message", {}).get("usage") or {}
-        total_in += usage.get("input_tokens", 0)
-        total_out += usage.get("output_tokens", 0)
+        total_in += usage.get("input_tokens") or 0
+        total_out += usage.get("output_tokens") or 0
     return total_in, total_out
+
+
+def author_messages(lines: list[dict]) -> list[str]:
+    """What the author typed: user lines whose content is a string, minus command lines and local-command output."""
+    found = []
+    for line in lines:
+        content = line.get("message", {}).get("content") if line.get("type") == "user" else None
+        if isinstance(content, str) and "<command-name>" not in content and not content.startswith("<local-command-"):
+            found.append(content)
+    return found
+
+
+def written_paths(lines: list[dict], project: Path) -> list[str]:
+    """The files the run wrote with the Write tool, first write first, once each; relative to the project if under it."""
+    found = []
+    for line in lines:
+        blocks = line.get("message", {}).get("content") if line.get("type") == "assistant" else None
+        for block in blocks if isinstance(blocks, list) else []:
+            if block.get("type") == "tool_use" and block.get("name") == "Write":
+                path = Path(block.get("input", {}).get("file_path", ""))
+                shown = path.relative_to(project).as_posix() if path.is_relative_to(project) else str(path)
+                if shown not in found:
+                    found.append(shown)
+    return found
+
+
+def fenced(text: str) -> str:
+    """``text`` in a code fence long enough that nothing inside it closes the fence."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text}\n{fence}"
+
+
+def render_run(lines: list[dict], skill: str, project: Path) -> str:
+    parts = [f"# /{skill}"]
+    parts += [fenced(message) for message in author_messages(lines)]
+    paths = written_paths(lines, project)
+    if paths:
+        parts.append("## Files written\n" + "\n".join(f"- {path}" for path in paths))
+    return "\n\n".join(parts) + "\n"
 
 
 def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
@@ -76,6 +116,7 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
     folder = runs_dir / f"{date}-{skill}-{project.name}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    (folder / "run.md").write_text(render_run(lines, skill, project), encoding="utf-8")
     return folder
 
 
