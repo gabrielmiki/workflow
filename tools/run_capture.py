@@ -136,6 +136,14 @@ def skill_stamp(project: Path, skill: str) -> dict:
     return {"commit": commit, "dirty": None if changes is None else bool(changes), "skill_hash": skill_hash(skill_dir)}
 
 
+def variant_stamp(variant_from: Path | None) -> dict:
+    """The branch and commit of the workflow checkout the skills were installed from; both None without one."""
+    if variant_from is None:
+        return {"variant_branch": None, "variant_commit": None}
+    return {"variant_branch": git_out(variant_from, "branch", "--show-current") or None,
+            "variant_commit": git_out(variant_from, "rev-parse", "HEAD")}
+
+
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     """The folder of this session: ``base``, or ``base-<session id start>`` when ``base`` holds another session."""
     for name in (base, f"{base}-{session_id[:8]}"):
@@ -145,13 +153,14 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     return runs_dir / f"{base}-{session_id[:8]}"
 
 
-def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
+def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None) -> Path:
     skill = find_skill(lines, project)
     session_id = next((line["sessionId"] for line in lines if "sessionId" in line), "")
     date = first_date(lines)
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
-            "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill)}
+            "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill),
+            **variant_stamp(variant_from)}
     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
@@ -164,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("transcript", type=Path)
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
+    parser.add_argument("--variant-from", type=Path, help="a workflow checkout: its branch and commit go in meta.json")
     args = parser.parse_args(argv)
     try:
         lines = read_transcript(args.transcript)
@@ -174,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     if find_skill(lines, project) is None:
         print(f"run_capture: {args.transcript} has no call of a skill of the project", file=sys.stderr)
         return 2
-    folder = write_record(lines, project, args.runs_dir)
+    folder = write_record(lines, project, args.runs_dir, args.variant_from)
     print(folder)
     return 0
 
