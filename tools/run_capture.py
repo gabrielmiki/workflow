@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Turn one Claude Code session transcript into a run record (WF-163, FR-EXP-01).
+
+    python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs]
+
+The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. Stdlib only.
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+
+
+def read_transcript(path: Path) -> list[dict]:
+    """The JSON objects of a transcript, one per line; a line that is not JSON is skipped."""
+    lines = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        try:
+            line = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(line, dict):
+            lines.append(line)
+    return lines
+
+
+def command_names(lines: list[dict]) -> list[str]:
+    """The slash commands the author typed, in order."""
+    names = []
+    for line in lines:
+        content = line.get("message", {}).get("content") if line.get("type") == "user" else None
+        if isinstance(content, str):
+            names += COMMAND.findall(content)
+    return names
+
+
+def find_skill(lines: list[dict], project: Path) -> str | None:
+    """The first command that is a skill of the project (it has a folder under ``.claude/skills/``)."""
+    for name in command_names(lines):
+        if (project / ".claude" / "skills" / name).is_dir():
+            return name
+    return None
+
+
+def first_date(lines: list[dict]) -> str:
+    """The UTC date (the first 10 characters) of the first timestamp in the transcript."""
+    for line in lines:
+        if isinstance(line.get("timestamp"), str):
+            return line["timestamp"][:10]
+    return ""
+
+
+def tokens(lines: list[dict]) -> tuple[int, int]:
+    """Input and output tokens summed over the assistant lines; a missing field counts 0."""
+    total_in = total_out = 0
+    for line in lines:
+        if line.get("type") != "assistant":
+            continue
+        usage = line.get("message", {}).get("usage") or {}
+        total_in += usage.get("input_tokens", 0)
+        total_out += usage.get("output_tokens", 0)
+    return total_in, total_out
+
+
+def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
+    skill = find_skill(lines, project)
+    session_id = next((line["sessionId"] for line in lines if "sessionId" in line), "")
+    date = first_date(lines)
+    input_tokens, output_tokens = tokens(lines)
+    meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
+            "input_tokens": input_tokens, "output_tokens": output_tokens}
+    folder = runs_dir / f"{date}-{skill}-{project.name}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return folder
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("transcript", type=Path)
+    parser.add_argument("--project", type=Path, required=True)
+    parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
+    args = parser.parse_args(argv)
+    lines = read_transcript(args.transcript)
+    folder = write_record(lines, args.project.resolve(), args.runs_dir)
+    print(folder)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
