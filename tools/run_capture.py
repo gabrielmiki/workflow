@@ -112,6 +112,15 @@ def redact(text: str) -> str:
     return HOME.sub("[PRIVATE]", text)
 
 
+def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
+    """The folder of this session: ``base``, or ``base-<session id start>`` when ``base`` holds another session."""
+    for name in (base, f"{base}-{session_id[:8]}"):
+        meta = runs_dir / name / "meta.json"
+        if not meta.is_file() or json.loads(meta.read_text(encoding="utf-8")).get("session_id") == session_id:
+            return runs_dir / name
+    return runs_dir / f"{base}-{session_id[:8]}"
+
+
 def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
     skill = find_skill(lines, project)
     session_id = next((line["sessionId"] for line in lines if "sessionId" in line), "")
@@ -119,7 +128,7 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
             "input_tokens": input_tokens, "output_tokens": output_tokens}
-    folder = runs_dir / f"{date}-{skill}-{project.name}"
+    folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
     (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
