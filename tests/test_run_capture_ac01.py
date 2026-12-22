@@ -33,6 +33,13 @@ class Identity(Case):
         self.assertEqual(meta["input_tokens"], 150)
         self.assertEqual(meta["output_tokens"], 25)
 
+    def test_a_timestamp_that_is_not_a_date_is_passed_over_for_the_next_one(self):
+        """@ac(WF-163:AC-01)"""
+        lines = [{**said("noise"), "timestamp": "../../docs"}, command(SKILL, ts="2026-03-04T23:30:00Z"), said("answer")]
+        folder = self.capture_ok(self.transcript(lines))
+        self.assertEqual(self.meta(folder)["date"], "2026-03-04")
+        self.assertEqual(folder.name, "2026-03-04-project-vision-pdemo")
+
 
 if __name__ == "__main__":
     unittest.main()

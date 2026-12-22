@@ -42,6 +42,36 @@ class Refusal(Case):
         t = self.transcript([command(SKILL), "this is {not json", said("kept answer"), assistant({"input_tokens": 1, "output_tokens": 1})])
         self.assertIn("kept answer", self.run_md(self.capture_ok(t)))
 
+    def outside(self):
+        return sorted(item.name for item in self.tmp.iterdir())
+
+    def test_a_hostile_value_in_the_transcript_cannot_move_the_record_out_of_runs_dir(self):
+        """@ac(WF-163:AC-05)"""
+        (self.project / "x").mkdir()
+        (self.project / ".claude" / "skills" / "real").mkdir()
+        sid = "/../../x"
+        rows = {
+            "a timestamp that climbs": [{**line, "timestamp": "../../docs"} for line in (command(SKILL), said("w"))],
+            "a timestamp that is absolute": [{**line, "timestamp": f"{self.tmp}/elsewhere/"} for line in (command(SKILL), said("w"))],
+            "a skill name that climbs": [command("real/../../../x"), said("w")],
+            "a skill name that is absolute": [command(str(self.tmp)), said("w")],
+            "a session id that climbs": [command(SKILL, sid=sid), said("w", sid=sid)],
+        }
+        for label, lines in rows.items():
+            with self.subTest(label):
+                transcript, before = self.transcript(lines), self.outside()
+                done = self.capture(transcript)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn(str(transcript), done.stderr)
+                self.assertEqual(self.outside(), before)
+
+    def test_a_transcript_that_is_not_text_exits_2_and_writes_nothing(self):
+        """@ac(WF-163:AC-05)"""
+        path = self.tmp / "binary.jsonl"
+        path.write_bytes(b"\xff\xfe\x00 not utf-8")
+        self.refuse(path)
+        self.assertFalse(self.runs.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,9 @@ import sys
 from pathlib import Path
 
 COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment: no separator, never ``..``
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
 
 
@@ -44,17 +47,26 @@ def command_names(lines: list[dict]) -> list[str]:
 def find_skill(lines: list[dict], project: Path) -> str | None:
     """The first command that is a skill of the project (it has a folder under ``.claude/skills/``)."""
     for name in command_names(lines):
-        if (project / ".claude" / "skills" / name).is_dir():
+        if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir():
             return name
     return None
 
 
-def first_date(lines: list[dict]) -> str:
-    """The UTC date (the first 10 characters) of the first timestamp in the transcript."""
+def first_date(lines: list[dict]) -> str | None:
+    """The UTC date (the first 10 characters) of the first timestamp that starts with one."""
     for line in lines:
-        if isinstance(line.get("timestamp"), str):
-            return line["timestamp"][:10]
-    return ""
+        stamp = line.get("timestamp")
+        if isinstance(stamp, str) and DATE.fullmatch(stamp[:10]):
+            return stamp[:10]
+    return None
+
+
+def session_of(lines: list[dict]) -> str | None:
+    """The session id of the first line that has a well-formed one."""
+    for line in lines:
+        if isinstance(line.get("sessionId"), str) and SAFE_ID.fullmatch(line["sessionId"]):
+            return line["sessionId"]
+    return None
 
 
 def tokens(lines: list[dict]) -> tuple[int, int]:
@@ -153,10 +165,20 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     return runs_dir / f"{base}-{session_id[:8]}"
 
 
+def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
+    """The skill, session id and date of the run; ValueError says what the transcript lacks.
+
+    Each becomes a part of a folder name, so each is checked here: none can hold a separator.
+    """
+    skill, session_id, date = find_skill(lines, project), session_of(lines), first_date(lines)
+    for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (date, "a dated line")):
+        if value is None:
+            raise ValueError(f"has no {what}")
+    return skill, session_id, date
+
+
 def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None) -> Path:
-    skill = find_skill(lines, project)
-    session_id = next((line["sessionId"] for line in lines if "sessionId" in line), "")
-    date = first_date(lines)
+    skill, session_id, date = identity(lines, project)
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
             "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill),
@@ -177,12 +199,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         lines = read_transcript(args.transcript)
-    except OSError as error:
-        print(f"run_capture: cannot read {args.transcript}: {error.strerror}", file=sys.stderr)
+    except (OSError, ValueError) as error:
+        print(f"run_capture: cannot read {args.transcript}: {type(error).__name__}", file=sys.stderr)
         return 2
     project = args.project.resolve()
-    if find_skill(lines, project) is None:
-        print(f"run_capture: {args.transcript} has no call of a skill of the project", file=sys.stderr)
+    try:
+        identity(lines, project)
+    except ValueError as error:
+        print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
         return 2
     folder = write_record(lines, project, args.runs_dir, args.variant_from)
     print(folder)
