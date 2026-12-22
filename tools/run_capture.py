@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -106,6 +107,11 @@ def render_run(lines: list[dict], skill: str, project: Path) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def redact(text: str) -> str:
+    """``text`` with each home directory (``/Users/<name>``, ``/home/<name>``) replaced by ``[PRIVATE]``."""
+    return HOME.sub("[PRIVATE]", text)
+
+
 def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
     skill = find_skill(lines, project)
     session_id = next((line["sessionId"] for line in lines if "sessionId" in line), "")
@@ -115,8 +121,8 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
             "input_tokens": input_tokens, "output_tokens": output_tokens}
     folder = runs_dir / f"{date}-{skill}-{project.name}"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    (folder / "run.md").write_text(render_run(lines, skill, project), encoding="utf-8")
+    (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
+    (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
     return folder
 
 
