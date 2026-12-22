@@ -141,8 +141,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
     args = parser.parse_args(argv)
-    lines = read_transcript(args.transcript)
-    folder = write_record(lines, args.project.resolve(), args.runs_dir)
+    try:
+        lines = read_transcript(args.transcript)
+    except OSError as error:
+        print(f"run_capture: cannot read {args.transcript}: {error.strerror}", file=sys.stderr)
+        return 2
+    project = args.project.resolve()
+    if find_skill(lines, project) is None:
+        print(f"run_capture: {args.transcript} has no call of a skill of the project", file=sys.stderr)
+        return 2
+    folder = write_record(lines, project, args.runs_dir)
     print(folder)
     return 0
 
