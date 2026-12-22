@@ -7,8 +7,10 @@ The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. Stdlib
 """
 
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -112,6 +114,28 @@ def redact(text: str) -> str:
     return HOME.sub("[PRIVATE]", text)
 
 
+def git_out(cwd: Path, *args: str) -> str | None:
+    """The output of a git command run in ``cwd``, or None when it fails (not a repository, no commit yet)."""
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def skill_hash(skill_dir: Path) -> str:
+    """sha256 over the files of the skill folder sorted by relative path, each as ``path NUL bytes NUL``."""
+    digest = hashlib.sha256()
+    for file in sorted(p for p in skill_dir.rglob("*") if p.is_file()):
+        digest.update(file.relative_to(skill_dir).as_posix().encode() + b"\0" + file.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def skill_stamp(project: Path, skill: str) -> dict:
+    """Which version of the skill ran: the project's HEAD, whether the skill's files differ from it, and their hash."""
+    skill_dir = project / ".claude" / "skills" / skill
+    commit = git_out(project, "rev-parse", "HEAD")
+    changes = None if commit is None else git_out(project, "status", "--porcelain", "--", str(skill_dir))
+    return {"commit": commit, "dirty": None if changes is None else bool(changes), "skill_hash": skill_hash(skill_dir)}
+
+
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     """The folder of this session: ``base``, or ``base-<session id start>`` when ``base`` holds another session."""
     for name in (base, f"{base}-{session_id[:8]}"):
@@ -127,7 +151,7 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path) -> Path:
     date = first_date(lines)
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
-            "input_tokens": input_tokens, "output_tokens": output_tokens}
+            "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill)}
     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
