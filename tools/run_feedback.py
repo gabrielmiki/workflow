@@ -27,6 +27,7 @@ import fcntl
 import json
 import os
 import re
+import stat
 import struct
 import sys
 import zlib
@@ -199,6 +200,16 @@ def validate(args: argparse.Namespace, text: str) -> tuple:
     return folder, images
 
 
+def remove_orphans(images: Path, item_id: str) -> None:
+    """Delete what a crashed save of this id left: regular files ``<id>-k.<ext>`` only."""
+    if not images.is_dir():
+        return
+    mine = re.compile(rf"{re.escape(item_id)}-\d+\.(png|jpg|jpeg|webp)")
+    for path in images.iterdir():
+        if mine.fullmatch(path.name) and stat.S_ISREG(path.lstat().st_mode):
+            path.unlink()
+
+
 def save(folder: Path, tag: str, text: str, sources: list) -> dict:
     fd = os.open(folder, os.O_RDONLY)
     try:
@@ -207,6 +218,7 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
         old = feedback.read_bytes() if feedback.exists() else b""
         item_id = next_id(old)
         images = folder / "images"
+        remove_orphans(images, item_id)
         made_dir = bool(sources) and not images.exists()
         copied = []
         try:
