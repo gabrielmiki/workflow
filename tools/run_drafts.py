@@ -29,6 +29,7 @@ from pathlib import Path
 HEADER = re.compile(r"## (FB-\d{2,}) · (\S+) · \d{4}-\d{2}-\d{2}")
 FENCE = re.compile(r"`{3,}")
 USED_TMP = ".used.json.tmp"
+ITEM_ID = re.compile(r"FB-\d{2,}")
 
 
 class Refused(Exception):
@@ -169,7 +170,16 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
     exclusive ``flock`` on the run folder (as run_feedback.py takes it). Then the case folder is claimed by an exclusive
     ``mkdir``, the item is marked in ``used.json``, and the files are written; a failed write removes the folder and
     puts ``used.json`` back."""
+    if not ITEM_ID.fullmatch(item_id):
+        raise Refused(f"--item {item_id}: not an item id (FB-NN)")
+    if run in ("", ".", "..") or "/" in run or os.sep in run or "\0" in run:
+        raise Refused(f"--run {run}: not one folder name under --runs-dir")
     folder = runs_dir / run
+    meta = read_meta(folder)
+    if meta is None:
+        raise Refused(f"--run {run}: no run record with a readable meta.json in {runs_dir}")
+    if meta.get("skill") != skill:
+        raise Refused(f"--run {run}: its skill {meta.get('skill')} is not {skill}")
     if not evals_dir.is_dir():
         raise Refused(f"no evals dir {evals_dir}")
     fd = os.open(folder, os.O_RDONLY)
@@ -183,9 +193,14 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
         if item_id not in items:
             raise Refused(f"{item_id}: not found in {run}")
         tag, text = items[item_id]
+        if tag != "test-idea":
+            raise Refused(f"{item_id} of {run}: its tag {tag} is not test-idea")
         messages = author_messages((folder / "run.md").read_text(encoding="utf-8"))
         case = evals_dir / f"{run}-{item_id}"
-        os.mkdir(case)
+        try:
+            os.mkdir(case)
+        except FileExistsError:
+            raise Refused(f"{case}: already exists") from None
         used_path = folder / "used.json"
         old = used_path.read_bytes() if used_path.exists() else None
         try:
