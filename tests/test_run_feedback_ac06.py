@@ -14,7 +14,10 @@ class Recovery(Case):
         (obstacle / "inside").write_bytes(b"x")
         done = self.save("two", images=[self.source("p1.png", png(1)), self.source("p2.png", png(2))])
         self.assertEqual(done.returncode, 2, done.stderr.decode(errors="replace"))
-        self.assertIn("FB-01-2.png", done.stderr.decode(errors="replace"))
+        err = done.stderr.decode(errors="replace")
+        # Named as the copy that failed, not as an orphan the save tried to delete
+        self.assertIn("copy p2.png to images/FB-01-2.png", err)
+        self.assertNotIn("Errno", err)
         self.assertEqual(done.stdout, b"")
         self.assertEqual(self.feedback(), b"")
         self.assertFalse((self.record / "images" / "FB-01-1.png").exists(), "the first copy was left behind")
@@ -29,12 +32,14 @@ class Recovery(Case):
         (images / "FB-01-1.png").write_bytes(b"old one")
         (images / "FB-01-3.png").write_bytes(b"old three")
         (images / "keep.txt").write_bytes(b"keep")
+        (images / "FB-01-2.png").mkdir()  # named like an orphan, but a folder: left alone
         new = png(9)
         receipt = self.save_ok("after the crash", images=[self.source("n.png", new)])
         self.assertEqual(receipt["item_id"], "FB-01")
         self.assertEqual((images / "FB-01-1.png").read_bytes(), new)
         self.assertFalse((images / "FB-01-3.png").exists(), "an orphan of the crashed save is still there")
         self.assertEqual((images / "keep.txt").read_bytes(), b"keep")
+        self.assertTrue((images / "FB-01-2.png").is_dir(), "a folder named like an orphan was removed")
         self.assertEqual([i for i, _, _, _ in items(self.feedback())], ["FB-01"])
 
 
