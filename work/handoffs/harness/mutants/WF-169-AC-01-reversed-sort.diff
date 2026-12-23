@@ -1,0 +1,13 @@
+diff --git a/tools/slow_tests.py b/tools/slow_tests.py
+index 12f398d..2b7da47 100755
+--- a/tools/slow_tests.py
++++ b/tools/slow_tests.py
+@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
+     result = TimingResult()
+     with contextlib.redirect_stdout(sys.stderr):
+         suite.run(result)
+-    for seconds, test_id in sorted(result.times, reverse=True)[:args.top]:
++    for seconds, test_id in sorted(result.times, reverse=False)[:args.top]:
+         print(f"{seconds:.2f}s  {test_id}")
+     total = sum(seconds for seconds, _ in result.times)
+     print(f"ran {result.testsRun} tests in {total:.2f}s; {len(result.failures)} failed, {len(result.errors)} errors",

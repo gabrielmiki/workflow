@@ -1,0 +1,15 @@
+diff --git a/tools/slow_tests.py b/tools/slow_tests.py
+index b99af51..12f398d 100755
+--- a/tools/slow_tests.py
++++ b/tools/slow_tests.py
+@@ -49,9 +49,9 @@ def main(argv: list[str] | None = None) -> int:
+     parser.add_argument("--start-dir", default="tests", help="the folder to discover tests in (default tests)")
+     args = parser.parse_args(argv)
+ 
++    suite = unittest.TestLoader().discover(args.start_dir, top_level_dir=args.start_dir)
+     result = TimingResult()
+     with contextlib.redirect_stdout(sys.stderr):
+-        suite = unittest.TestLoader().discover(args.start_dir, top_level_dir=args.start_dir)
+         suite.run(result)
+     for seconds, test_id in sorted(result.times, reverse=True)[:args.top]:
+         print(f"{seconds:.2f}s  {test_id}")
