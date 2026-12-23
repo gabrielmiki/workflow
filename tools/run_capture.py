@@ -198,6 +198,18 @@ def variant_stamp(variant_from: Path | None, timeout: float) -> dict:
             "variant_commit": git_out(variant_from, "rev-parse", "HEAD", timeout=timeout)}
 
 
+def already_captured(runs_dir: Path, session_id: str) -> str | None:
+    """The name of the record folder under ``runs_dir`` that holds this session, or None. Every folder is read, so a
+    capture under another folder name (another ``--project``) is found too; an unreadable meta.json is passed over."""
+    for meta in sorted(runs_dir.glob("*/meta.json")):
+        try:
+            if json.loads(meta.read_text(encoding="utf-8")).get("session_id") == session_id:
+                return meta.parent.name
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     """The folder of this session: the first of ``base``, ``base-<session id start>`` and ``base-<session id>`` that is
     free or already this session's. The last one is unique to the session, so no other session's record is overwritten."""
@@ -235,6 +247,9 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
     owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
     if skill_owner is not None and owner is None:
         raise ValueError("the --skill-owner folder is not in a Git repository")
+    captured = already_captured(runs_dir, session_id)
+    if captured is not None:
+        raise ValueError(f"session {session_id} is already captured in {captured}: a run is captured once")
     changed = changed_after(project, skill, moment, git_timeout)
     if changed is not None:
         raise ValueError(f"{changed} changed after the run: capture a run before editing its skill")
