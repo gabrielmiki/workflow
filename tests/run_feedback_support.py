@@ -8,6 +8,7 @@ written by macOS ``sips`` (APP0, Exif, APP13, DQT, SOF0, DHT), the WebP is a 1x1
 
 import base64
 import datetime
+import importlib.util
 import json
 import re
 import shutil
@@ -129,6 +130,14 @@ def items(data: bytes) -> list:
         i += 1
         found.append((m.group(1).decode(), m.group(2).decode(), cites, b"\n".join(body)))
     return found
+
+
+def load_script():
+    """The script as a module, for the faults a subprocess cannot inject (a failing fsync)."""
+    spec = importlib.util.spec_from_file_location("run_feedback", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def utc_today() -> str:

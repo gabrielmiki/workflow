@@ -1,8 +1,12 @@
 """WF-165 AC-06: a failed copy leaves nothing, and a crash leaves a state the next save repairs."""
 
+import contextlib
+import errno
+import io
 import unittest
+from unittest import mock
 
-from run_feedback_support import Case, items, png
+from run_feedback_support import Case, item, items, load_script, png
 
 
 class Recovery(Case):
@@ -51,6 +55,21 @@ class Recovery(Case):
         self.assertTrue((images / "FB-01-1.png").is_file(), "an earlier item's image was removed")
         self.assertEqual((images / "FB-01-1.png").read_bytes(), first)
         self.assertEqual(sorted(p.name for p in images.iterdir()), ["FB-01-1.png", "FB-02-1.png"])
+
+    def test_a_failed_append_takes_back_the_item_and_its_images(self):
+        """@ac(WF-165:AC-06)"""
+        before = item("FB-01", "liked", "2026-01-01", [], b"already here")
+        (self.record / "feedback.md").write_bytes(before)
+        script = load_script()
+        full = OSError(errno.ENOSPC, "No space left on device")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(script.os, "fsync", side_effect=full), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            rc = script.main(self.argv("two", images=[self.source("a.png", png(1))]))
+        self.assertEqual(rc, 2, stderr.getvalue())
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(self.feedback(), before, "the item of a failed save is still in feedback.md")
+        self.assertFalse((self.record / "images").exists(), "the images of a failed save are still there")
 
 
 if __name__ == "__main__":

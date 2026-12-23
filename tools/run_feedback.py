@@ -215,12 +215,13 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         feedback = folder / "feedback.md"
-        old = feedback.read_bytes() if feedback.exists() else b""
+        existed = feedback.exists()
+        old = feedback.read_bytes() if existed else b""
         item_id = next_id(old)
         images = folder / "images"
         remove_orphans(images, item_id)
         made_dir = bool(sources) and not images.exists()
-        copied = []
+        copied, appending = [], False
         try:
             if made_dir:
                 images.mkdir()
@@ -236,11 +237,18 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
                         out.write(block)
             lead = b"" if not old else b"\n" if old.endswith(b"\n") else b"\n\n"
             date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+            appending = True
             with open(feedback, "ab") as out:
                 out.write(lead + item_bytes(item_id, tag, date, copied, text))
                 out.flush()
                 os.fsync(out.fileno())
         except BaseException:
+            # A partial or unsynced item goes with its images: put feedback.md back as it was
+            if appending:
+                if existed:
+                    os.truncate(feedback, len(old))
+                else:
+                    feedback.unlink(missing_ok=True)
             for path in copied:
                 path.unlink(missing_ok=True)
             if made_dir:
