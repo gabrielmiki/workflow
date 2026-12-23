@@ -293,8 +293,14 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
 
 
 def write_file(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` without following a symlink there (one planted after the check is refused, not used)."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    """Write ``text`` to ``path`` without following a symlink there or in place of its folder (one planted after the
+    check is refused, not used): the file is opened relative to its folder, itself opened without following."""
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow)
+    try:
+        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o644, dir_fd=folder)
+    finally:
+        os.close(folder)
     with open(fd, "w", encoding="utf-8") as file:
         file.write(text)
 

@@ -113,6 +113,21 @@ class Contained(Case):
         self.assertEqual(outside.read_text(), "someone else's file\n")
         self.assertFalse((self.tmp / "nowhere.json").exists())
 
+    def test_a_record_folder_swapped_for_a_symlink_after_the_check_is_not_followed(self):
+        """@ac(WF-168:AC-02)"""
+        # review F-01: the folder is checked, then written; a symlink put in its place between the two is refused
+        spec = importlib.util.spec_from_file_location("run_capture_wf168_ac02_folder", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.runs.mkdir()
+        (self.runs / BASE).symlink_to(outside)
+        for name in ("run.md", "meta.json"):
+            with self.subTest(name), self.assertRaises(OSError):
+                module.write_file(self.runs / BASE / name, "the record\n")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_a_runs_dir_that_is_a_symlink_is_captured_into_a_direct_child_of_its_target(self):
         """@ac(WF-168:AC-02)"""
         real = self.tmp / "real-runs"
