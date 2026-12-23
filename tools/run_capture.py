@@ -178,7 +178,8 @@ def changed_after(project: Path, skill: str, moment: datetime, timeout: float) -
     skill_dir = project / ".claude" / "skills" / skill
     limit = moment.timestamp()
     for item in [skill_dir, *sorted(skill_dir.rglob("*"))]:
-        if item.lstat().st_mtime > limit:
+        # a symlink counts its target's time too: the files read now are the target's
+        if max(item.lstat().st_mtime, item.stat().st_mtime if item.exists() else 0) > limit:
             return item.relative_to(project).as_posix()
     last = git_out(project, "log", "-1", "--format=%H %ct", "--", str(skill_dir), timeout=timeout)
     if last:

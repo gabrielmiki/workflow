@@ -114,6 +114,20 @@ class ChangedAfter(Case):
         meta = self.meta(self.capture_ok(self.transcript(lines)))
         self.assertEqual(meta["date"], "2026-03-04")
 
+    def test_a_symlinked_skill_file_whose_target_changed_after_t_is_refused_by_name(self):
+        """@ac(WF-170:AC-05)"""
+        target = self.tmp / "shared" / "SKILL.md"
+        target.parent.mkdir()
+        target.write_text("# shared skill\n")
+        link = self.skill_dir / "SKILL.md"
+        link.unlink()
+        link.symlink_to(target)
+        set_back(self.skill_dir)
+        set_back(target.parent)
+        target.write_text("# edited after the run\n")
+        os.utime(target, (LATER, LATER))
+        self.refused(FILE)
+
 
 if __name__ == "__main__":
     unittest.main()
