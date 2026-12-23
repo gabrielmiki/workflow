@@ -47,6 +47,38 @@ class Contained(Case):
         self.refused(self.tmp / "nowhere")
         self.assertFalse((self.tmp / "nowhere").exists())
 
+    def test_a_symlink_to_a_sibling_folder_in_the_runs_dir_is_refused(self):
+        """@ac(WF-168:AC-02)"""
+        # directly under the runs dir, but another folder: the record would land under the wrong name
+        sibling = self.runs / "other"
+        sibling.mkdir(parents=True)
+        self.refused(sibling)
+        self.assertEqual(list(sibling.iterdir()), [])
+
+    def refused_file(self, name, target):
+        """A real record folder whose ``name`` is a symlink to ``target``: refused before anything is written."""
+        (self.runs / BASE).mkdir(parents=True)
+        (self.runs / BASE / name).symlink_to(target)
+        t = self.transcript(self.lines())
+        runs_before, outside_before = tree(self.runs), sorted(item.name for item in self.tmp.iterdir())
+        done = self.capture(t)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"run_capture: {t} ", done.stderr)
+        self.assertEqual(tree(self.runs), runs_before)
+        self.assertEqual(sorted(item.name for item in self.tmp.iterdir()), outside_before)
+
+    def test_a_run_md_symlinked_to_a_file_outside_is_refused_and_the_file_kept(self):
+        """@ac(WF-168:AC-02)"""
+        outside = self.tmp / "outside.md"
+        outside.write_text("someone else's file\n")
+        self.refused_file("run.md", outside)
+        self.assertEqual(outside.read_text(), "someone else's file\n")
+
+    def test_a_dangling_meta_json_symlink_is_refused_and_creates_nothing(self):
+        """@ac(WF-168:AC-02)"""
+        self.refused_file("meta.json", self.tmp / "nowhere.json")
+        self.assertFalse((self.tmp / "nowhere.json").exists())
+
     def test_a_runs_dir_that_is_a_symlink_is_captured_into_a_direct_child_of_its_target(self):
         """@ac(WF-168:AC-02)"""
         real = self.tmp / "real-runs"

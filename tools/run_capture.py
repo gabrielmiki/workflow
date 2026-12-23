@@ -10,6 +10,7 @@ top level and a key that tells clones apart go in ``meta.json`` (WF-170). Stdlib
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -28,6 +29,7 @@ GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor
 HOME = re.compile(r"""(?:/(?:users|home)/|[a-z]:\\{1,2}users\\{1,2})(?:[^/\\\n"'`<>]*[^/\\\s"'`<>](?=[/\\])|[^/\\\s]+)"""
                   r"""|/root(?![^/\\\s"'`<>])""", re.IGNORECASE)
 HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$", re.IGNORECASE)  # a home folder: its basename (spaces too) is its owner's name
+RECORD_FILES = ("meta.json", "run.md")
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -278,10 +280,21 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
     # a symlink in its place would send the record elsewhere: write only into a folder directly under the runs dir
     if folder.resolve().parent != runs_dir.resolve() or folder.resolve().name != folder.name:
         raise ValueError(f"{folder.name} in the runs dir is not a folder of its own: remove it or pick another --runs-dir")
+    # and a symlink in place of one of its files would send that file elsewhere: checked before anything is written
+    for name in RECORD_FILES:
+        if (folder / name).is_symlink():
+            raise ValueError(f"{folder.name}/{name} in the runs dir is a symlink: remove it or pick another --runs-dir")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
+    write_file(folder / "meta.json", json.dumps(meta, indent=2) + "\n")
+    write_file(folder / "run.md", redact(render_run(lines, skill, project)))
     return folder
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` without following a symlink there (one planted after the check is refused, not used)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    with open(fd, "w", encoding="utf-8") as file:
+        file.write(text)
 
 
 def main(argv: list[str] | None = None) -> int:
