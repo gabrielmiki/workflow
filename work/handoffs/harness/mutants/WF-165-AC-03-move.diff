@@ -1,0 +1,16 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 4d029b2..b90b707 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -238,9 +238,8 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
+                 except OSError as e:
+                     raise Refused(f"could not copy {src.name} to images/{dest.name}: {e.strerror}") from None
+                 copied.append(dest)
+-                with out, open(src, "rb") as inp:
+-                    while block := inp.read(1 << 20):
+-                        out.write(block)
++                out.close()
++                os.replace(src, dest)
+             lead = b"" if not old else b"\n" if old.endswith(b"\n") else b"\n\n"
+             date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+             appending = True
