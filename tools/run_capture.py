@@ -34,11 +34,16 @@ def read_transcript(path: Path) -> list[dict]:
     return lines
 
 
+def part(value, key: str):
+    """``value[key]`` when ``value`` is an object, else None: a line of an odd shape gives nothing, it does not stop the run."""
+    return value.get(key) if isinstance(value, dict) else None
+
+
 def command_names(lines: list[dict]) -> list[str]:
     """The slash commands the author typed, in order."""
     names = []
     for line in lines:
-        content = line.get("message", {}).get("content") if line.get("type") == "user" else None
+        content = part(line.get("message"), "content") if line.get("type") == "user" else None
         if isinstance(content, str):
             names += COMMAND.findall(content)
     return names
@@ -75,9 +80,9 @@ def tokens(lines: list[dict]) -> tuple[int, int]:
     for line in lines:
         if line.get("type") != "assistant":
             continue
-        usage = line.get("message", {}).get("usage") or {}
-        total_in += usage.get("input_tokens") or 0
-        total_out += usage.get("output_tokens") or 0
+        usage = part(line.get("message"), "usage")
+        total_in += part(usage, "input_tokens") or 0
+        total_out += part(usage, "output_tokens") or 0
     return total_in, total_out
 
 
@@ -85,7 +90,7 @@ def author_messages(lines: list[dict]) -> list[str]:
     """What the author typed: user lines whose content is a string, minus command lines and local-command output."""
     found = []
     for line in lines:
-        content = line.get("message", {}).get("content") if line.get("type") == "user" else None
+        content = part(line.get("message"), "content") if line.get("type") == "user" else None
         if isinstance(content, str) and "<command-name>" not in content and not content.startswith("<local-command-"):
             found.append(content)
     return found
@@ -95,10 +100,10 @@ def written_paths(lines: list[dict], project: Path) -> list[str]:
     """The files the run wrote with the Write tool, first write first, once each; relative to the project if under it."""
     found = []
     for line in lines:
-        blocks = line.get("message", {}).get("content") if line.get("type") == "assistant" else None
+        blocks = part(line.get("message"), "content") if line.get("type") == "assistant" else None
         for block in blocks if isinstance(blocks, list) else []:
-            if block.get("type") == "tool_use" and block.get("name") == "Write":
-                path = Path(block.get("input", {}).get("file_path", ""))
+            if part(block, "type") == "tool_use" and part(block, "name") == "Write":
+                path = Path(part(part(block, "input"), "file_path") or "")
                 shown = path.relative_to(project).as_posix() if path.is_relative_to(project) else str(path)
                 if shown not in found:
                     found.append(shown)
