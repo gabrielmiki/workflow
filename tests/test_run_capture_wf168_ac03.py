@@ -4,12 +4,13 @@ Seen from outside: every file and folder name and every byte of the record, stdo
 ``repository_root`` and ``skill_owner_root`` verbatim (WF-170 AC-02); every other field is scanned.
 """
 
+import importlib.util
 import json
 import os
 import unittest
 from pathlib import Path
 
-from run_capture_support import SKILL, Case, assistant, command, said
+from run_capture_support import SCRIPT, SKILL, Case, assistant, command, said
 
 VERBATIM = ("repository_root", "skill_owner_root")
 OWNERS = ("bob", "smith")
@@ -27,6 +28,23 @@ def names_in(folder: Path) -> list[str]:
     for _root, dirs, files in os.walk(folder):
         found += dirs + files
     return found
+
+
+def loaded():
+    spec = importlib.util.spec_from_file_location("run_capture_wf168_ac03", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class WindowsHomeFolder(unittest.TestCase):
+    def test_a_windows_home_folder_is_named_home(self):
+        """@ac(WF-168:AC-03)"""
+        # a Windows path cannot be a --project on this host: the pin reads the folder-name rule itself
+        public_name = loaded().public_name
+        for folder in ("C:\\Users\\bob", "c:\\users\\bob smith"):
+            with self.subTest(folder):
+                self.assertEqual(public_name(Path(folder)), "home")
 
 
 class MoreHomes(Case):

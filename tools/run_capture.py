@@ -28,7 +28,8 @@ GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor
 # with no separator after them, the name ends at the first space.
 HOME = re.compile(r"""(?:/(?:users|home)/|[a-z]:\\{1,2}users\\{1,2})(?:[^/\\\n"'`<>]*[^/\\\s"'`<>](?=[/\\])|[^/\\\s]+)"""
                   r"""|/root(?![^/\\\s"'`<>])""", re.IGNORECASE)
-HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$", re.IGNORECASE)  # a home folder: its basename (spaces too) is its owner's name
+# a home folder (POSIX or Windows): its basename, spaces too, is its owner's name
+HOME_FOLDER = re.compile(r"(?:/(?:users|home)/[^/]+|[a-z]:\\users\\[^\\]+)$", re.IGNORECASE)
 RECORD_FILES = ("meta.json", "run.md")
 
 
