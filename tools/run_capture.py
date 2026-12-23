@@ -10,6 +10,7 @@ top level and a key that tells clones apart go in ``meta.json`` (WF-170). Stdlib
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -19,10 +20,17 @@ from pathlib import Path
 COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment: no separator, never ``..``
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
-DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # ASCII digits: `\d` also matches other scripts' digits
 GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
-HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
-HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$")  # a path that is a home folder: its basename (spaces too) is its owner's name
+# A home directory, by pattern, so the result does not depend on the machine that runs it: ``/Users/<name>``,
+# ``/home/<name>`` and ``C:\Users\<name>`` in any case, and ``/root``. A name may hold spaces, so the words up to the next
+# separator are taken as the name (``see /Users/bob and src/x`` loses ``and src``: losing words is the safe side);
+# with no separator after them, the name ends at the first space.
+HOME = re.compile(r"""(?:/(?:users|home)/|[a-z]:\\{1,2}users\\{1,2})(?:[^/\\\n"'`<>]*[^/\\\s"'`<>](?=[/\\])|[^/\\\s]+)"""
+                  r"""|/root(?![^/\\\s"'`<>])""", re.IGNORECASE)
+# a home folder (POSIX or Windows): its basename, spaces too, is its owner's name
+HOME_FOLDER = re.compile(r"(?:/(?:users|home)/[^/]+|[a-z]:\\users\\[^\\]+)$", re.IGNORECASE)
+RECORD_FILES = ("meta.json", "run.md")
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -135,7 +143,8 @@ def render_run(lines: list[dict], skill: str, project: Path) -> str:
 
 
 def redact(text: str) -> str:
-    """``text`` with each home directory (``/Users/<name>``, ``/home/<name>``) replaced by ``[PRIVATE]``."""
+    """``text`` with each home directory (``HOME``) replaced by ``[PRIVATE]``. Nothing else is changed: what the author
+    typed is copied as typed, so a secret pasted into a message stays in the record (WF-168 D1)."""
     return HOME.sub("[PRIVATE]", text)
 
 
@@ -269,10 +278,31 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
     meta = {key: redact(value) if isinstance(value, str) else value for key, value in meta.items()}
     meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
     folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
+    # a symlink in its place would send the record elsewhere: write only into a folder directly under the runs dir
+    if folder.resolve().parent != runs_dir.resolve() or folder.resolve().name != folder.name:
+        raise ValueError(f"{folder.name} in the runs dir is not a folder of its own: remove it or pick another --runs-dir")
+    # and a symlink in place of one of its files would send that file elsewhere: checked before anything is written
+    for name in RECORD_FILES:
+        if (folder / name).is_symlink():
+            raise ValueError(f"{folder.name}/{name} in the runs dir is a symlink: remove it or pick another --runs-dir")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
+    # meta.json last: it marks the session captured, so a write that fails before it leaves the run capturable
+    write_file(folder / "run.md", redact(render_run(lines, skill, project)))
+    write_file(folder / "meta.json", json.dumps(meta, indent=2) + "\n")
     return folder
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` without following a symlink there or in place of its folder (one planted after the
+    check is refused, not used): the file is opened relative to its folder, itself opened without following."""
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow)
+    try:
+        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o644, dir_fd=folder)
+    finally:
+        os.close(folder)
+    with open(fd, "w", encoding="utf-8") as file:
+        file.write(text)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -294,6 +324,9 @@ def main(argv: list[str] | None = None) -> int:
         folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout, args.skill_owner)
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
+        return 2
+    except OSError as error:  # a symlink planted after the check, a full disk: the error's text may name a home path
+        print(f"run_capture: {args.transcript} cannot write the record: {type(error).__name__}", file=sys.stderr)
         return 2
     except subprocess.TimeoutExpired as error:
         print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
