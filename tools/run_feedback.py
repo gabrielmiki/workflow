@@ -113,7 +113,13 @@ def check_png(data: bytes) -> None:
                 raise ValueError("the first chunk is not an IHDR with a non-zero size")
         elif kind == b"IDAT":
             try:
-                image.decompress(body)
+                # Inflated 64 KiB at a time and thrown away: a small file can hold gigabytes of pixels
+                pending = body
+                while True:
+                    out = image.decompress(pending, 1 << 16)
+                    pending = image.unconsumed_tail
+                    if not pending and len(out) < 1 << 16:
+                        break
             except zlib.error:
                 raise ValueError("the image data does not inflate") from None
         elif kind == b"IEND":

@@ -1,10 +1,13 @@
 """WF-165 AC-04: anything that cannot be saved writes nothing and prints no success."""
 
 import shutil
+import struct
+import tracemalloc
 import unittest
+import zlib
 
-from run_feedback_support import (GIF, JPEG, WEBP, Case, item, jpeg_without_eoi, png, png_bad_crc, png_truncated,
-                                  webp_wrong_size)
+from run_feedback_support import (GIF, JPEG, PNG_SIGNATURE, WEBP, Case, chunk, item, jpeg_without_eoi, load_script, png,
+                                  png_bad_crc, png_truncated, webp_wrong_size)
 
 ONE_ITEM = item("FB-01", "liked", "2026-01-01", [], b"already here")
 
@@ -72,6 +75,26 @@ class Refusals(Case):
             shutil.rmtree(self.record / "images", ignore_errors=True)
             for leftover in self.bare.iterdir():
                 leftover.unlink() if leftover.is_file() else shutil.rmtree(leftover)
+
+
+class Bounded(unittest.TestCase):
+    def test_checking_a_png_does_not_hold_its_decoded_pixels(self):
+        """@ac(WF-165:AC-04)"""
+        # 8192x8192 RGBA of zeros: about 255 KB on disk, 256 MiB decoded
+        side = 8192
+        row = b"\x00" * (1 + side * 4)
+        z = zlib.compressobj(9)
+        data = b"".join(z.compress(row) for _ in range(side)) + z.flush()
+        big = (PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0))
+               + chunk(b"IDAT", data) + chunk(b"IEND", b""))
+        check_png = load_script().check_png
+        tracemalloc.start()
+        try:
+            check_png(big)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 16 * 2**20, f"checking a {len(big)}-byte PNG peaked at {peak} bytes")
 
 
 if __name__ == "__main__":
