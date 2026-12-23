@@ -44,7 +44,13 @@ def main(argv: list[str] | None = None) -> int:
         suite.run(result)
     for seconds, test_id in sorted(result.times, reverse=True)[:args.top]:
         print(f"{seconds:.2f}s  {test_id}")
-    return 0
+    total = sum(seconds for seconds, _ in result.times)
+    print(f"ran {result.testsRun} tests in {total:.2f}s; {len(result.failures)} failed, {len(result.errors)} errors",
+          file=sys.stderr)
+    for label, found in (("FAIL", result.failures), ("ERROR", result.errors)):
+        for test, _ in found:
+            print(f"{label}: {test.id()}", file=sys.stderr)
+    return 0 if result.wasSuccessful() else 1
 
 
 if __name__ == "__main__":
