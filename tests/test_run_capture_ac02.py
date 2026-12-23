@@ -1,5 +1,6 @@
 """WF-163 AC-02: run.md keeps the author's words and the files written."""
 
+import re
 import unittest
 
 from run_capture_support import SKILL, Case, assistant, command, said, tool_result
@@ -23,9 +24,8 @@ class RunMd(Case):
         self.assertEqual(text.count("/project-vision"), 1)
         for excluded in ("TOOLOUT-1", "LOCALOUT-1"):
             self.assertNotIn(excluded, text)
+        self.assertEqual(re.findall(r"```\n(.*?)\n```", text, re.S), [M1, M2, M3])
         at = [text.find(m) for m in (M1, M2, M3)]
-        self.assertTrue(all(i >= 0 for i in at), f"a message is missing or changed: {at}")
-        self.assertEqual(at, sorted(at))
         tail = text[at[2] + len(M3):]
         self.assertEqual(tail.count("VISION.md"), 1)
         self.assertEqual(tail.count("GLOSSARY.md"), 1)
