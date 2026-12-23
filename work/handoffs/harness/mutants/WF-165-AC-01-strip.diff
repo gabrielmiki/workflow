@@ -1,0 +1,13 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 1661fe8..b797de6 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -85,7 +85,7 @@ def next_id(data: bytes) -> str:
+ 
+ 
+ def item_bytes(item_id: str, tag: str, date: str, images: list, text: str) -> bytes:
+-    body = text.encode("utf-8", "surrogateescape")
++    body = text.strip().encode("utf-8", "surrogateescape")
+     fence = fenced(body)
+     head = f"## {item_id} · {tag} · {date}\n".encode()
+     cites = b"".join(f"![{p.stem}](images/{p.name})\n".encode() for p in images)

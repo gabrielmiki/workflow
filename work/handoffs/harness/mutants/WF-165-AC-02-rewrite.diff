@@ -1,0 +1,17 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 4d029b2..00955ef 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -244,10 +244,8 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
+             lead = b"" if not old else b"\n" if old.endswith(b"\n") else b"\n\n"
+             date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+             appending = True
+-            with open(feedback, "ab") as out:
+-                out.write(lead + item_bytes(item_id, tag, date, copied, text))
+-                out.flush()
+-                os.fsync(out.fileno())
++            feedback.write_text((feedback.read_text() if feedback.exists() else "")
++                                + (lead + item_bytes(item_id, tag, date, copied, text)).decode())
+         except BaseException:
+             # A partial or unsynced item goes with its images: put feedback.md back as it was
+             if appending:

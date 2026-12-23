@@ -1,0 +1,12 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 4d029b2..52656de 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -225,7 +225,6 @@ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
+         old = feedback.read_bytes() if existed else b""
+         item_id = next_id(old)
+         images = folder / "images"
+-        remove_orphans(images, item_id)
+         made_dir = bool(sources) and not images.exists()
+         copied, appending = [], False
+         try:

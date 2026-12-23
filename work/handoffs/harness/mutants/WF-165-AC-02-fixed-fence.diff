@@ -1,0 +1,13 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 1661fe8..2b624ed 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -67,7 +67,7 @@ def parse_options(opts: list) -> argparse.Namespace:
+ def fenced(text: bytes) -> bytes:
+     """A fence longer than the longest run of backticks in ``text`` (at least 3), as run_capture.py does."""
+     longest = max((len(run) for run in re.findall(rb"`+", text)), default=0)
+-    return b"`" * max(3, longest + 1)
++    return b"```"
+ 
+ 
+ def next_id(data: bytes) -> str:

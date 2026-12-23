@@ -1,0 +1,12 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 4d029b2..3de2956 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -219,7 +219,6 @@ def remove_orphans(images: Path, item_id: str) -> None:
+ def save(folder: Path, tag: str, text: str, sources: list) -> dict:
+     fd = os.open(folder, os.O_RDONLY)
+     try:
+-        fcntl.flock(fd, fcntl.LOCK_EX)
+         feedback = folder / "feedback.md"
+         existed = feedback.exists()
+         old = feedback.read_bytes() if existed else b""

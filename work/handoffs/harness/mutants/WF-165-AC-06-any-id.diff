@@ -1,0 +1,13 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 1661fe8..18bb65b 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -204,7 +204,7 @@ def remove_orphans(images: Path, item_id: str) -> None:
+     """Delete what a crashed save of this id left: regular files ``<id>-k.<ext>`` only."""
+     if not images.is_dir():
+         return
+-    mine = re.compile(rf"{re.escape(item_id)}-\d+\.(png|jpg|jpeg|webp)")
++    mine = re.compile(r"FB-\d+-\d+\.(png|jpg|jpeg|webp)")
+     for path in images.iterdir():
+         if mine.fullmatch(path.name) and stat.S_ISREG(path.lstat().st_mode):
+             path.unlink()

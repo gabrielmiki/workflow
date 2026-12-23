@@ -1,0 +1,13 @@
+diff --git a/tools/run_feedback.py b/tools/run_feedback.py
+index 1661fe8..a346d19 100644
+--- a/tools/run_feedback.py
++++ b/tools/run_feedback.py
+@@ -106,8 +106,6 @@ def check_png(data: bytes) -> None:
+         if end > len(data):
+             raise ValueError(f"the {kind.decode('latin-1')!r} chunk runs past the end of the file")
+         body = data[pos + 8:end - 4]
+-        if zlib.crc32(kind + body) != struct.unpack_from(">I", data, end - 4)[0]:
+-            raise ValueError(f"the CRC of a {kind.decode('latin-1')!r} chunk does not match its data")
+         if seen == 0:
+             if kind != b"IHDR" or length != 13 or 0 in struct.unpack_from(">II", body):
+                 raise ValueError("the first chunk is not an IHDR with a non-zero size")
