@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Import the feedback of runs made before run capture existed into run records (WF-167, issue #161).
+
+    python3 tools/run_backfill.py notes <file> --project <name> [--runs-dir private/runs] [--img <file>]...
+
+``notes`` takes one ``<skill>-run-notes.md``: its header (the lines before the first ``## ``) holds the session id and
+the run's date; the body of its ``## 0. My feedback`` section becomes one ``note`` item and the file is kept byte for
+byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>/``, as ``tools/run_capture.py``
+names it; the identity fields a backfill cannot know are null, never guessed.
+
+Every item is written by ``tools/run_feedback.py`` itself, so there is one writer. Records are built in a staging
+folder under ``--runs-dir`` and renamed into place at the end. Exit 0 prints one record folder per line; a refusal
+exits 2 with ``run_backfill: <file>: <reason>`` and writes nothing. Stdlib only.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+WRITER = Path(__file__).resolve().parent / "run_feedback.py"
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+NOTES_NAME = re.compile(r"(.+)-run-notes\.md")
+SESSION = re.compile(r"Session id of the original run[^A-Za-z0-9_\n-]*([A-Za-z0-9_-]+)")
+FEEDBACK_HEADING = "## 0. My feedback"
+# The run_capture.py keys a backfill cannot know; tests/run_backfill_support.py checks the set against write_record.
+IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "input_tokens", "output_tokens", "commit",
+            "dirty", "skill_hash", "variant_branch", "variant_commit")
+
+
+class Refused(Exception):
+    """An import that cannot happen; the message is the reason on stderr."""
+
+
+def sections(text: str) -> tuple:
+    """The header lines (before the first ``## ``), then ``(heading line, body lines)`` per ``## `` heading."""
+    header, found = [], []
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            found.append((line, []))
+        elif found:
+            found[-1][1].append(line)
+        else:
+            header.append(line)
+    return header, found
+
+
+def trimmed(lines: list) -> str:
+    """The lines joined, blank lines at both ends removed."""
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    return "\n".join(lines)
+
+
+def meta(session_id, skill: str, project: str, date: str, what, source: str) -> dict:
+    return {"session_id": session_id, "skill": skill, "project": project, "date": date, **dict.fromkeys(IDENTITY),
+            "what": what, "source": source}
+
+
+def parse_notes(path: Path, text: str) -> dict:
+    name = NOTES_NAME.fullmatch(path.name)
+    if not name:
+        raise Refused("the file name is not <skill>-run-notes.md")
+    header, found = sections(text)
+    head = "\n".join(header)
+    session = SESSION.search(head)
+    date = DATE.search(head)
+    feedback = next((trimmed(body) for heading, body in found if heading.startswith(FEEDBACK_HEADING)), "")
+    return {"skill": name.group(1), "session": session and session.group(1), "date": date and date.group(0),
+            "feedback": feedback}
+
+
+def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> None:
+    """One item, by the writer; its refusal is this import's refusal."""
+    argv = [sys.executable, str(WRITER), "--tag", tag, "--run", name, "--runs-dir", str(stage), "--json"]
+    for image in images:
+        argv += ["--img", image]
+    done = subprocess.run([*argv, "--", text], capture_output=True)
+    if done.returncode:
+        raise Refused(done.stderr.decode(errors="replace").strip() or f"run_feedback.py exited {done.returncode}")
+
+
+def build(runs_dir: Path, records: list) -> list:
+    """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders."""
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".run_backfill-", dir=runs_dir))
+    placed = []
+    try:
+        for record in records:
+            folder = stage / record["name"]
+            folder.mkdir()
+            (folder / "meta.json").write_text(json.dumps(record["meta"], indent=2) + "\n", encoding="utf-8")
+            if record.get("notes") is not None:
+                (folder / "notes.md").write_bytes(record["notes"])
+            for tag, text, images in record["items"]:
+                write_item(stage, record["name"], tag, text, images)
+        for record in records:
+            target = runs_dir / record["name"]
+            os.rename(stage / record["name"], target)
+            placed.append(target)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return placed
+
+
+def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) -> Path:
+    data = path.read_bytes()
+    notes = parse_notes(path, data.decode("utf-8"))
+    name = f"{notes['date']}-{notes['skill']}-{project}"
+    items = [("note", notes["feedback"], list(images))]
+    record = {"name": name, "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes"),
+              "notes": data, "items": items}
+    return build(runs_dir, [record])[0]
+
+
+def main(argv: list | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    notes = commands.add_parser("notes", help="one <skill>-run-notes.md")
+    notes.add_argument("file")
+    notes.add_argument("--img", action="append", default=[], help="an image for the feedback item (repeatable)")
+    for command in (notes,):
+        command.add_argument("--project", required=True)
+        command.add_argument("--runs-dir", default="private/runs")
+    args = parser.parse_args(argv)
+    try:
+        placed = [import_notes(Path(args.file), args.project, Path(args.runs_dir), args.img)]
+    except (Refused, OSError, UnicodeDecodeError) as error:
+        print(f"run_backfill: {args.file}: {error}", file=sys.stderr)
+        return 2
+    for folder in placed:
+        print(folder)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
