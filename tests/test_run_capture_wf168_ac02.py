@@ -64,9 +64,24 @@ class Contained(Case):
         runs_before, outside_before = tree(self.runs), sorted(item.name for item in self.tmp.iterdir())
         done = self.capture(t)
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn(f"run_capture: {t} ", done.stderr)
+        self.assertIn(f"run_capture: {t} {BASE}/{name} in the runs dir is a symlink", done.stderr)
         self.assertEqual(tree(self.runs), runs_before)
         self.assertEqual(sorted(item.name for item in self.tmp.iterdir()), outside_before)
+
+    def test_a_write_that_fails_exits_2_names_only_the_error_type_and_leaves_the_run_capturable(self):
+        """@ac(WF-168:AC-02)"""
+        # a folder where run.md goes is no symlink, so it passes the checks, and the write itself fails
+        blocker = self.runs / BASE / "run.md"
+        blocker.mkdir(parents=True)
+        t = self.transcript(self.lines())
+        before = tree(self.runs)
+        done = self.capture(t)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual(done.stderr, f"run_capture: {t} cannot write the record: IsADirectoryError\n")
+        self.assertEqual(tree(self.runs), before)
+        blocker.rmdir()
+        self.assertEqual(self.capture(t).returncode, 0)
+        self.assertTrue((self.runs / BASE / "meta.json").is_file())
 
     def test_a_run_md_symlinked_to_a_file_outside_is_refused_and_the_file_kept(self):
         """@ac(WF-168:AC-02)"""
