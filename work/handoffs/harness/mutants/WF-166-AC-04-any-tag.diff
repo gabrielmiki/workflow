@@ -1,0 +1,13 @@
+diff --git a/tools/run_drafts.py b/tools/run_drafts.py
+index 6af87cf..761e034 100644
+--- a/tools/run_drafts.py
++++ b/tools/run_drafts.py
+@@ -193,8 +193,6 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
+         if item_id not in items:
+             raise Refused(f"{item_id}: not found in {run}")
+         tag, text = items[item_id]
+-        if tag != "test-idea":
+-            raise Refused(f"{item_id} of {run}: its tag {tag} is not test-idea")
+         messages = author_messages((folder / "run.md").read_bytes().decode("utf-8", "surrogateescape"))
+         case = evals_dir / f"{run}-{item_id}"
+         try:

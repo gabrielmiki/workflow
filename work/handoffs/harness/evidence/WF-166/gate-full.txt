@@ -1,0 +1,12 @@
+==> selftest: rc=0 · full log: .harness/run/logs/20261223T163324712858-selftest.log  (/opt/homebrew/opt/python@3.14/bin/python3.14 [PRIVATE]/Downloads/03_GitHub/01_Personal/workflow/.harness/run/fleet/slots/WF-166/.harness/bin/h selftest -q)
+--- tail ---
+....................................................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 471 tests in 151.553s
+OK
+==> full[0]: rc=0 · full log: .harness/run/logs/20261223T171933401523-full-0.log  (python3 -m unittest discover -s tests -q && python3 template/.harness/bin/h selftest && python3 tools/module_view.py --check)
+--- tail ---
+----------------------------------------------------------------------
+Ran 471 tests in 120.799s
+OK
+G2: GREEN

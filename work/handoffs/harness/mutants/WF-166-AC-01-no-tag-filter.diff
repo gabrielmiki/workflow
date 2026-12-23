@@ -1,0 +1,13 @@
+diff --git a/tools/run_drafts.py b/tools/run_drafts.py
+index 6af87cf..8e74bfe 100644
+--- a/tools/run_drafts.py
++++ b/tools/run_drafts.py
+@@ -112,7 +112,7 @@ def list_unused(runs_dir: Path, skill: str) -> list:
+         used = load_used(folder)
+         items = []
+         for item_id, tag, text in feedback_items(folder):
+-            if tag == "test-idea" and item_id not in used:
++            if item_id not in used:
+                 items.append((folder.name, item_id, text.split("\n", 1)[0]))
+         rows += sorted(items, key=lambda row: number(row[1]))
+     return rows

@@ -1,0 +1,12 @@
+# gh issue view 161 --repo gabrielmiki/workflow --json state,closedAt,comments  (2026-12-23T18:15:35Z)
+{"closedAt":null,"comments":0,"state":"OPEN"}
+
+# git log origin/main, WF-163/165/170 merges
+9fed02b Merge pull request #169 from gabrielmiki/chore/WF-170-signals
+0d47eac Merge pull request #168 from gabrielmiki/feat/WF-170-run-capture-identity
+27962e5 Merge pull request #167 from gabrielmiki/chore/WF-165-signals
+e5850c7 Merge pull request #166 from gabrielmiki/feat/WF-165-run-feedback
+d67abc9 Merge pull request #165 from gabrielmiki/chore/WF-170-tickets
+2ca3fd8 Merge pull request #164 from gabrielmiki/chore/WF-163-ticket
+619fc4e Merge pull request #162 from gabrielmiki/feat/WF-163-run-capture
+5eebc08 Merge pull request #158 from gabrielmiki/chore/WF-163-experiment-loop-tickets
