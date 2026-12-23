@@ -87,6 +87,21 @@ class Case(unittest.TestCase):
         return self.drafts("make", "--skill", skill, "--run", run, "--item", item,
                            "--evals-dir", str(evals or self.evals), "--runs-dir", str(self.runs))
 
+    def make_failing_at(self, folder: str, run: str, item: str) -> subprocess.CompletedProcess:
+        """``make`` in a subprocess whose ``Path.mkdir`` of a folder named ``folder`` fails with an OSError: a disk
+        that fails part-way through the case files, after the claim and the ``used.json`` mark."""
+        inject = ("import errno, sys\nfrom pathlib import Path\nreal = Path.mkdir\n"
+                  "def mkdir(self, *a, **k):\n"
+                  f"    if self.name == {folder!r}:\n"
+                  "        raise OSError(errno.ENOSPC, 'injected', str(self))\n"
+                  "    return real(self, *a, **k)\n"
+                  "Path.mkdir = mkdir\n"
+                  f"sys.path.insert(0, {str(SCRIPT.parent)!r})\nimport run_drafts\n"
+                  "sys.exit(run_drafts.main(sys.argv[1:]))\n")
+        return subprocess.run([sys.executable, "-c", inject, "make", "--skill", "architecture", "--run", run,
+                               "--item", item, "--evals-dir", str(self.evals), "--runs-dir", str(self.runs)],
+                              capture_output=True, cwd=self.tmp, timeout=self.TIMEOUT)
+
     def listed(self, done: subprocess.CompletedProcess) -> list:
         """The lines of a successful ``list``, each split into (run, id, first line)."""
         self.assertEqual(done.returncode, 0, done.stderr.decode(errors="replace"))
