@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 TAGS = ("liked", "fault", "request", "test-idea", "note")
+HEADER = re.compile(rb"^## FB-(\d+) \xc2\xb7 ")
 
 
 class Refused(Exception):
@@ -64,7 +65,17 @@ def fenced(text: bytes) -> bytes:
 
 
 def next_id(data: bytes) -> str:
-    return "FB-01"
+    """One more than the highest ``FB-NN`` header outside a fence."""
+    highest, fence = 0, None
+    for line in data.split(b"\n"):
+        if fence is not None:
+            if line == fence:
+                fence = None
+        elif re.fullmatch(rb"`{3,}", line):
+            fence = line
+        elif m := HEADER.match(line):
+            highest = max(highest, int(m.group(1)))
+    return f"FB-{highest + 1:02d}"
 
 
 def item_bytes(item_id: str, tag: str, date: str, images: list, text: str) -> bytes:
