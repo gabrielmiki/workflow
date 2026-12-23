@@ -5,8 +5,8 @@
     python3 tools/run_backfill.py log <file> --project <name> [--runs-dir private/runs]
 
 ``notes`` takes one ``<skill>-run-notes.md``: its header (the lines before the first ``## ``) holds the session id and
-the run's date; the body of its ``## 0. My feedback`` section becomes one ``note`` item and the file is kept byte for
-byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>/``, as ``tools/run_capture.py``
+the run's date; the body of its ``## 0. My feedback`` section becomes one ``note`` item, with the ``--img`` files that
+still exist (a missing one is a warning), and the file is kept byte for byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>/``, as ``tools/run_capture.py``
 names it; the identity fields a backfill cannot know are null, never guessed.
 
 ``log`` takes a feedback log: each ``## <skill>, <what> (YYYY-MM-DD)`` section is one record (no session id, no
@@ -112,6 +112,10 @@ def parse_log(text: str) -> list:
     return records
 
 
+def warn(path: Path, message: str) -> None:
+    print(f"run_backfill: {path}: {message}", file=sys.stderr)
+
+
 def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> None:
     """One item, by the writer; its refusal is this import's refusal."""
     argv = [sys.executable, str(WRITER), "--tag", tag, "--run", name, "--runs-dir", str(stage), "--json"]
@@ -149,7 +153,14 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
     data = path.read_bytes()
     notes = parse_notes(path, data.decode("utf-8"))
     name = f"{notes['date']}-{notes['skill']}-{project}"
-    items = [("note", notes["feedback"], list(images))]
+    found = []
+    for image in images:
+        if not Path(image).is_file():
+            # A screenshot of an old run may be gone: the record is still worth having
+            warn(path, f"no image {image}, skipped")
+            continue
+        found.append(image)
+    items = [("note", notes["feedback"], found)]
     record = {"name": name, "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes"),
               "notes": data, "items": items}
     return build(runs_dir, [record])[0]
