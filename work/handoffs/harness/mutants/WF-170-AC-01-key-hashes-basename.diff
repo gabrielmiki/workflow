@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -160,7 +160,7 @@
+ 
+ def repository_key(root: Path) -> str:
+     """``<basename, other characters as "-">-<16 hex of sha256 of the root>``: clones of one name get different keys."""
+-    return re.sub(r"[^A-Za-z0-9._-]", "-", public_name(root)) + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
++    return re.sub(r"[^A-Za-z0-9._-]", "-", public_name(root)) + "-" + hashlib.sha256(root.name.encode("utf-8")).hexdigest()[:16]
+ 
+ 
+ def skill_hash(skill_dir: Path) -> str:
