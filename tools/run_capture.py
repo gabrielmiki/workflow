@@ -18,6 +18,7 @@ COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment: no separator, never ``..``
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
 HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
 
 
@@ -131,9 +132,11 @@ def redact(text: str) -> str:
     return HOME.sub("[PRIVATE]", text)
 
 
-def git_out(cwd: Path, *args: str) -> str | None:
-    """The output of a git command run in ``cwd``, or None when it fails (not a repository, no commit yet)."""
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+def git_out(cwd: Path, *args: str, timeout: float) -> str | None:
+    """The output of a git command run in ``cwd``, or None when it fails (not a repository, no commit yet).
+
+    ``subprocess.TimeoutExpired`` goes to the caller when git does not answer in ``timeout`` seconds."""
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return done.stdout.strip() if done.returncode == 0 else None
 
 
@@ -145,20 +148,20 @@ def skill_hash(skill_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def skill_stamp(project: Path, skill: str) -> dict:
+def skill_stamp(project: Path, skill: str, timeout: float) -> dict:
     """Which version of the skill ran: the project's HEAD, whether the skill's files differ from it, and their hash."""
     skill_dir = project / ".claude" / "skills" / skill
-    commit = git_out(project, "rev-parse", "HEAD")
-    changes = None if commit is None else git_out(project, "status", "--porcelain", "--", str(skill_dir))
+    commit = git_out(project, "rev-parse", "HEAD", timeout=timeout)
+    changes = None if commit is None else git_out(project, "status", "--porcelain", "--", str(skill_dir), timeout=timeout)
     return {"commit": commit, "dirty": None if changes is None else bool(changes), "skill_hash": skill_hash(skill_dir)}
 
 
-def variant_stamp(variant_from: Path | None) -> dict:
+def variant_stamp(variant_from: Path | None, timeout: float) -> dict:
     """The branch and commit of the workflow checkout the skills were installed from; both None without one."""
     if variant_from is None:
         return {"variant_branch": None, "variant_commit": None}
-    return {"variant_branch": git_out(variant_from, "branch", "--show-current") or None,
-            "variant_commit": git_out(variant_from, "rev-parse", "HEAD")}
+    return {"variant_branch": git_out(variant_from, "branch", "--show-current", timeout=timeout) or None,
+            "variant_commit": git_out(variant_from, "rev-parse", "HEAD", timeout=timeout)}
 
 
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
@@ -184,12 +187,13 @@ def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
     return skill, session_id, date
 
 
-def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None) -> Path:
+def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None,
+                 git_timeout: float = GIT_TIMEOUT) -> Path:
     skill, session_id, date = identity(lines, project)
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
-            "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill),
-            **variant_stamp(variant_from)}
+            "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill, git_timeout),
+            **variant_stamp(variant_from, git_timeout)}
     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
@@ -203,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
     parser.add_argument("--variant-from", type=Path, help="a workflow checkout: its branch and commit go in meta.json")
+    parser.add_argument("--git-timeout", type=float, default=GIT_TIMEOUT, help="seconds a git call may take (default 30)")
     args = parser.parse_args(argv)
     try:
         lines = read_transcript(args.transcript)
@@ -215,7 +220,11 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
         return 2
-    folder = write_record(lines, project, args.runs_dir, args.variant_from)
+    try:
+        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout)
+    except subprocess.TimeoutExpired as error:
+        print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
+        return 2
     print(folder)
     return 0
 

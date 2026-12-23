@@ -2,7 +2,7 @@
 
 import unittest
 
-from run_capture_support import SKILL, Case, assistant, command, expected_skill_hash, said
+from run_capture_support import SKILL, Case, assistant, command, expected_skill_hash, git, said
 
 
 class Stamp(Case):
@@ -50,6 +50,18 @@ class Stamp(Case):
         self.assertIn("dirty", meta)
         self.assertIsNone(meta["dirty"])
         self.assertEqual(meta["skill_hash"], expected_skill_hash(self.skill_dir))
+
+    def test_a_git_that_does_not_answer_in_time_exits_2_and_writes_nothing(self):
+        """@ac(WF-163:AC-06)"""
+        self.init_repo(self.project)
+        hook = self.tmp / "slow.sh"
+        hook.write_text("#!/bin/sh\nsleep 30\n")
+        hook.chmod(0o755)
+        git(self.project, "config", "core.fsmonitor", str(hook), env=self.env)
+        done = self.capture(self.t, "--git-timeout", "1")
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(str(self.t), done.stderr)
+        self.assertFalse(self.runs.exists())
 
 
 if __name__ == "__main__":
