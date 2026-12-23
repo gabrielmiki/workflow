@@ -106,6 +106,14 @@ class ChangedAfter(Case):
         meta = self.meta(self.capture_ok(self.transcript(lines)))
         self.assertEqual(meta["date"], "2026-03-04")
 
+    def test_a_date_without_a_time_is_passed_over_for_the_next_date_time(self):
+        """@ac(WF-170:AC-05)"""
+        # the skill's files were last changed on 2026-03-04 before 23:30; read as T, 2026-03-03 would refuse them
+        os.utime(self.skill_dir / "SKILL.md", (T_EPOCH - 60, T_EPOCH - 60))
+        lines = [{**said("noise"), "timestamp": "2026-03-03"}, *self.lines()]
+        meta = self.meta(self.capture_ok(self.transcript(lines)))
+        self.assertEqual(meta["date"], "2026-03-04")
+
 
 if __name__ == "__main__":
     unittest.main()

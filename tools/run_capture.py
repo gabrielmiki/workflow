@@ -64,7 +64,7 @@ def first_time(lines: list[dict]) -> tuple[str, datetime] | None:
     one without a zone is UTC."""
     for line in lines:
         stamp = line.get("timestamp")
-        if not (isinstance(stamp, str) and DATE.fullmatch(stamp[:10])):
+        if not (isinstance(stamp, str) and DATE.fullmatch(stamp[:10]) and len(stamp) > 10):  # a date alone has no time
             continue
         try:
             moment = datetime.fromisoformat(stamp)
