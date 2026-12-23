@@ -1,4 +1,4 @@
-"""Shared by the WF-163 and WF-170 tests (tools/run_capture.py): made-up transcripts, a scratch project in a git repo.
+"""Shared by the WF-163, WF-170 and WF-168 tests (tools/run_capture.py): made-up transcripts, a scratch project in a git repo.
 
 Not a test module (``unittest discover`` collects only ``test*.py``). The script is run as a subprocess, so the
 tests see only what a user sees: the exit code, stderr and the record folder. Names and paths here are made up:
@@ -103,13 +103,14 @@ class Case(unittest.TestCase):
         path.write_text("".join(json.dumps(line) + "\n" if isinstance(line, dict) else line + "\n" for line in lines))
         return path
 
-    def capture(self, transcript, *extra, tz: str | None = None, runs: Path | None = None, project: Path | None = None):
+    def capture(self, transcript, *extra, tz: str | None = None, runs: Path | None = None, project: Path | None = None,
+                cwd: Path | None = None):
         env = dict(self.env)
         if tz:
             env["TZ"] = tz
         argv = [sys.executable, str(SCRIPT), str(transcript), "--project", str(project or self.project),
                 "--runs-dir", str(runs or self.runs), *extra]
-        return subprocess.run(argv, env=env, capture_output=True, text=True)
+        return subprocess.run(argv, env=env, capture_output=True, text=True, cwd=cwd)
 
     def capture_ok(self, transcript, *extra, runs: Path | None = None, **kw) -> Path:
         """Run it, require exit 0 and exactly one record folder; return that folder."""
@@ -154,6 +155,18 @@ class Case(unittest.TestCase):
 
     def head(self, path: Path) -> str:
         return git(path, "rev-parse", "HEAD", env=self.env)
+
+
+def tree(path: Path) -> dict[str, bytes | str | None]:
+    """Every entry under ``path`` by relative path: a file as its bytes, a folder as None, a symlink as its link text
+    (never followed, so a link out of ``path`` shows as the link and not as what it points to)."""
+    found = {}
+    for root, dirs, files in os.walk(path):
+        for name in dirs + files:
+            item = Path(root, name)
+            rel = item.relative_to(path).as_posix()
+            found[rel] = f"-> {os.readlink(item)}" if item.is_symlink() else None if item.is_dir() else item.read_bytes()
+    return found
 
 
 def expected_skill_hash(skill_dir: Path) -> str:
