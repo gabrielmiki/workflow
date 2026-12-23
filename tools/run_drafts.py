@@ -28,6 +28,7 @@ from pathlib import Path
 
 HEADER = re.compile(r"## (FB-\d{2,}) · (\S+) · \d{4}-\d{2}-\d{2}")
 FENCE = re.compile(r"`{3,}")
+USED_TMP = ".used.json.tmp"
 
 
 class Refused(Exception):
@@ -149,16 +150,35 @@ def write_case(case: Path, skill: str, run: str, item_id: str, messages: list, t
     (case / "files").mkdir()
 
 
+def write_used_bytes(folder: Path, data: bytes) -> None:
+    """Replace ``used.json`` whole: a temp file with a fixed name, then a rename."""
+    tmp = folder / USED_TMP
+    with open(tmp, "wb") as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, folder / "used.json")
+
+
+def write_used(folder: Path, used: dict) -> None:
+    write_used_bytes(folder, (json.dumps(used, indent=2, sort_keys=True) + "\n").encode())
+
+
 def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Path) -> Path:
     """Write the draft case of one item and return its folder. Every check runs before the first write, under an
-    exclusive ``flock`` on the run folder (as run_feedback.py takes it); the case folder is claimed by an exclusive
-    ``mkdir``, and a failed write removes it."""
+    exclusive ``flock`` on the run folder (as run_feedback.py takes it). Then the case folder is claimed by an exclusive
+    ``mkdir``, the item is marked in ``used.json``, and the files are written; a failed write removes the folder and
+    puts ``used.json`` back."""
     folder = runs_dir / run
     if not evals_dir.is_dir():
         raise Refused(f"no evals dir {evals_dir}")
     fd = os.open(folder, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        (folder / USED_TMP).unlink(missing_ok=True)  # left by a make that crashed between its write and its rename
+        used = load_used(folder)
+        if item_id in used:
+            raise Refused(f"{item_id} of {run}: already used, drafted as {used[item_id]}")
         items = {found: (tag, text) for found, tag, text in feedback_items(folder)}
         if item_id not in items:
             raise Refused(f"{item_id}: not found in {run}")
@@ -166,10 +186,17 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
         messages = author_messages((folder / "run.md").read_text(encoding="utf-8"))
         case = evals_dir / f"{run}-{item_id}"
         os.mkdir(case)
+        used_path = folder / "used.json"
+        old = used_path.read_bytes() if used_path.exists() else None
         try:
+            write_used(folder, {**used, item_id: case.name})
             write_case(case, skill, run, item_id, messages, text)
         except BaseException:
             shutil.rmtree(case, ignore_errors=True)
+            if old is None:
+                used_path.unlink(missing_ok=True)
+            else:
+                write_used_bytes(folder, old)
             raise
     finally:
         os.close(fd)
