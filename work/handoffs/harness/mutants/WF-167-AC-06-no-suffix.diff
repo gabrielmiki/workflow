@@ -1,0 +1,17 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 9ea2d23..0e9742b 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -131,11 +131,7 @@ def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> Non
+ 
+ def unique_name(base: str, taken: set) -> str:
+     """``base``, or ``base-2``, ``base-3``... when an earlier record of the same import took it."""
+-    name, n = base, 1
+-    while name in taken:
+-        n += 1
+-        name = f"{base}-{n}"
+-    return name
++    return base
+ 
+ 
+ def check_project(project: str) -> None:
