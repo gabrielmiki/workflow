@@ -1,0 +1,13 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 88ed375..d07c366 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -51,7 +51,7 @@ def sections(text: str) -> tuple:
+     line end counts as a line end."""
+     header, found = [], []
+     for line in re.split(r"\r?\n", text):
+-        if line.startswith("## "):
++        if line.startswith("## ") and not found:
+             found.append((line, []))
+         elif found:
+             found[-1][1].append(line)

@@ -1,0 +1,14 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 9ea2d23..af87f7e 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -218,8 +218,7 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
+     for image in images:
+         if not Path(image).is_file():
+             # A screenshot of an old run may be gone: the record is still worth having
+-            warn(path, f"no image {image}, skipped")
+-            continue
++            raise Refused(f"no image {image}")
+         found.append(image)
+     record["items"] = [("note", notes["feedback"], found)]
+     return build(runs_dir, [record])[0]
