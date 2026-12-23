@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Turn one Claude Code session transcript into a run record (WF-163, FR-EXP-01).
 
-    python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs]
+    python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs] [--skill-owner <dir>]
 
-The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. Stdlib only.
+The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. The project must be in a Git repository: its
+top level and a key that tells clones apart go in ``meta.json`` (WF-170). Stdlib only.
 """
 
 import argparse
@@ -12,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
@@ -20,6 +22,7 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
 HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
+HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$")  # a path that is a home folder: its basename (spaces too) is its owner's name
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -50,20 +53,24 @@ def command_names(lines: list[dict]) -> list[str]:
     return names
 
 
-def find_skill(lines: list[dict], project: Path) -> str | None:
-    """The first command that is a skill of the project (it has a folder under ``.claude/skills/``)."""
-    for name in command_names(lines):
-        if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir():
-            return name
-    return None
+def skill_calls(lines: list[dict], project: Path) -> list[str]:
+    """The typed commands that are skills of the project (each has a folder under ``.claude/skills/``), in order."""
+    return [name for name in command_names(lines)
+            if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir()]
 
 
-def first_date(lines: list[dict]) -> str | None:
-    """The UTC date (the first 10 characters) of the first timestamp that starts with one."""
+def first_time(lines: list[dict]) -> tuple[str, datetime] | None:
+    """The date (the first 10 characters) and the instant of the first timestamp that reads as an ISO 8601 date-time;
+    one without a zone is UTC."""
     for line in lines:
         stamp = line.get("timestamp")
-        if isinstance(stamp, str) and DATE.fullmatch(stamp[:10]):
-            return stamp[:10]
+        if not (isinstance(stamp, str) and DATE.fullmatch(stamp[:10]) and len(stamp) > 10):  # a date alone has no time
+            continue
+        try:
+            moment = datetime.fromisoformat(stamp)
+        except ValueError:
+            continue
+        return stamp[:10], moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
     return None
 
 
@@ -132,6 +139,11 @@ def redact(text: str) -> str:
     return HOME.sub("[PRIVATE]", text)
 
 
+def public_name(path: Path) -> str:
+    """The basename of ``path``, or ``home`` when ``path`` is a home folder (its basename is its owner's name)."""
+    return "home" if HOME_FOLDER.search(str(path)) else path.name
+
+
 def git_out(cwd: Path, *args: str, timeout: float) -> str | None:
     """The output of a git command run in ``cwd``, or None when it fails (not a repository, no commit yet).
 
@@ -140,12 +152,41 @@ def git_out(cwd: Path, *args: str, timeout: float) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def git_root(path: Path, timeout: float) -> Path | None:
+    """The canonical top level of the Git repository holding ``path``, or None when it is in none."""
+    top = git_out(path, "rev-parse", "--show-toplevel", timeout=timeout) if path.is_dir() else None
+    return Path(top).resolve() if top else None
+
+
+def repository_key(root: Path) -> str:
+    """``<basename, other characters as "-">-<16 hex of sha256 of the root>``: clones of one name get different keys."""
+    return re.sub(r"[^A-Za-z0-9._-]", "-", public_name(root)) + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
+
+
 def skill_hash(skill_dir: Path) -> str:
     """sha256 over the files of the skill folder sorted by relative path, each as ``path NUL bytes NUL``."""
     digest = hashlib.sha256()
     for file in sorted(p for p in skill_dir.rglob("*") if p.is_file()):
         digest.update(file.relative_to(skill_dir).as_posix().encode() + b"\0" + file.read_bytes() + b"\0")
     return digest.hexdigest()
+
+
+def changed_after(project: Path, skill: str, moment: datetime, timeout: float) -> str | None:
+    """What of the skill changed after ``moment``, or None: the first file or folder of the skill folder (the folder
+    itself first, so an added or deleted file shows) modified later, as a path relative to the project; else the last
+    commit touching the folder when it was committed later. Then the files read now are not the version that ran."""
+    skill_dir = project / ".claude" / "skills" / skill
+    limit = moment.timestamp()
+    for item in [skill_dir, *sorted(skill_dir.rglob("*"))]:
+        # a symlink counts its target's time too: the files read now are the target's
+        if max(item.lstat().st_mtime, item.stat().st_mtime if item.exists() else 0) > limit:
+            return item.relative_to(project).as_posix()
+    last = git_out(project, "log", "-1", "--format=%H %ct", "--", str(skill_dir), timeout=timeout)
+    if last:
+        commit, seconds = last.split()
+        if int(seconds) > limit:
+            return f"commit {commit}"
+    return None
 
 
 def skill_stamp(project: Path, skill: str, timeout: float) -> dict:
@@ -164,6 +205,18 @@ def variant_stamp(variant_from: Path | None, timeout: float) -> dict:
             "variant_commit": git_out(variant_from, "rev-parse", "HEAD", timeout=timeout)}
 
 
+def already_captured(runs_dir: Path, session_id: str) -> str | None:
+    """The name of the record folder under ``runs_dir`` that holds this session, or None. Every folder is read, so a
+    capture under another folder name (another ``--project``) is found too; an unreadable meta.json is passed over."""
+    for meta in sorted(runs_dir.glob("*/meta.json")):
+        try:
+            if json.loads(meta.read_text(encoding="utf-8")).get("session_id") == session_id:
+                return meta.parent.name
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     """The folder of this session: the first of ``base``, ``base-<session id start>`` and ``base-<session id>`` that is
     free or already this session's. The last one is unique to the session, so no other session's record is overwritten."""
@@ -175,28 +228,49 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     return runs_dir / candidates[-1]
 
 
-def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
-    """The skill, session id and date of the run; ValueError says what the transcript lacks.
+def identity(lines: list[dict], project: Path) -> tuple[str, str, str, datetime]:
+    """The skill, session id, date and start instant of the run; ValueError says what the transcript lacks, or that it
+    calls more than one skill (one record is one execution of one skill).
 
     Each becomes a part of a folder name, so each is checked here: none can hold a separator.
     """
-    skill, session_id, date = find_skill(lines, project), session_of(lines), first_date(lines)
-    for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (date, "a dated line")):
+    calls = skill_calls(lines, project)
+    if len(calls) > 1:
+        raise ValueError(f"calls more than one skill: {', '.join(calls)}")
+    skill, session_id, start = calls[0] if calls else None, session_of(lines), first_time(lines)
+    for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (start, "a dated line")):
         if value is None:
             raise ValueError(f"has no {what}")
-    return skill, session_id, date
+    return skill, session_id, *start
 
 
 def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None,
-                 git_timeout: float = GIT_TIMEOUT) -> Path:
-    skill, session_id, date = identity(lines, project)
+                 git_timeout: float = GIT_TIMEOUT, skill_owner: Path | None = None) -> Path:
+    """Write the record of the run; ValueError says why it is refused, and then nothing is written."""
+    skill, session_id, date, moment = identity(lines, project)
+    root = git_root(project, git_timeout)
+    if root is None:
+        raise ValueError("the project is not in a Git repository")
+    owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
+    if skill_owner is not None and owner is None:
+        raise ValueError("the --skill-owner folder is not in a Git repository")
+    captured = already_captured(runs_dir, session_id)
+    if captured is not None:
+        raise ValueError(f"session {session_id} is already captured in {captured}: a run is captured once")
+    changed = changed_after(project, skill, moment, git_timeout)
+    if changed is not None:
+        raise ValueError(f"{changed} changed after the run: capture a run before editing its skill")
     input_tokens, output_tokens = tokens(lines)
-    meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
+    meta = {"session_id": session_id, "skill": skill, "project": public_name(project), "date": date,
+            "repository_root": None, "repository_key": repository_key(root), "skill_owner_root": None,
             "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill, git_timeout),
             **variant_stamp(variant_from, git_timeout)}
-    folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
+    # The two roots are the record's identity and stay verbatim, in meta.json only; every other field is redacted.
+    meta = {key: redact(value) if isinstance(value, str) else value for key, value in meta.items()}
+    meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
+    folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
+    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
     return folder
 
@@ -206,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("transcript", type=Path)
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
+    parser.add_argument("--skill-owner", type=Path, help="the repository that owns the skill: its top level goes in meta.json")
     parser.add_argument("--variant-from", type=Path, help="a workflow checkout: its branch and commit go in meta.json")
     parser.add_argument("--git-timeout", type=float, default=GIT_TIMEOUT, help="seconds a git call may take (default 30)")
     args = parser.parse_args(argv)
@@ -216,12 +291,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     project = args.project.resolve()
     try:
-        identity(lines, project)
+        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout, args.skill_owner)
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
         return 2
-    try:
-        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout)
     except subprocess.TimeoutExpired as error:
         print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
         return 2

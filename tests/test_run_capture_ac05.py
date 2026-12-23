@@ -37,6 +37,7 @@ class Refusal(Case):
         done = self.capture(transcript)
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn(str(transcript), done.stderr)
+        self.assertNotIn("changed after the run", done.stderr)
 
     def test_each_row_exits_2_names_the_transcript_and_writes_nothing_with_an_absent_runs_dir(self):
         """@ac(WF-163:AC-05)"""
