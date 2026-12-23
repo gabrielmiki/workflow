@@ -1,0 +1,64 @@
+"""WF-168 AC-02: a record folder that is not a direct child of the runs dir is never written.
+
+Seen from outside: the runs dir's tree with symlinks read as their link text (``tree``), the link's target, and the
+top-level entries of the scratch folder. The project's ``.git/`` is not observed: ``git status`` refreshes its index.
+"""
+
+import unittest
+
+from run_capture_support import SKILL, Case, assistant, command, said, tree
+
+BASE = "2026-03-04-project-vision-pdemo"
+
+
+class Contained(Case):
+    def lines(self):
+        return [command(SKILL), said("an answer"), assistant({"input_tokens": 1, "output_tokens": 1})]
+
+    def refused(self, target):
+        """Capture with ``<runs>/<BASE>`` a symlink to ``target``: exit 2 through the refusal path, nothing written."""
+        t = self.transcript(self.lines())
+        (self.runs / BASE).symlink_to(target)
+        runs_before, outside_before = tree(self.runs), sorted(item.name for item in self.tmp.iterdir())
+        done = self.capture(t)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"run_capture: {t} ", done.stderr)
+        self.assertEqual(tree(self.runs), runs_before)
+        self.assertEqual(sorted(item.name for item in self.tmp.iterdir()), outside_before)
+
+    def test_row_1_a_symlink_to_a_folder_outside_is_refused(self):
+        """@ac(WF-168:AC-02)"""
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.runs.mkdir()
+        self.refused(outside)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_row_2_a_symlink_to_a_folder_nested_in_the_runs_dir_is_refused(self):
+        """@ac(WF-168:AC-02)"""
+        inner = self.runs / "sub" / "inner"
+        inner.mkdir(parents=True)
+        self.refused(inner)
+        self.assertEqual(list(inner.iterdir()), [])
+
+    def test_row_3_a_dangling_symlink_is_refused(self):
+        """@ac(WF-168:AC-02)"""
+        self.runs.mkdir()
+        self.refused(self.tmp / "nowhere")
+        self.assertFalse((self.tmp / "nowhere").exists())
+
+    def test_a_runs_dir_that_is_a_symlink_is_captured_into_a_direct_child_of_its_target(self):
+        """@ac(WF-168:AC-02)"""
+        real = self.tmp / "real-runs"
+        real.mkdir()
+        link = self.tmp / "runs-link"
+        link.symlink_to(real)
+        folder = self.capture_ok(self.transcript(self.lines()), runs=link)
+        self.assertEqual(folder.name, BASE)
+        self.assertFalse((real / BASE).is_symlink())
+        self.assertTrue((real / BASE / "meta.json").is_file())
+        self.assertEqual(sorted(item.name for item in real.iterdir()), [BASE])
+
+
+if __name__ == "__main__":
+    unittest.main()

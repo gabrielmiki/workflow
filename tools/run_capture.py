@@ -269,6 +269,9 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
     meta = {key: redact(value) if isinstance(value, str) else value for key, value in meta.items()}
     meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
     folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
+    # a symlink in its place would send the record elsewhere: write only into a folder directly under the runs dir
+    if folder.resolve().parent != runs_dir.resolve() or folder.resolve().name != folder.name:
+        raise ValueError(f"{folder.name} in the runs dir is not a folder of its own: remove it or pick another --runs-dir")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
