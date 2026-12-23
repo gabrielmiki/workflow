@@ -42,6 +42,16 @@ class Recovery(Case):
         self.assertTrue((images / "FB-01-2.png").is_dir(), "a folder named like an orphan was removed")
         self.assertEqual([i for i, _, _, _ in items(self.feedback())], ["FB-01"])
 
+    def test_orphan_removal_leaves_the_images_of_earlier_items(self):
+        """@ac(WF-165:AC-06)"""
+        first = png(1)
+        self.assertEqual(self.save_ok("one", images=[self.source("a.png", first)])["item_id"], "FB-01")
+        self.assertEqual(self.save_ok("two", images=[self.source("b.png", png(2))])["item_id"], "FB-02")
+        images = self.record / "images"
+        self.assertTrue((images / "FB-01-1.png").is_file(), "an earlier item's image was removed")
+        self.assertEqual((images / "FB-01-1.png").read_bytes(), first)
+        self.assertEqual(sorted(p.name for p in images.iterdir()), ["FB-01-1.png", "FB-02-1.png"])
+
 
 if __name__ == "__main__":
     unittest.main()
