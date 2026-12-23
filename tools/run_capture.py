@@ -21,8 +21,13 @@ SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment: no se
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # ASCII digits: `\d` also matches other scripts' digits
 GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
-HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
-HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$")  # a path that is a home folder: its basename (spaces too) is its owner's name
+# A home directory, by pattern, so the result does not depend on the machine that runs it: ``/Users/<name>``,
+# ``/home/<name>`` and ``C:\Users\<name>`` in any case, and ``/root``. A name may hold spaces, so the words up to the next
+# separator are taken as the name (``see /Users/bob and src/x`` loses ``and src``: losing words is the safe side);
+# with no separator after them, the name ends at the first space.
+HOME = re.compile(r"""(?:/(?:users|home)/|[a-z]:\\{1,2}users\\{1,2})(?:[^/\\\n"'`<>]*[^/\\\s"'`<>](?=[/\\])|[^/\\\s]+)"""
+                  r"""|/root(?![^/\\\s"'`<>])""", re.IGNORECASE)
+HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$", re.IGNORECASE)  # a home folder: its basename (spaces too) is its owner's name
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -135,7 +140,8 @@ def render_run(lines: list[dict], skill: str, project: Path) -> str:
 
 
 def redact(text: str) -> str:
-    """``text`` with each home directory (``/Users/<name>``, ``/home/<name>``) replaced by ``[PRIVATE]``."""
+    """``text`` with each home directory (``HOME``) replaced by ``[PRIVATE]``. Nothing else is changed: what the author
+    typed is copied as typed, so a secret pasted into a message stays in the record (WF-168 D1)."""
     return HOME.sub("[PRIVATE]", text)
 
 
