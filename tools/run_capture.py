@@ -22,6 +22,7 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
 HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
+HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/\s]+$")  # a path that is a home folder: its basename is its owner's name
 
 
 def read_transcript(path: Path) -> list[dict]:
@@ -138,6 +139,11 @@ def redact(text: str) -> str:
     return HOME.sub("[PRIVATE]", text)
 
 
+def public_name(path: Path) -> str:
+    """The basename of ``path``, or ``home`` when ``path`` is a home folder (its basename is its owner's name)."""
+    return "home" if HOME_FOLDER.search(str(path)) else path.name
+
+
 def git_out(cwd: Path, *args: str, timeout: float) -> str | None:
     """The output of a git command run in ``cwd``, or None when it fails (not a repository, no commit yet).
 
@@ -154,7 +160,7 @@ def git_root(path: Path, timeout: float) -> Path | None:
 
 def repository_key(root: Path) -> str:
     """``<basename, other characters as "-">-<16 hex of sha256 of the root>``: clones of one name get different keys."""
-    return re.sub(r"[^A-Za-z0-9._-]", "-", root.name) + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
+    return re.sub(r"[^A-Za-z0-9._-]", "-", public_name(root)) + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
 
 
 def skill_hash(skill_dir: Path) -> str:
@@ -254,14 +260,14 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
     if changed is not None:
         raise ValueError(f"{changed} changed after the run: capture a run before editing its skill")
     input_tokens, output_tokens = tokens(lines)
-    meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
+    meta = {"session_id": session_id, "skill": skill, "project": public_name(project), "date": date,
             "repository_root": None, "repository_key": repository_key(root), "skill_owner_root": None,
             "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill, git_timeout),
             **variant_stamp(variant_from, git_timeout)}
     # The two roots are the record's identity and stay verbatim, in meta.json only; every other field is redacted.
-    meta = json.loads(redact(json.dumps(meta)))
+    meta = {key: redact(value) if isinstance(value, str) else value for key, value in meta.items()}
     meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
-    folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
+    folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")

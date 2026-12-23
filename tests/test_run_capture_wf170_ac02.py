@@ -8,7 +8,7 @@ import os
 import unittest
 from pathlib import Path
 
-from run_capture_support import SKILL, Case, assistant, command, said
+from run_capture_support import SKILL, Case, assistant, command, git, said
 
 OWNERS = ("alice", "bob")
 VERBATIM = ("repository_root", "skill_owner_root")
@@ -29,7 +29,8 @@ class Private(Case):
         self.owner = self.repo_at(self.tmp / "home" / "bob" / "skills")
         lines = [command(SKILL), said("see /Users/alice/notes"), said("ask /home/bob/inbox"),
                  assistant(writes=(f"{self.root}/VISION.md", "/Users/alice/notes/Y.md", "/home/bob/q/Z.md"))]
-        self.folder = self.capture_ok(self.transcript(lines), "--skill-owner", str(self.owner), project=self.root)
+        self.t = self.transcript(lines)
+        self.folder = self.capture_ok(self.t, "--skill-owner", str(self.owner), project=self.root)
 
     def test_the_two_roots_are_verbatim_in_meta_json(self):
         """@ac(WF-170:AC-02)"""
@@ -63,6 +64,27 @@ class Private(Case):
         self.assertIn("meta.json", names)
         for owner in OWNERS:
             self.assertEqual([name for name in names if owner in name], [])
+
+    def test_a_variant_branch_naming_a_home_directory_is_redacted_in_meta_json(self):
+        """@ac(WF-170:AC-02)"""
+        git(self.owner, "switch", "-q", "-c", "x/home/bob/try", env=self.env)
+        runs = self.tmp / "runs-variant"
+        meta = self.meta(self.capture_ok(self.t, "--variant-from", str(self.owner), project=self.root, runs=runs))
+        self.assertEqual(meta.get("variant_branch"), "x[PRIVATE]/try")
+        rest = json.dumps({key: value for key, value in meta.items() if key not in VERBATIM})
+        for owner in OWNERS:
+            self.assertNotIn(owner, rest)
+
+    def test_a_repository_whose_top_level_is_a_home_folder_names_no_owner_outside_the_roots(self):
+        """@ac(WF-170:AC-02)"""
+        home = self.repo_at(self.tmp / "Users" / "carol")
+        folder = self.capture_ok(self.t, project=home, runs=self.tmp / "runs-home")
+        meta = self.meta(folder)
+        self.assertEqual(meta.get("repository_root"), str(home))
+        rest = json.dumps({key: value for key, value in meta.items() if key not in VERBATIM})
+        self.assertNotIn("carol", rest)
+        self.assertEqual([name for name in names_in(folder) if "carol" in name], [])
+        self.assertRegex(meta.get("repository_key") or "", r"^home-[0-9a-f]{16}$")
 
 
 if __name__ == "__main__":
