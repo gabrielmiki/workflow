@@ -26,12 +26,15 @@ import datetime
 import json
 import os
 import re
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 TAGS = ("liked", "fault", "request", "test-idea", "note")
 EXTS = (".png", ".jpg", ".jpeg", ".webp")
 HEADER = re.compile(rb"^## FB-(\d+) \xc2\xb7 ")
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class Refused(Exception):
@@ -87,6 +90,87 @@ def item_bytes(item_id: str, tag: str, date: str, images: list, text: str) -> by
     return head + cites + b"\n" + fence + b"\n" + body + b"\n" + fence + b"\n"
 
 
+def check_png(data: bytes) -> None:
+    if not data.startswith(PNG_SIGNATURE):
+        raise ValueError("no PNG signature")
+    pos, seen, image, ended = len(PNG_SIGNATURE), 0, zlib.decompressobj(), False
+    while pos < len(data):
+        if ended:
+            raise ValueError("bytes after the IEND chunk")
+        if pos + 12 > len(data):
+            raise ValueError("a chunk runs past the end of the file")
+        length, kind = struct.unpack_from(">I4s", data, pos)
+        end = pos + 12 + length
+        if end > len(data):
+            raise ValueError(f"the {kind.decode('latin-1')!r} chunk runs past the end of the file")
+        body = data[pos + 8:end - 4]
+        if zlib.crc32(kind + body) != struct.unpack_from(">I", data, end - 4)[0]:
+            raise ValueError(f"the CRC of a {kind.decode('latin-1')!r} chunk does not match its data")
+        if seen == 0:
+            if kind != b"IHDR" or length != 13 or 0 in struct.unpack_from(">II", body):
+                raise ValueError("the first chunk is not an IHDR with a non-zero size")
+        elif kind == b"IDAT":
+            try:
+                image.decompress(body)
+            except zlib.error:
+                raise ValueError("the image data does not inflate") from None
+        elif kind == b"IEND":
+            if length:
+                raise ValueError("the IEND chunk is not empty")
+            ended = True
+        seen, pos = seen + 1, end
+    if not ended:
+        raise ValueError("no IEND chunk: the file is cut short")
+    if not image.eof:
+        raise ValueError("the image data is incomplete")
+
+
+SOF = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
+
+
+def check_jpeg(data: bytes) -> None:
+    if not data.startswith(b"\xff\xd8"):
+        raise ValueError("no JPEG start-of-image marker")
+    if not data.endswith(b"\xff\xd9"):
+        raise ValueError("no JPEG end-of-image marker: the file is cut short")
+    pos, frame = 2, False
+    while True:
+        if pos + 4 > len(data) or data[pos] != 0xFF:
+            raise ValueError("a JPEG segment is missing or runs past the end of the file")
+        marker = data[pos + 1]
+        if marker == 0xFF:
+            pos += 1
+            continue
+        if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+            raise ValueError("an unexpected JPEG marker before the image data")
+        length = struct.unpack_from(">H", data, pos + 2)[0]
+        if length < 2 or pos + 2 + length > len(data):
+            raise ValueError("a JPEG segment runs past the end of the file")
+        if marker in SOF:
+            if length < 8 or 0 in struct.unpack_from(">HH", data, pos + 5):
+                raise ValueError("the JPEG frame header has no size")
+            frame = True
+        if marker == 0xDA:
+            if not frame:
+                raise ValueError("JPEG image data before any frame header")
+            return
+        pos += 2 + length
+
+
+def check_webp(data: bytes) -> None:
+    if len(data) < 20 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise ValueError("not a RIFF WEBP file")
+    if struct.unpack_from("<I", data, 4)[0] + 8 != len(data):
+        raise ValueError("the RIFF size does not match the file size")
+    if data[12:16] not in (b"VP8 ", b"VP8L", b"VP8X"):
+        raise ValueError("the first WebP chunk is not VP8, VP8L or VP8X")
+    if 20 + struct.unpack_from("<I", data, 16)[0] > len(data):
+        raise ValueError("the first WebP chunk runs past the end of the file")
+
+
+CHECKS = {".png": check_png, ".jpg": check_jpeg, ".jpeg": check_jpeg, ".webp": check_webp}
+
+
 def validate(args: argparse.Namespace, text: str) -> tuple:
     """Every check that can refuse, before anything is written; returns the run folder and the image paths."""
     if not text.strip():
@@ -106,6 +190,10 @@ def validate(args: argparse.Namespace, text: str) -> tuple:
             raise Refused(f"no image file {name}")
         if path.suffix.lower() not in EXTS:
             raise Refused(f"{path.name}: only PNG, JPEG and WebP images are taken ({', '.join(EXTS)})")
+        try:
+            CHECKS[path.suffix.lower()](path.read_bytes())
+        except ValueError as e:
+            raise Refused(f"{path.name}: {e}") from None
         images.append(path)
     return folder, images
 
