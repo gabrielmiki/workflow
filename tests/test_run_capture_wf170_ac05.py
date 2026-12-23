@@ -31,9 +31,9 @@ class ChangedAfter(Case):
         for expected in (str(t), named, "changed after the run"):
             self.assertIn(expected, done.stderr)
         self.assertNotIn(f"{self.project}/", done.stderr)
-        return done.stderr
         self.assertFalse(self.runs.exists())
         self.assertEqual(self.outside(), before)
+        return done.stderr
 
     def captured(self) -> dict:
         return self.meta(self.capture_ok(self.transcript(self.lines())))
@@ -99,6 +99,12 @@ class ChangedAfter(Case):
                                env=zone, capture_output=True, text=True).stdout.strip()
         self.assertEqual(local, "15", "this host has no zone data: the local-time mutant could not be told apart")
         self.refused(FILE, ts="2026-03-04T23:30:00", tz="America/Los_Angeles")
+
+    def test_a_dated_timestamp_that_is_not_iso_8601_is_passed_over_for_the_next_one(self):
+        """@ac(WF-170:AC-05)"""
+        lines = [{**said("noise"), "timestamp": "2026-03-09 not a time"}, *self.lines()]
+        meta = self.meta(self.capture_ok(self.transcript(lines)))
+        self.assertEqual(meta["date"], "2026-03-04")
 
 
 if __name__ == "__main__":
