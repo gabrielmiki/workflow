@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
@@ -57,12 +58,18 @@ def skill_calls(lines: list[dict], project: Path) -> list[str]:
             if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir()]
 
 
-def first_date(lines: list[dict]) -> str | None:
-    """The UTC date (the first 10 characters) of the first timestamp that starts with one."""
+def first_time(lines: list[dict]) -> tuple[str, datetime] | None:
+    """The date (the first 10 characters) and the instant of the first timestamp that reads as an ISO 8601 date-time;
+    one without a zone is UTC."""
     for line in lines:
         stamp = line.get("timestamp")
-        if isinstance(stamp, str) and DATE.fullmatch(stamp[:10]):
-            return stamp[:10]
+        if not (isinstance(stamp, str) and DATE.fullmatch(stamp[:10])):
+            continue
+        try:
+            moment = datetime.fromisoformat(stamp)
+        except ValueError:
+            continue
+        return stamp[:10], moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
     return None
 
 
@@ -158,6 +165,23 @@ def skill_hash(skill_dir: Path) -> str:
     return digest.hexdigest()
 
 
+def changed_after(project: Path, skill: str, moment: datetime, timeout: float) -> str | None:
+    """What of the skill changed after ``moment``, or None: the first file or folder of the skill folder (the folder
+    itself first, so an added or deleted file shows) modified later, as a path relative to the project; else the last
+    commit touching the folder when it was committed later. Then the files read now are not the version that ran."""
+    skill_dir = project / ".claude" / "skills" / skill
+    limit = moment.timestamp()
+    for item in [skill_dir, *sorted(skill_dir.rglob("*"))]:
+        if item.lstat().st_mtime > limit:
+            return item.relative_to(project).as_posix()
+    last = git_out(project, "log", "-1", "--format=%H %ct", "--", str(skill_dir), timeout=timeout)
+    if last:
+        commit, seconds = last.split()
+        if int(seconds) > limit:
+            return f"commit {commit}"
+    return None
+
+
 def skill_stamp(project: Path, skill: str, timeout: float) -> dict:
     """Which version of the skill ran: the project's HEAD, whether the skill's files differ from it, and their hash."""
     skill_dir = project / ".claude" / "skills" / skill
@@ -185,8 +209,8 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
     return runs_dir / candidates[-1]
 
 
-def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
-    """The skill, session id and date of the run; ValueError says what the transcript lacks, or that it calls more than
+def identity(lines: list[dict], project: Path) -> tuple[str, str, str, datetime]:
+    """The skill, session id, date and start instant of the run; ValueError says what the transcript lacks, or that it calls more than
     one skill (one record is one execution of one skill).
 
     Each becomes a part of a folder name, so each is checked here: none can hold a separator.
@@ -194,23 +218,26 @@ def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
     calls = skill_calls(lines, project)
     if len(calls) > 1:
         raise ValueError(f"calls more than one skill: {', '.join(calls)}")
-    skill, session_id, date = calls[0] if calls else None, session_of(lines), first_date(lines)
-    for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (date, "a dated line")):
+    skill, session_id, start = calls[0] if calls else None, session_of(lines), first_time(lines)
+    for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (start, "a dated line")):
         if value is None:
             raise ValueError(f"has no {what}")
-    return skill, session_id, date
+    return skill, session_id, *start
 
 
 def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None,
                  git_timeout: float = GIT_TIMEOUT, skill_owner: Path | None = None) -> Path:
     """Write the record of the run; ValueError says why it is refused, and then nothing is written."""
-    skill, session_id, date = identity(lines, project)
+    skill, session_id, date, moment = identity(lines, project)
     root = git_root(project, git_timeout)
     if root is None:
         raise ValueError("the project is not in a Git repository")
     owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
     if skill_owner is not None and owner is None:
         raise ValueError("the --skill-owner folder is not in a Git repository")
+    changed = changed_after(project, skill, moment, git_timeout)
+    if changed is not None:
+        raise ValueError(f"{changed} changed after the run: capture a run before editing its skill")
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
             "repository_root": None, "repository_key": repository_key(root), "skill_owner_root": None,
