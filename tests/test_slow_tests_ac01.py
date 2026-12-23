@@ -20,6 +20,19 @@ class SlowestFirst(Case):
         self.assertGreaterEqual(lines[0][0], 0.60)
         self.assertGreaterEqual(lines[1][0], 0.30)
 
+    def test_import_time_output_stays_off_stdout(self):
+        """@ac(WF-169:AC-01) A module that prints while discovery imports it adds nothing to stdout (WF-169 FU-3)."""
+        folder = self.folder(test_a="pass")
+        (folder / "test_noisy.py").write_text(
+            'print("noise at import")\nimport unittest\n\n\nclass Noisy(unittest.TestCase):\n'
+            '    def test_n(self):\n        pass\n')
+        done = self.run_script("--start-dir", str(folder))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("noise", done.stdout)
+        self.assertIn("noise at import", done.stderr)
+        self.assertEqual(sorted(tid for _, tid in self.timing_lines(done.stdout)),
+                         [test_id("test_a"), "test_noisy.Noisy.test_n"])
+
 
 if __name__ == "__main__":
     unittest.main()
