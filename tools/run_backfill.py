@@ -47,9 +47,10 @@ class Refused(Exception):
 
 
 def sections(text: str) -> tuple:
-    """The header lines (before the first ``## ``), then ``(heading line, body lines)`` per ``## `` heading."""
+    """The header lines (before the first ``## ``), then ``(heading line, body lines)`` per ``## `` heading; a CRLF
+    line end counts as a line end."""
     header, found = [], []
-    for line in text.split("\n"):
+    for line in re.split(r"\r?\n", text):
         if line.startswith("## "):
             found.append((line, []))
         elif found:

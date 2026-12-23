@@ -39,6 +39,15 @@ class LogImport(Case):
             if path.is_file():
                 self.assertNotIn(b"Preamble", path.read_bytes(), path)
 
+    def test_a_log_with_crlf_line_ends_imports_the_same_records(self):
+        """@ac(WF-167:AC-02) (review F-04)"""
+        printed = self.run_ok("log", self.log_file(LOG.replace("\n", "\r\n")), "--project", "pilot")
+        alpha, beta = self.runs / "2026-03-01-alpha-pilot", self.runs / "2026-03-02-beta-pilot"
+        self.assertEqual(printed, [alpha, beta])
+        self.assertEqual(self.meta(alpha)["what"], "first try, again")
+        self.assertEqual(self.feedback(alpha), [("FB-01", "note", [], b"The plan was clear.")])
+        self.assertEqual(self.feedback(beta), [("FB-01", "note", [], b"Slow, again.")])
+
 
 if __name__ == "__main__":
     unittest.main()
