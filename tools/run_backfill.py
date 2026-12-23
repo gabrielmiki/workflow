@@ -2,11 +2,15 @@
 """Import the feedback of runs made before run capture existed into run records (WF-167, issue #161).
 
     python3 tools/run_backfill.py notes <file> --project <name> [--runs-dir private/runs] [--img <file>]...
+    python3 tools/run_backfill.py log <file> --project <name> [--runs-dir private/runs]
 
 ``notes`` takes one ``<skill>-run-notes.md``: its header (the lines before the first ``## ``) holds the session id and
 the run's date; the body of its ``## 0. My feedback`` section becomes one ``note`` item and the file is kept byte for
 byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>/``, as ``tools/run_capture.py``
 names it; the identity fields a backfill cannot know are null, never guessed.
+
+``log`` takes a feedback log: each ``## <skill>, <what> (YYYY-MM-DD)`` section is one record (no session id, no
+``notes.md``), each of its paragraphs one item. Text before the first heading is not imported.
 
 Every item is written by ``tools/run_feedback.py`` itself, so there is one writer. Records are built in a staging
 folder under ``--runs-dir`` and renamed into place at the end. Exit 0 prints one record folder per line; a refusal
@@ -28,6 +32,7 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NOTES_NAME = re.compile(r"(.+)-run-notes\.md")
 SESSION = re.compile(r"Session id of the original run[^A-Za-z0-9_\n-]*([A-Za-z0-9_-]+)")
 FEEDBACK_HEADING = "## 0. My feedback"
+HEADING = re.compile(r"## (?P<skill>[^,]+), (?P<what>.*) \((?P<date>\d{4}-\d{2}-\d{2})\)")
 # The run_capture.py keys a backfill cannot know; tests/run_backfill_support.py checks the set against write_record.
 IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "input_tokens", "output_tokens", "commit",
             "dirty", "skill_hash", "variant_branch", "variant_commit")
@@ -59,6 +64,18 @@ def trimmed(lines: list) -> str:
     return "\n".join(lines)
 
 
+def paragraphs(lines: list) -> list:
+    """The blocks between blank lines, each joined verbatim."""
+    found, block = [], []
+    for line in lines + [""]:
+        if line.strip():
+            block.append(line)
+        elif block:
+            found.append("\n".join(block))
+            block = []
+    return found
+
+
 def meta(session_id, skill: str, project: str, date: str, what, source: str) -> dict:
     return {"session_id": session_id, "skill": skill, "project": project, "date": date, **dict.fromkeys(IDENTITY),
             "what": what, "source": source}
@@ -75,6 +92,17 @@ def parse_notes(path: Path, text: str) -> dict:
     feedback = next((trimmed(body) for heading, body in found if heading.startswith(FEEDBACK_HEADING)), "")
     return {"skill": name.group(1), "session": session and session.group(1), "date": date and date.group(0),
             "feedback": feedback}
+
+
+def parse_log(text: str) -> list:
+    """One ``(skill, what, date, paragraphs)`` per section."""
+    records = []
+    for heading, body in sections(text)[1]:
+        shape = HEADING.fullmatch(heading)
+        if not shape:
+            raise Refused(f"a heading is not shaped `<skill>, <what> (YYYY-MM-DD)`: {heading}")
+        records.append((shape["skill"], shape["what"], shape["date"], paragraphs(body)))
+    return records
 
 
 def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> None:
@@ -120,18 +148,31 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
     return build(runs_dir, [record])[0]
 
 
+def import_log(path: Path, project: str, runs_dir: Path) -> list:
+    records = []
+    for skill, what, date, texts in parse_log(path.read_bytes().decode("utf-8")):
+        records.append({"name": f"{date}-{skill}-{project}", "meta": meta(None, skill, project, date, what, "log"),
+                        "items": [("note", text, []) for text in texts]})
+    return build(runs_dir, records)
+
+
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     notes = commands.add_parser("notes", help="one <skill>-run-notes.md")
     notes.add_argument("file")
     notes.add_argument("--img", action="append", default=[], help="an image for the feedback item (repeatable)")
-    for command in (notes,):
+    log = commands.add_parser("log", help="a feedback log, one section per run")
+    log.add_argument("file")
+    for command in (notes, log):
         command.add_argument("--project", required=True)
         command.add_argument("--runs-dir", default="private/runs")
     args = parser.parse_args(argv)
     try:
-        placed = [import_notes(Path(args.file), args.project, Path(args.runs_dir), args.img)]
+        if args.command == "notes":
+            placed = [import_notes(Path(args.file), args.project, Path(args.runs_dir), args.img)]
+        else:
+            placed = import_log(Path(args.file), args.project, Path(args.runs_dir))
     except (Refused, OSError, UnicodeDecodeError) as error:
         print(f"run_backfill: {args.file}: {error}", file=sys.stderr)
         return 2
