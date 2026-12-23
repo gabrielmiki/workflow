@@ -32,9 +32,20 @@ class TimingResult(unittest.TestResult):
         super().stopTest(test)
 
 
+def positive(text: str) -> int:
+    """An integer of at least 1, for ``--top``; argparse turns the refusal into exit 2 before any test runs."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an integer: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1: {value}")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="List the slowest tests of a unittest suite.")
-    parser.add_argument("--top", type=int, default=20, help="how many tests to list (default 20)")
+    parser.add_argument("--top", type=positive, default=20, help="how many tests to list (default 20)")
     parser.add_argument("--start-dir", default="tests", help="the folder to discover tests in (default tests)")
     args = parser.parse_args(argv)
 
