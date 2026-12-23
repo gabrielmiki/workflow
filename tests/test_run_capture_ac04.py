@@ -1,4 +1,4 @@
-"""WF-163 AC-04: one record per session."""
+"""WF-163 AC-04: one record per session (a repeat capture is refused: WF-170 AC-06)."""
 
 import unittest
 
@@ -11,23 +11,6 @@ class OneRecord(Case):
     def lines(self, sid="s-1", extra=()):
         return [command(SKILL, sid=sid), said("an answer", sid=sid), assistant({"input_tokens": 3, "output_tokens": 1}, sid=sid),
                 *extra]
-
-    def test_capturing_the_same_transcript_twice_leaves_one_identical_folder(self):
-        """@ac(WF-163:AC-04)"""
-        t = self.transcript(self.lines())
-        first = self.capture_ok(t)
-        before = {n: (first / n).read_bytes() for n in ("meta.json", "run.md")}
-        second = self.capture_ok(t)
-        self.assertEqual(second.name, first.name)
-        self.assertEqual(second.name, BASE)
-        self.assertEqual({n: (second / n).read_bytes() for n in before}, before)
-
-    def test_the_same_session_with_more_lines_keeps_one_folder_with_the_later_content(self):
-        """@ac(WF-163:AC-04)"""
-        self.capture_ok(self.transcript(self.lines()))
-        later = self.transcript(self.lines(extra=[said("a later answer")]))
-        folder = self.capture_ok(later)
-        self.assertIn("a later answer", self.run_md(folder))
 
     def test_another_session_the_same_day_gets_its_own_folder_and_leaves_the_first(self):
         """@ac(WF-163:AC-04)"""

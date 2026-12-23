@@ -3,7 +3,8 @@
 
     python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs]
 
-The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. Stdlib only.
+The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. The project must be in a Git repository: its
+top level and a key that tells clones apart go in ``meta.json`` (WF-170). Stdlib only.
 """
 
 import argparse
@@ -140,6 +141,17 @@ def git_out(cwd: Path, *args: str, timeout: float) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def git_root(path: Path, timeout: float) -> Path | None:
+    """The canonical top level of the Git repository holding ``path``, or None when it is in none."""
+    top = git_out(path, "rev-parse", "--show-toplevel", timeout=timeout) if path.is_dir() else None
+    return Path(top).resolve() if top else None
+
+
+def repository_key(root: Path) -> str:
+    """``<basename, other characters as "-">-<16 hex of sha256 of the root>``: clones of one name get different keys."""
+    return re.sub(r"[^A-Za-z0-9._-]", "-", root.name) + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
+
+
 def skill_hash(skill_dir: Path) -> str:
     """sha256 over the files of the skill folder sorted by relative path, each as ``path NUL bytes NUL``."""
     digest = hashlib.sha256()
@@ -190,8 +202,12 @@ def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
 def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None,
                  git_timeout: float = GIT_TIMEOUT) -> Path:
     skill, session_id, date = identity(lines, project)
+    root = git_root(project, git_timeout)
+    if root is None:
+        raise ValueError("the project is not in a Git repository")
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
+            "repository_root": str(root), "repository_key": repository_key(root),
             "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill, git_timeout),
             **variant_stamp(variant_from, git_timeout)}
     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
@@ -216,12 +232,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     project = args.project.resolve()
     try:
-        identity(lines, project)
+        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout)
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
         return 2
-    try:
-        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout)
     except subprocess.TimeoutExpired as error:
         print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
         return 2

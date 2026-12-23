@@ -1,4 +1,4 @@
-"""Shared by the WF-163 tests (tools/run_capture.py): made-up transcripts, a scratch project, a temp git repo.
+"""Shared by the WF-163 and WF-170 tests (tools/run_capture.py): made-up transcripts, a scratch project in a git repo.
 
 Not a test module (``unittest discover`` collects only ``test*.py``). The script is run as a subprocess, so the
 tests see only what a user sees: the exit code, stderr and the record folder. Names and paths here are made up:
@@ -13,11 +13,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "tools" / "run_capture.py"
 SKILL = "project-vision"
+# Earlier than every fixture timestamp (2026-03-04T23:30:00Z): a fixture dated here was not "changed after the run".
+BEFORE = "2026-03-01T00:00:00Z"
+BEFORE_EPOCH = datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp()
+T_EPOCH = datetime(2026, 3, 4, 23, 30, tzinfo=timezone.utc).timestamp()  # the default timestamp of ``command``
 
 # What would send git to another repository (a git hook or `git -c` sets some of these), or change what it reports.
 ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -55,18 +60,32 @@ def git(cwd, *args, env=None) -> str:
     return out.stdout.strip()
 
 
+def set_back(path: Path, when: float = BEFORE_EPOCH) -> None:
+    """``path`` and every file and folder under it modified at ``when`` (as ``cp -p`` leaves a copy)."""
+    for item in [path, *path.rglob("*")]:
+        os.utime(item, (when, when), follow_symlinks=False)
+
+
+def skill_folder(project: Path, name: str = SKILL) -> Path:
+    """``project/.claude/skills/<name>/`` with two made-up files."""
+    folder = project / ".claude" / "skills" / name
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("# made-up skill\n")
+    (folder / "notes.md").write_text("more\n")
+    return folder
+
+
 class Case(unittest.TestCase):
     """A scratch folder with a project holding ``.claude/skills/project-vision/``, a runs dir that does not exist
-    yet, and an environment in which git ignores the user's own configuration and stops above the scratch folder."""
+    yet, and an environment in which git ignores the user's own configuration and stops above the scratch folder.
+
+    The project is a git repository whose one commit, and its skill's files and folders, are dated ``BEFORE``."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="wf163-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.project = self.tmp / "work" / "pdemo"
-        self.skill_dir = self.project / ".claude" / "skills" / SKILL
-        self.skill_dir.mkdir(parents=True)
-        (self.skill_dir / "SKILL.md").write_text("# made-up skill\n")
-        (self.skill_dir / "notes.md").write_text("more\n")
+        self.skill_dir = skill_folder(self.project)
         self.runs = self.tmp / "runs"
         empty = self.tmp / "gitconfig"
         empty.write_text("")
@@ -76,31 +95,34 @@ class Case(unittest.TestCase):
                     "GIT_CEILING_DIRECTORIES": str(self.tmp), "HOME": str(self.tmp / "home-elsewhere"),
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.first_commit = self.init_repo(self.project)
+        set_back(self.skill_dir)
 
     def transcript(self, lines: list, name: str = "t.jsonl") -> Path:
         path = self.tmp / name
         path.write_text("".join(json.dumps(line) + "\n" if isinstance(line, dict) else line + "\n" for line in lines))
         return path
 
-    def capture(self, transcript, *extra, tz: str | None = None, runs: Path | None = None):
+    def capture(self, transcript, *extra, tz: str | None = None, runs: Path | None = None, project: Path | None = None):
         env = dict(self.env)
         if tz:
             env["TZ"] = tz
-        argv = [sys.executable, str(SCRIPT), str(transcript), "--project", str(self.project),
+        argv = [sys.executable, str(SCRIPT), str(transcript), "--project", str(project or self.project),
                 "--runs-dir", str(runs or self.runs), *extra]
         return subprocess.run(argv, env=env, capture_output=True, text=True)
 
-    def capture_ok(self, transcript, *extra, **kw) -> Path:
+    def capture_ok(self, transcript, *extra, runs: Path | None = None, **kw) -> Path:
         """Run it, require exit 0 and exactly one record folder; return that folder."""
-        done = self.capture(transcript, *extra, **kw)
+        done = self.capture(transcript, *extra, runs=runs, **kw)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return self.only_record()
+        return self.only_record(runs)
 
-    def folders(self) -> list[Path]:
-        return sorted(p for p in self.runs.iterdir() if p.is_dir()) if self.runs.is_dir() else []
+    def folders(self, runs: Path | None = None) -> list[Path]:
+        runs = runs or self.runs
+        return sorted(p for p in runs.iterdir() if p.is_dir()) if runs.is_dir() else []
 
-    def only_record(self) -> Path:
-        found = self.folders()
+    def only_record(self, runs: Path | None = None) -> Path:
+        found = self.folders(runs)
         self.assertEqual(len(found), 1, f"records: {[p.name for p in found]}")
         return found[0]
 
@@ -110,12 +132,25 @@ class Case(unittest.TestCase):
     def run_md(self, folder: Path) -> str:
         return (folder / "run.md").read_text()
 
-    def init_repo(self, path: Path, branch: str = "main") -> str:
-        """A repository at ``path`` with everything committed; returns its HEAD."""
+    def init_repo(self, path: Path, branch: str = "main", date: str = BEFORE) -> str:
+        """A repository at ``path`` with everything committed at ``date``; returns its HEAD."""
         git(path, "init", "-q", "-b", branch, env=self.env)
-        git(path, "add", "-A", env=self.env)
-        git(path, "commit", "-q", "-m", "first", env=self.env)
+        return self.commit_all(path, "first", date)
+
+    def commit_all(self, path: Path, message: str, date: str = BEFORE) -> str:
+        """Commit everything under ``path``, authored and committed at ``date``; returns the new HEAD."""
+        dated = {**self.env, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+        git(path, "add", "-A", env=dated)
+        git(path, "commit", "-q", "-m", message, env=dated)
         return git(path, "rev-parse", "HEAD", env=self.env)
+
+    def repo_at(self, path: Path) -> Path:
+        """A second repository at ``path`` holding the skill folder, committed and set back like the project's."""
+        path.mkdir(parents=True)
+        folder = skill_folder(path)
+        self.init_repo(path)
+        set_back(folder)
+        return path
 
     def head(self, path: Path) -> str:
         return git(path, "rev-parse", "HEAD", env=self.env)
