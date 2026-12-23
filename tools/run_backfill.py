@@ -176,7 +176,8 @@ def build(runs_dir: Path, records: list) -> list:
             if record.get("notes") is not None:
                 (folder / "notes.md").write_bytes(record["notes"])
             for tag, text, images in record["items"]:
-                write_item(stage, record["name"], tag, text, images)
+                if text.strip():  # the writer's own rule: no item for an empty text, and the record still stands
+                    write_item(stage, record["name"], tag, text, images)
         for record in records:
             target = runs_dir / record["name"]
             # Another writer may have taken the name since check_free: the records already placed stay
