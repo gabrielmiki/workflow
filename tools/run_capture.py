@@ -22,7 +22,7 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
 HOME = re.compile(r"/(?:Users|home)/[^/\s]+")  # by pattern, so the result does not depend on the machine that runs it
-HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/\s]+$")  # a path that is a home folder: its basename is its owner's name
+HOME_FOLDER = re.compile(r"/(?:Users|home)/[^/]+$")  # a path that is a home folder: its basename (spaces too) is its owner's name
 
 
 def read_transcript(path: Path) -> list[dict]:

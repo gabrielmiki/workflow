@@ -86,6 +86,19 @@ class Private(Case):
         self.assertEqual([name for name in names_in(folder) if "carol" in name], [])
         self.assertRegex(meta.get("repository_key") or "", r"^home-[0-9a-f]{16}$")
 
+    def test_a_home_folder_named_with_a_space_names_no_owner_outside_the_roots(self):
+        """@ac(WF-170:AC-02)"""
+        home = self.repo_at(self.tmp / "Users" / "dan smith")
+        folder = self.capture_ok(self.t, project=home, runs=self.tmp / "runs-space")
+        meta = self.meta(folder)
+        self.assertEqual(meta.get("repository_root"), str(home))
+        self.assertEqual(meta.get("project"), "home")
+        rest = json.dumps({key: value for key, value in meta.items() if key not in VERBATIM})
+        for part in ("dan", "smith"):
+            self.assertNotIn(part, rest)
+            self.assertEqual([name for name in names_in(folder) if part in name], [])
+        self.assertRegex(meta.get("repository_key") or "", r"^home-[0-9a-f]{16}$")
+
 
 if __name__ == "__main__":
     unittest.main()
