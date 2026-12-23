@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 549d419..5fca2fa 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -102,7 +102,7 @@ def fenced(text: str) -> str:
+ 
+ def render_run(lines: list[dict], skill: str, project: Path) -> str:
+     parts = [f"# /{skill}"]
+-    parts += [fenced(message) for message in author_messages(lines)]
++    parts += [fenced(message) for message in reversed(author_messages(lines))]
+     paths = written_paths(lines, project)
+     if paths:
+         parts.append("## Files written\n" + "\n".join(f"- {path}" for path in paths))

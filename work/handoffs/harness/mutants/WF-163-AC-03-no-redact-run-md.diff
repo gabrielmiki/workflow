@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 549d419..c91272d 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -164,7 +164,7 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
+     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
+     folder.mkdir(parents=True, exist_ok=True)
+     (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
+-    (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
++    (folder / "run.md").write_text(render_run(lines, skill, project), encoding="utf-8")
+     return folder
+ 
+ 
