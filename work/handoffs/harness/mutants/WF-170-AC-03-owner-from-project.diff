@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -250,7 +250,7 @@
+     root = git_root(project, git_timeout)
+     if root is None:
+         raise ValueError("the project is not in a Git repository")
+-    owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
++    owner = None if skill_owner is None else git_root(project, git_timeout)
+     if skill_owner is not None and owner is None:
+         raise ValueError("the --skill-owner folder is not in a Git repository")
+     captured = already_captured(runs_dir, session_id)

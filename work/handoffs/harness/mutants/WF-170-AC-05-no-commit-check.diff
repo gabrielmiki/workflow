@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -183,7 +183,7 @@
+     last = git_out(project, "log", "-1", "--format=%H %ct", "--", str(skill_dir), timeout=timeout)
+     if last:
+         commit, seconds = last.split()
+-        if int(seconds) > limit:
++        if False:
+             return f"commit {commit}"
+     return None
+ 

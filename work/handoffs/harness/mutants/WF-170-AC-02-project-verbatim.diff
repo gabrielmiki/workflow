@@ -1,0 +1,11 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -267,6 +267,7 @@
+     # The two roots are the record's identity and stay verbatim, in meta.json only; every other field is redacted.
+     meta = {key: redact(value) if isinstance(value, str) else value for key, value in meta.items()}
+     meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
++    meta["project"] = str(root)
+     folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
+     folder.mkdir(parents=True, exist_ok=True)
+     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

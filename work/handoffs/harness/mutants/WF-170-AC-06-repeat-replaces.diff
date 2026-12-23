@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -253,7 +253,7 @@
+     owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
+     if skill_owner is not None and owner is None:
+         raise ValueError("the --skill-owner folder is not in a Git repository")
+-    captured = already_captured(runs_dir, session_id)
++    captured = None
+     if captured is not None:
+         raise ValueError(f"session {session_id} is already captured in {captured}: a run is captured once")
+     changed = changed_after(project, skill, moment, git_timeout)

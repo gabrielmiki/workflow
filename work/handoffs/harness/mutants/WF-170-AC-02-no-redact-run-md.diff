@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -270,7 +270,7 @@
+     folder = record_folder(runs_dir, f"{date}-{skill}-{public_name(project)}", session_id)
+     folder.mkdir(parents=True, exist_ok=True)
+     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+-    (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
++    (folder / "run.md").write_text(render_run(lines, skill, project), encoding="utf-8")
+     return folder
+ 
+ 

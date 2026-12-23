@@ -1,0 +1,12 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -234,7 +234,7 @@
+     Each becomes a part of a folder name, so each is checked here: none can hold a separator.
+     """
+     calls = skill_calls(lines, project)
+-    if len(calls) > 1:
++    if False:
+         raise ValueError(f"calls more than one skill: {', '.join(calls)}")
+     skill, session_id, start = calls[0] if calls else None, session_of(lines), first_time(lines)
+     for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (start, "a dated line")):
