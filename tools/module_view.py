@@ -49,8 +49,9 @@ REPO_TREE: list[tuple[str, str]] = [
                   "`AGENTS.md`, `CLAUDE.md`, `docs/adr/` and `work/`."),
     ("tools/", "This repository's own tools: `module_view.py` checks the layers and generates "
                "the module view and this file; `run_capture.py` turns a session transcript into a run record, "
-               "`run_feedback.py` saves a piece of feedback into one, and `slow_tests.py` lists the slowest tests "
-               "of a suite."),
+               "`run_feedback.py` saves a piece of feedback into one, `run_drafts.py` turns its test ideas into "
+               "draft eval cases, `run_backfill.py` imports older runs' feedback into run records, and "
+               "`slow_tests.py` lists the slowest tests of a suite."),
     ("tests/", "This repository's tests: the installer, `module_view` and the benchmark. The "
                "harness's own tests are installed, in `template/.harness/tests/`."),
     ("bench/", "The benchmark of harness versions (ADR-0007, #91), outside the installed template: "
