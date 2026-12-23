@@ -51,12 +51,10 @@ def command_names(lines: list[dict]) -> list[str]:
     return names
 
 
-def find_skill(lines: list[dict], project: Path) -> str | None:
-    """The first command that is a skill of the project (it has a folder under ``.claude/skills/``)."""
-    for name in command_names(lines):
-        if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir():
-            return name
-    return None
+def skill_calls(lines: list[dict], project: Path) -> list[str]:
+    """The typed commands that are skills of the project (each has a folder under ``.claude/skills/``), in order."""
+    return [name for name in command_names(lines)
+            if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir()]
 
 
 def first_date(lines: list[dict]) -> str | None:
@@ -188,11 +186,15 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
 
 
 def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
-    """The skill, session id and date of the run; ValueError says what the transcript lacks.
+    """The skill, session id and date of the run; ValueError says what the transcript lacks, or that it calls more than
+    one skill (one record is one execution of one skill).
 
     Each becomes a part of a folder name, so each is checked here: none can hold a separator.
     """
-    skill, session_id, date = find_skill(lines, project), session_of(lines), first_date(lines)
+    calls = skill_calls(lines, project)
+    if len(calls) > 1:
+        raise ValueError(f"calls more than one skill: {', '.join(calls)}")
+    skill, session_id, date = calls[0] if calls else None, session_of(lines), first_date(lines)
     for value, what in ((skill, "a call of a skill of the project"), (session_id, "a session id"), (date, "a dated line")):
         if value is None:
             raise ValueError(f"has no {what}")
