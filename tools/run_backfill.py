@@ -91,8 +91,8 @@ def meta(session_id, skill: str, project: str, date: str, what, source: str) -> 
 
 def parse_notes(path: Path, text: str) -> dict:
     name = NOTES_NAME.fullmatch(path.name)
-    if not name:
-        raise Refused("the file name is not <skill>-run-notes.md")
+    if not name or not SAFE_NAME.fullmatch(name.group(1)):
+        raise Refused("the file name is not <skill>-run-notes.md, with <skill> one safe name")
     header, found = sections(text)
     head = "\n".join(header)
     session = SESSION.search(head)
@@ -192,7 +192,10 @@ def build(runs_dir: Path, records: list) -> list:
     finally:
         shutil.rmtree(stage, ignore_errors=True)
         if created and not placed:
-            shutil.rmtree(runs_dir, ignore_errors=True)
+            try:
+                runs_dir.rmdir()  # only while empty: never what another writer put there meanwhile
+            except OSError:
+                pass
     return placed
 
 
@@ -208,7 +211,9 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
         raise Refused("--img needs the feedback section, which is absent or empty")
     if (holder := captured(runs_dir, notes["session"])) is not None:
         raise Refused(f"session {notes['session']} is already in {holder.name}")
-    name = f"{notes['date']}-{notes['skill']}-{project}"
+    record = {"name": f"{notes['date']}-{notes['skill']}-{project}", "notes": data,
+              "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes")}
+    check_free(runs_dir, [record])
     found = []
     for image in images:
         if not Path(image).is_file():
@@ -216,10 +221,7 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
             warn(path, f"no image {image}, skipped")
             continue
         found.append(image)
-    items = [("note", notes["feedback"], found)]
-    record = {"name": name, "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes"),
-              "notes": data, "items": items}
-    check_free(runs_dir, [record])
+    record["items"] = [("note", notes["feedback"], found)]
     return build(runs_dir, [record])[0]
 
 
