@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn one Claude Code session transcript into a run record (WF-163, FR-EXP-01).
 
-    python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs]
+    python3 tools/run_capture.py <transcript.jsonl> --project <dir> [--runs-dir private/runs] [--skill-owner <dir>]
 
 The record folder is ``<runs-dir>/<YYYY-MM-DD>-<skill>-<project name>/``. The project must be in a Git repository: its
 top level and a key that tells clones apart go in ``meta.json`` (WF-170). Stdlib only.
@@ -200,19 +200,26 @@ def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:
 
 
 def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from: Path | None = None,
-                 git_timeout: float = GIT_TIMEOUT) -> Path:
+                 git_timeout: float = GIT_TIMEOUT, skill_owner: Path | None = None) -> Path:
+    """Write the record of the run; ValueError says why it is refused, and then nothing is written."""
     skill, session_id, date = identity(lines, project)
     root = git_root(project, git_timeout)
     if root is None:
         raise ValueError("the project is not in a Git repository")
+    owner = None if skill_owner is None else git_root(skill_owner, git_timeout)
+    if skill_owner is not None and owner is None:
+        raise ValueError("the --skill-owner folder is not in a Git repository")
     input_tokens, output_tokens = tokens(lines)
     meta = {"session_id": session_id, "skill": skill, "project": project.name, "date": date,
-            "repository_root": str(root), "repository_key": repository_key(root),
+            "repository_root": None, "repository_key": repository_key(root), "skill_owner_root": None,
             "input_tokens": input_tokens, "output_tokens": output_tokens, **skill_stamp(project, skill, git_timeout),
             **variant_stamp(variant_from, git_timeout)}
+    # The two roots are the record's identity and stay verbatim, in meta.json only; every other field is redacted.
+    meta = json.loads(redact(json.dumps(meta)))
+    meta["repository_root"], meta["skill_owner_root"] = str(root), None if owner is None else str(owner)
     folder = record_folder(runs_dir, f"{date}-{skill}-{project.name}", session_id)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "meta.json").write_text(redact(json.dumps(meta, indent=2)) + "\n", encoding="utf-8")
+    (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (folder / "run.md").write_text(redact(render_run(lines, skill, project)), encoding="utf-8")
     return folder
 
@@ -222,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("transcript", type=Path)
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--runs-dir", type=Path, default=Path("private/runs"))
+    parser.add_argument("--skill-owner", type=Path, help="the repository that owns the skill: its top level goes in meta.json")
     parser.add_argument("--variant-from", type=Path, help="a workflow checkout: its branch and commit go in meta.json")
     parser.add_argument("--git-timeout", type=float, default=GIT_TIMEOUT, help="seconds a git call may take (default 30)")
     args = parser.parse_args(argv)
@@ -232,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     project = args.project.resolve()
     try:
-        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout)
+        folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout, args.skill_owner)
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
         return 2
