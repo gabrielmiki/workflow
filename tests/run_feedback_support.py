@@ -139,6 +139,10 @@ class Case(unittest.TestCase):
     """A scratch folder with a runs dir holding a record ``r1`` (a folder with ``meta.json``), and a folder of
     source images outside the runs dir."""
 
+    #: seconds one run of the script may take; the script waits for the run's lock without a timeout, so a lock
+    #: left held would otherwise hang the suite
+    TIMEOUT = 120
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="wf165-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -160,7 +164,7 @@ class Case(unittest.TestCase):
 
     def run_argv(self, argv: list) -> subprocess.CompletedProcess:
         """Run the script with exactly these arguments; stdout and stderr are bytes."""
-        return subprocess.run([sys.executable, str(SCRIPT), *argv], capture_output=True)
+        return subprocess.run([sys.executable, str(SCRIPT), *argv], capture_output=True, timeout=self.TIMEOUT)
 
     def argv(self, text: str, tag: str = "note", run: str = "r1", images=(), json_out: bool = True) -> list:
         opts = ["--tag", tag, "--run", run, "--runs-dir", str(self.runs)]
