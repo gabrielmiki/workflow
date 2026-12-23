@@ -163,9 +163,23 @@ def captured(runs_dir: Path, session: str):
     return None
 
 
+def take_back(placed: list, stage: Path) -> str:
+    """Move the records a refused import already placed back into its stage, last first, so the refusal writes
+    nothing; empties ``placed`` and returns the stderr note on any it could not move."""
+    left = []
+    while placed:
+        target = placed.pop()
+        try:
+            os.rename(target, stage / target.name)
+        except OSError:
+            left.append(target.name)
+    return f" (left in place: {', '.join(left)})" if left else ""
+
+
 def build(runs_dir: Path, records: list) -> list:
     """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders.
-    A refusal removes the stage, and every folder of ``runs_dir`` this call created when it placed nothing."""
+    A refusal takes back the records already placed (``take_back``), removes the stage, and removes every folder of
+    ``runs_dir`` this call created. Only a crash between two renames leaves the earlier records."""
     created, missing = [], runs_dir
     while not missing.exists():
         created.append(missing)
@@ -183,17 +197,19 @@ def build(runs_dir: Path, records: list) -> list:
             for tag, text, images in record["items"]:
                 if text.strip():  # the writer's own rule: no item for an empty text, and the record still stands
                     write_item(stage, record["name"], tag, text, images)
-        for record in records:
-            target = runs_dir / record["name"]
-            # Another writer may have taken the name since check_free: the records already placed stay
-            already = f" (already placed: {', '.join(p.name for p in placed) or 'none'})"
-            if target.exists():
-                raise Refused(f"{record['name']} was taken during the import{already}")
-            try:
-                os.rename(stage / record["name"], target)
-            except OSError as error:
-                raise Refused(f"could not place {record['name']}: {error.strerror}{already}") from None
-            placed.append(target)
+        try:
+            for record in records:
+                target = runs_dir / record["name"]
+                # Another writer may have taken the name since check_free
+                if target.exists():
+                    raise Refused(f"{record['name']} was taken during the import")
+                try:
+                    os.rename(stage / record["name"], target)
+                except OSError as error:
+                    raise Refused(f"could not place {record['name']}: {error.strerror}") from None
+                placed.append(target)
+        except Refused as refused:
+            raise Refused(f"{refused}{take_back(placed, stage)}") from None
     finally:
         shutil.rmtree(stage, ignore_errors=True)
         for folder in created if not placed else ():

@@ -118,7 +118,7 @@ class Refusals(Case):
                 mine = captured(self.runs, session)
                 self.assertEqual(mine and mine.name, capture.already_captured(self.runs, session))
 
-    def test_an_empty_target_made_before_its_rename_is_refused_naming_the_placed_records(self):
+    def test_an_empty_target_made_before_its_rename_is_refused_and_the_placed_records_taken_back(self):
         """@ac(WF-167:AC-05)"""
         module = self.load()
         real = module.write_item
@@ -132,9 +132,10 @@ class Refusals(Case):
         module.write_item = write_item
         with self.assertRaises(module.Refused) as caught:
             module.import_log(self.log_file(GOOD_LOG), "pilot", self.runs)
-        self.assertIn("2026-03-01-alpha-pilot", str(caught.exception))
-        self.assertEqual(self.records(), ["2026-03-01-alpha-pilot", second.name])
+        self.assertIn(f"{second.name} was taken during the import", str(caught.exception))
+        self.assertEqual(self.records(), [second.name], "a placed record of the refused import stayed (review F-02)")
         self.assertEqual(list(second.iterdir()), [], "the other writer's folder was replaced")
+        self.assertEqual([p.name for p in self.runs.iterdir()], [second.name], "the stage was left behind")
 
     def test_a_writer_refusal_removes_the_stage(self):
         """@ac(WF-167:AC-05)"""
@@ -144,7 +145,7 @@ class Refusals(Case):
         self.refused(done, source, "bad.png")
         self.assertEqual(self.tree(), before, "the runs dir changed")
 
-    def test_a_target_taken_during_the_renames_is_refused_naming_the_placed_records(self):
+    def test_a_target_taken_during_the_renames_is_refused_and_the_placed_records_taken_back(self):
         """@ac(WF-167:AC-05)"""
         module = self.load()
         real = module.os.rename
@@ -162,8 +163,8 @@ class Refusals(Case):
                 module.import_log(self.log_file(GOOD_LOG), "pilot", self.runs)
         finally:
             module.os.rename = real
-        self.assertIn("2026-03-01-alpha-pilot", str(caught.exception))
-        self.assertEqual(self.records(), ["2026-03-01-alpha-pilot", "2026-03-02-beta-pilot"])
+        self.assertIn("could not place 2026-03-02-beta-pilot", str(caught.exception))
+        self.assertEqual(self.records(), ["2026-03-02-beta-pilot"], "a placed record of the refused import stayed")
         self.assertEqual(self.meta(self.runs / "2026-03-02-beta-pilot")["session_id"], "made-up-other")
 
 
