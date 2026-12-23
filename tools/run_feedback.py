@@ -23,6 +23,7 @@ under an exclusive ``flock`` on the run folder, from reading the next id to the 
 
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -201,6 +202,7 @@ def validate(args: argparse.Namespace, text: str) -> tuple:
 def save(folder: Path, tag: str, text: str, sources: list) -> dict:
     fd = os.open(folder, os.O_RDONLY)
     try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         feedback = folder / "feedback.md"
         old = feedback.read_bytes() if feedback.exists() else b""
         item_id = next_id(old)
