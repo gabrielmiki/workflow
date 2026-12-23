@@ -10,7 +10,7 @@ byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>
 names it; the identity fields a backfill cannot know are null, never guessed.
 
 ``log`` takes a feedback log: each ``## <skill>, <what> (YYYY-MM-DD)`` section is one record (no session id, no
-``notes.md``), each of its paragraphs one item. Text before the first heading is not imported.
+``notes.md``), each of its paragraphs one item, tagged by how it starts (``STARTS``). Text before the first heading is not imported.
 
 Every item is written by ``tools/run_feedback.py`` itself, so there is one writer. Records are built in a staging
 folder under ``--runs-dir`` and renamed into place at the end. Exit 0 prints one record folder per line; a refusal
@@ -33,6 +33,9 @@ NOTES_NAME = re.compile(r"(.+)-run-notes\.md")
 SESSION = re.compile(r"Session id of the original run[^A-Za-z0-9_\n-]*([A-Za-z0-9_-]+)")
 FEEDBACK_HEADING = "## 0. My feedback"
 HEADING = re.compile(r"## (?P<skill>[^,]+), (?P<what>.*) \((?P<date>\d{4}-\d{2}-\d{2})\)")
+# A paragraph's tag: the first prefix it starts with (case-sensitive), else ``note``.
+STARTS = (("Liked:", "liked"), ("Found by the skill:", "liked"), ("Rough spots", "fault"), ("Faults seen", "fault"),
+          ("Test ideas:", "test-idea"), ("Request", "request"))
 # The run_capture.py keys a backfill cannot know; tests/run_backfill_support.py checks the set against write_record.
 IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "input_tokens", "output_tokens", "commit",
             "dirty", "skill_hash", "variant_branch", "variant_commit")
@@ -62,6 +65,10 @@ def trimmed(lines: list) -> str:
     while lines and not lines[-1].strip():
         lines = lines[:-1]
     return "\n".join(lines)
+
+
+def tag_for(paragraph: str) -> str:
+    return next((tag for prefix, tag in STARTS if paragraph.startswith(prefix)), "note")
 
 
 def paragraphs(lines: list) -> list:
@@ -152,7 +159,7 @@ def import_log(path: Path, project: str, runs_dir: Path) -> list:
     records = []
     for skill, what, date, texts in parse_log(path.read_bytes().decode("utf-8")):
         records.append({"name": f"{date}-{skill}-{project}", "meta": meta(None, skill, project, date, what, "log"),
-                        "items": [("note", text, []) for text in texts]})
+                        "items": [(tag_for(text), text, []) for text in texts]})
     return build(runs_dir, records)
 
 
