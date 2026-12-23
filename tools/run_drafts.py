@@ -145,7 +145,7 @@ def case_yaml(skill: str, run: str, item_id: str) -> str:
 
 def write_case(case: Path, skill: str, run: str, item_id: str, messages: list, text: str) -> None:
     (case / "case.yaml").write_text(case_yaml(skill, run, item_id), encoding="utf-8")
-    (case / "prompt.md").write_text("\n\n".join(messages) + "\n", encoding="utf-8")
+    (case / "prompt.md").write_bytes(("\n\n".join(messages) + "\n").encode("utf-8", "surrogateescape"))
     (case / "graders").mkdir()
     (case / "graders" / "01-from-feedback.md").write_bytes(text.encode("utf-8", "surrogateescape") + b"\n")
     (case / "files").mkdir()
@@ -195,7 +195,7 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
         tag, text = items[item_id]
         if tag != "test-idea":
             raise Refused(f"{item_id} of {run}: its tag {tag} is not test-idea")
-        messages = author_messages((folder / "run.md").read_text(encoding="utf-8"))
+        messages = author_messages((folder / "run.md").read_bytes().decode("utf-8", "surrogateescape"))
         case = evals_dir / f"{run}-{item_id}"
         try:
             os.mkdir(case)
