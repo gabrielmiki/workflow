@@ -129,6 +129,15 @@ def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> Non
         raise Refused(done.stderr.decode(errors="replace").strip() or f"run_feedback.py exited {done.returncode}")
 
 
+def unique_name(base: str, taken: set) -> str:
+    """``base``, or ``base-2``, ``base-3``... when an earlier record of the same import took it."""
+    name, n = base, 1
+    while name in taken:
+        n += 1
+        name = f"{base}-{n}"
+    return name
+
+
 def check_project(project: str) -> None:
     if not SAFE_NAME.fullmatch(project):
         raise Refused(f"--project is not one safe name: {project}")
@@ -217,7 +226,8 @@ def import_log(path: Path, project: str, runs_dir: Path) -> list:
     check_project(project)
     records = []
     for skill, what, date, texts in parse_log(path.read_bytes().decode("utf-8")):
-        records.append({"name": f"{date}-{skill}-{project}", "meta": meta(None, skill, project, date, what, "log"),
+        name = unique_name(f"{date}-{skill}-{project}", {record["name"] for record in records})
+        records.append({"name": name, "meta": meta(None, skill, project, date, what, "log"),
                         "items": [(tag_for(text), text, []) for text in texts]})
     check_free(runs_dir, records)
     return build(runs_dir, records)
