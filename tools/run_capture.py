@@ -162,12 +162,14 @@ def variant_stamp(variant_from: Path | None) -> dict:
 
 
 def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
-    """The folder of this session: ``base``, or ``base-<session id start>`` when ``base`` holds another session."""
-    for name in (base, f"{base}-{session_id[:8]}"):
+    """The folder of this session: the first of ``base``, ``base-<session id start>`` and ``base-<session id>`` that is
+    free or already this session's. The last one is unique to the session, so no other session's record is overwritten."""
+    candidates = (base, f"{base}-{session_id[:8]}", f"{base}-{session_id}")
+    for name in candidates:
         meta = runs_dir / name / "meta.json"
         if not meta.is_file() or json.loads(meta.read_text(encoding="utf-8")).get("session_id") == session_id:
             return runs_dir / name
-    return runs_dir / f"{base}-{session_id[:8]}"
+    return runs_dir / candidates[-1]
 
 
 def identity(lines: list[dict], project: Path) -> tuple[str, str, str]:

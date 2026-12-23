@@ -39,6 +39,20 @@ class OneRecord(Case):
         self.assertEqual({n: (first / n).read_bytes() for n in before}, before)
         self.assertEqual(self.meta(first)["session_id"], "sess-one-aaaa")
 
+    def test_sessions_that_share_the_id_prefix_each_keep_their_own_folder(self):
+        """@ac(WF-163:AC-04)"""
+        sids = ("s-1", "abcdefgh-one", "abcdefgh-two")
+        for sid in sids:
+            self.capture_ok_among(self.transcript(self.lines(sid=sid, extra=[said(f"words of {sid}", sid=sid)]), f"{sid}.jsonl"))
+        kept = {self.meta(f)["session_id"]: self.run_md(f) for f in self.folders()}
+        self.assertEqual(sorted(kept), sorted(sids))
+        for sid in sids:
+            self.assertIn(f"words of {sid}", kept[sid])
+
+    def capture_ok_among(self, transcript):
+        done = self.capture(transcript)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
