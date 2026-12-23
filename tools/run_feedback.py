@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 TAGS = ("liked", "fault", "request", "test-idea", "note")
+EXTS = (".png", ".jpg", ".jpeg", ".webp")
 HEADER = re.compile(rb"^## FB-(\d+) \xc2\xb7 ")
 
 
@@ -99,6 +100,13 @@ def validate(args: argparse.Namespace, text: str) -> tuple:
     if not (folder / "meta.json").is_file():
         raise Refused(f"{run} is not a run record: it has no meta.json")
     images = []
+    for name in args.img:
+        path = Path(name)
+        if not path.is_file():
+            raise Refused(f"no image file {name}")
+        if path.suffix.lower() not in EXTS:
+            raise Refused(f"{path.name}: only PNG, JPEG and WebP images are taken ({', '.join(EXTS)})")
+        images.append(path)
     return folder, images
 
 
