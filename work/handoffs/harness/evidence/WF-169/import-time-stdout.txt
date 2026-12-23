@@ -1,0 +1,15 @@
+Probe (2026-12-23, head acf1baa): a fixture module that prints at import time.
+
+$ cat <dir>/test_m.py
+import unittest
+print("import noise")
+class T(unittest.TestCase):
+    def test_x(self): pass
+
+$ python3 tools/slow_tests.py --start-dir <dir> 2>/dev/null; echo rc=$?
+import noise
+0.00s  test_m.T.test_x
+rc=0
+
+Cause: tools/slow_tests.py main() calls TestLoader().discover(...) (which imports the modules) before
+`with contextlib.redirect_stdout(sys.stderr):`, so import-time output is not redirected.
