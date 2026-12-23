@@ -1,11 +1,21 @@
 """WF-167 AC-05: an input the import cannot place is refused and nothing is written."""
 
+import importlib.util
 import json
 import unittest
 from pathlib import Path
 
 from run_backfill_support import DATE, NOTES, SESSION, Case, png
 from run_feedback_support import png_bad_crc
+
+from run_backfill_support import CAPTURE
+
+
+def load_capture():
+    spec = importlib.util.spec_from_file_location("run_capture", CAPTURE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 NO_SESSION = NOTES.replace(f"Session id of the original run: {SESSION}\n", "")
 NO_DATE = NOTES.replace(f"Run on {DATE}, a made-up pilot.\n", "A made-up pilot.\n")
@@ -50,13 +60,18 @@ class Refusals(Case):
                                           "--img", self.write("a.png", png())), None),
             ("already", lambda: ("notes", self.notes_file(), "--project", "pilot"),
              lambda: self.record("2026-01-01-other-elsewhere", SESSION)),
-            ("already", lambda: ("notes", self.notes_file(), "--project", "pilot"),
+            ("already holds a record", lambda: ("notes", self.notes_file(), "--project", "pilot"),
              lambda: self.record(f"{DATE}-demo-pilot", "another-made-up-session")),
+            # a missing image warns only once the checks pass: a refusal is the one stderr line
+            ("already holds a record", lambda: ("notes", self.notes_file(), "--project", "pilot",
+                                                "--img", "src/gone.png"),
+             lambda: self.record(f"{DATE}-demo-pilot", "another-made-up-session")),
+            ("file name", lambda: ("notes", self.notes_file(name="a b-run-notes.md"), "--project", "pilot"), None),
             (MALFORMED, lambda: ("log", self.log_file(GOOD_LOG + "\n" + MALFORMED + "\n\nNote.\n"), "--project",
                                  "pilot"), None),
             (UNSAFE, lambda: ("log", self.log_file(GOOD_LOG + "\n" + UNSAFE + "\n\nNote.\n"), "--project", "pilot"),
              None),
-            ("already", lambda: ("log", self.log_file(GOOD_LOG), "--project", "pilot"),
+            ("already holds a record", lambda: ("log", self.log_file(GOOD_LOG), "--project", "pilot"),
              lambda: self.record("2026-03-02-beta-pilot", None)),
             ("project", lambda: ("notes", self.notes_file(), "--project", "a/b"), None),
             ("project", lambda: ("log", self.log_file(GOOD_LOG), "--project", "a/b"), None),
@@ -78,6 +93,48 @@ class Refusals(Case):
         source = self.notes_file(NO_SESSION)
         self.refused(self.backfill("notes", source, "--project", "pilot", runs_dir=absent), source, "session id")
         self.assertIsNone(self.tree(absent))
+
+    def test_a_writer_refusal_does_not_create_a_missing_runs_dir_or_its_parents(self):
+        """@ac(WF-167:AC-05)"""
+        absent = self.tmp / "private" / "runs"
+        source = self.notes_file()
+        done = self.backfill("notes", source, "--project", "pilot", "--img", self.write("bad.png", png_bad_crc()),
+                             runs_dir=absent)
+        self.refused(done, source, "bad.png")
+        self.assertFalse((self.tmp / "private").exists(), "a parent of the runs dir was left behind")
+
+    def test_the_already_captured_rule_is_run_capture_s(self):
+        """@ac(WF-167:AC-05)"""
+        self.record("2026-01-01-a-x", SESSION)
+        self.record("2026-01-02-b-x", None)
+        (self.runs / "2026-01-03-c-x").mkdir()
+        (self.runs / "2026-01-03-c-x" / "meta.json").write_text("not json")
+        (self.runs / "2026-01-04-d-x").mkdir()
+        (self.runs / "2026-01-04-d-x" / "meta.json").write_text("[]")
+        capture = load_capture()
+        captured = self.load().captured
+        for session in (SESSION, "made-up-absent", None):
+            with self.subTest(session=session):
+                mine = captured(self.runs, session)
+                self.assertEqual(mine and mine.name, capture.already_captured(self.runs, session))
+
+    def test_an_empty_target_made_before_its_rename_is_refused_naming_the_placed_records(self):
+        """@ac(WF-167:AC-05)"""
+        module = self.load()
+        real = module.write_item
+        second = self.runs / "2026-03-02-beta-pilot"
+
+        def write_item(stage, name, *rest):
+            real(stage, name, *rest)
+            if name == second.name:  # another writer makes the folder, empty, after the checks
+                second.mkdir()
+
+        module.write_item = write_item
+        with self.assertRaises(module.Refused) as caught:
+            module.import_log(self.log_file(GOOD_LOG), "pilot", self.runs)
+        self.assertIn("2026-03-01-alpha-pilot", str(caught.exception))
+        self.assertEqual(self.records(), ["2026-03-01-alpha-pilot", second.name])
+        self.assertEqual(list(second.iterdir()), [], "the other writer's folder was replaced")
 
     def test_a_writer_refusal_removes_the_stage(self):
         """@ac(WF-167:AC-05)"""

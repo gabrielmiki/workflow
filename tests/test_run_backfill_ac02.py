@@ -9,7 +9,7 @@ LOG = (
     "\n"
     "Preamble, not imported.\n"
     "\n"
-    "## alpha, first try (2026-03-01)\n"
+    "## alpha, first try, again (2026-03-01)\n"
     "\n"
     "The plan was clear.\n"
     "\n"
@@ -26,7 +26,7 @@ class LogImport(Case):
         alpha, beta = self.runs / "2026-03-01-alpha-pilot", self.runs / "2026-03-02-beta-pilot"
         self.assertEqual(printed, [alpha, beta])
         self.assertEqual(self.records(), [alpha.name, beta.name])
-        for folder, skill, date, what in ((alpha, "alpha", "2026-03-01", "first try"),
+        for folder, skill, date, what in ((alpha, "alpha", "2026-03-01", "first try, again"),
                                           (beta, "beta", "2026-03-02", "second try")):
             with self.subTest(folder=folder.name):
                 meta = self.meta(folder)

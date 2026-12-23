@@ -151,7 +151,8 @@ def check_free(runs_dir: Path, records: list) -> None:
 
 
 def captured(runs_dir: Path, session: str):
-    """The record under ``runs_dir`` that holds this session, if any."""
+    """The record under ``runs_dir`` that holds this session, if any: the rule of ``run_capture.already_captured``,
+    which owns it (tests/test_run_backfill_ac05.py compares the two)."""
     for path in sorted(runs_dir.glob("*/meta.json")):
         try:
             if json.loads(path.read_text(encoding="utf-8")).get("session_id") == session:
@@ -163,8 +164,11 @@ def captured(runs_dir: Path, session: str):
 
 def build(runs_dir: Path, records: list) -> list:
     """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders.
-    A refusal removes the stage, and ``runs_dir`` too when this call created it and placed nothing."""
-    created = not runs_dir.exists()
+    A refusal removes the stage, and every folder of ``runs_dir`` this call created when it placed nothing."""
+    created, missing = [], runs_dir
+    while not missing.exists():
+        created.append(missing)
+        missing = missing.parent
     runs_dir.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".run_backfill-", dir=runs_dir))
     placed = []
@@ -191,11 +195,11 @@ def build(runs_dir: Path, records: list) -> list:
             placed.append(target)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-        if created and not placed:
+        for folder in created if not placed else ():
             try:
-                runs_dir.rmdir()  # only while empty: never what another writer put there meanwhile
+                folder.rmdir()  # deepest first, and only while empty: never what another writer put there meanwhile
             except OSError:
-                pass
+                break
     return placed
 
 
