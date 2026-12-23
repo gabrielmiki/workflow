@@ -2,17 +2,27 @@
 """Turn the author's test ideas from run records into draft eval cases (WF-166, FR-EXP-04).
 
     python3 tools/run_drafts.py list --skill <name> [--runs-dir private/runs]
+    python3 tools/run_drafts.py make --skill <name> --run <run> --item FB-NN --evals-dir <dir> [--runs-dir private/runs]
 
 A run record is a folder under ``--runs-dir`` holding ``meta.json`` and ``run.md`` (written by
 ``tools/run_capture.py``, see ``render_run``) and, once the author gave feedback, ``feedback.md`` (written by
 ``tools/run_feedback.py``, see its "Item format"). Only items tagged ``test-idea`` are read. The run's skill is the
 ``skill`` field of its ``meta.json``, never its folder name. ``used.json`` in a run folder maps each item already
 drafted to its case folder. Every refusal exits 2 with one line on stderr. Stdlib only.
+
+``make`` writes the case folder ``<evals-dir>/<run>-<FB-NN>``: ``case.yaml`` (``status: draft``, the skill, the source
+run and item), ``prompt.md`` (the author's messages from ``run.md``), ``graders/01-from-feedback.md`` (the item's text)
+and an empty ``files/``. A draft is run-record content (NFR-EXP-01): its evals dir belongs under ``private/``, like the
+runs dir. The script does not check where it writes; moving a reviewed case into a committed tree is the author's
+step in /skill-eval, where they redact it.
 """
 
 import argparse
+import fcntl
 import json
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -106,18 +116,90 @@ def list_unused(runs_dir: Path, skill: str) -> list:
     return rows
 
 
+def author_messages(run_md: str) -> list:
+    """The author's messages of a ``run.md``: its fenced blocks before the first ``## Files written`` outside a fence."""
+    lines = run_md.split("\n")
+    found, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if line == "## Files written":
+            break
+        if FENCE.fullmatch(line):
+            body = []
+            while i < len(lines) and lines[i] != line:
+                body.append(lines[i])
+                i += 1
+            i += 1
+            found.append("\n".join(body))
+    return found
+
+
+def case_yaml(skill: str, run: str, item_id: str) -> str:
+    # A JSON string is a YAML double-quoted scalar
+    return (f"status: draft\nskill: {json.dumps(skill)}\nsource_run: {json.dumps(run)}\n"
+            f"source_item: {json.dumps(item_id)}\n")
+
+
+def write_case(case: Path, skill: str, run: str, item_id: str, messages: list, text: str) -> None:
+    (case / "case.yaml").write_text(case_yaml(skill, run, item_id), encoding="utf-8")
+    (case / "prompt.md").write_text("\n\n".join(messages) + "\n", encoding="utf-8")
+    (case / "graders").mkdir()
+    (case / "graders" / "01-from-feedback.md").write_bytes(text.encode("utf-8", "surrogateescape") + b"\n")
+    (case / "files").mkdir()
+
+
+def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Path) -> Path:
+    """Write the draft case of one item and return its folder. Every check runs before the first write, under an
+    exclusive ``flock`` on the run folder (as run_feedback.py takes it); the case folder is claimed by an exclusive
+    ``mkdir``, and a failed write removes it."""
+    folder = runs_dir / run
+    if not evals_dir.is_dir():
+        raise Refused(f"no evals dir {evals_dir}")
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        items = {found: (tag, text) for found, tag, text in feedback_items(folder)}
+        if item_id not in items:
+            raise Refused(f"{item_id}: not found in {run}")
+        tag, text = items[item_id]
+        messages = author_messages((folder / "run.md").read_text(encoding="utf-8"))
+        case = evals_dir / f"{run}-{item_id}"
+        os.mkdir(case)
+        try:
+            write_case(case, skill, run, item_id, messages, text)
+        except BaseException:
+            shutil.rmtree(case, ignore_errors=True)
+            raise
+    finally:
+        os.close(fd)
+    return case
+
+
 def parse(argv: list) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="run_drafts.py", description="Draft eval cases from test-idea feedback.")
     sub = parser.add_subparsers(dest="command", required=True)
     listing = sub.add_parser("list", help="print the unused test ideas of a skill's runs")
     listing.add_argument("--skill", required=True)
     listing.add_argument("--runs-dir", default="private/runs")
+    make = sub.add_parser("make", help="write the draft eval case of one test-idea item")
+    make.add_argument("--skill", required=True)
+    make.add_argument("--run", required=True, help="the run record's folder name under --runs-dir")
+    make.add_argument("--item", required=True, help="the item id, FB-NN")
+    make.add_argument("--evals-dir", required=True,
+                      help="an existing folder for the case; a draft is run-record content (NFR-EXP-01), so keep it "
+                           "under private/ (moving a reviewed case into a committed tree is the redacting step of "
+                           "/skill-eval)")
+    make.add_argument("--runs-dir", default="private/runs")
     return parser.parse_args(argv)
 
 
 def main(argv: list | None = None) -> int:
     args = parse(sys.argv[1:] if argv is None else argv)
     try:
+        if args.command == "make":
+            print(make_case(Path(args.runs_dir), args.skill, args.run, args.item, Path(args.evals_dir)))
+            return 0
         rows = list_unused(Path(args.runs_dir), args.skill)
     except (Refused, OSError) as e:
         print(f"run_drafts: {e}", file=sys.stderr)
