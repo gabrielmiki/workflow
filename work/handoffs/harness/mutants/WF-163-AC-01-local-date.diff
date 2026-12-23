@@ -1,0 +1,14 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index a0b41b2..d5956b2 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -57,7 +57,8 @@ def first_date(lines: list[dict]) -> str | None:
+     for line in lines:
+         stamp = line.get("timestamp")
+         if isinstance(stamp, str) and DATE.fullmatch(stamp[:10]):
+-            return stamp[:10]
++            import datetime
++            return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().date().isoformat()
+     return None
+ 
+ 

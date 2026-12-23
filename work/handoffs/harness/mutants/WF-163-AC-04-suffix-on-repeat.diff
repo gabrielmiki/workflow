@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 549d419..c1692e2 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -146,7 +146,7 @@ def variant_stamp(variant_from: Path | None) -> dict:
+ 
+ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
+     """The folder of this session: ``base``, or ``base-<session id start>`` when ``base`` holds another session."""
+-    for name in (base, f"{base}-{session_id[:8]}"):
++    for name in (f"{base}-{session_id[:8]}",):
+         meta = runs_dir / name / "meta.json"
+         if not meta.is_file() or json.loads(meta.read_text(encoding="utf-8")).get("session_id") == session_id:
+             return runs_dir / name

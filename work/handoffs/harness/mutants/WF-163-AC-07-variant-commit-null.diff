@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 549d419..2d0611d 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -141,7 +141,7 @@ def variant_stamp(variant_from: Path | None) -> dict:
+     if variant_from is None:
+         return {"variant_branch": None, "variant_commit": None}
+     return {"variant_branch": git_out(variant_from, "branch", "--show-current") or None,
+-            "variant_commit": git_out(variant_from, "rev-parse", "HEAD")}
++            "variant_commit": None}
+ 
+ 
+ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:

@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 549d419..cc0423a 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -131,7 +131,7 @@ def skill_hash(skill_dir: Path) -> str:
+ def skill_stamp(project: Path, skill: str) -> dict:
+     """Which version of the skill ran: the project's HEAD, whether the skill's files differ from it, and their hash."""
+     skill_dir = project / ".claude" / "skills" / skill
+-    commit = git_out(project, "rev-parse", "HEAD")
++    commit = None
+     changes = None if commit is None else git_out(project, "status", "--porcelain", "--", str(skill_dir))
+     return {"commit": commit, "dirty": None if changes is None else bool(changes), "skill_hash": skill_hash(skill_dir)}
+ 

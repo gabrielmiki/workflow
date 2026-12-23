@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index a0b41b2..196e867 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -47,7 +47,7 @@ def command_names(lines: list[dict]) -> list[str]:
+ def find_skill(lines: list[dict], project: Path) -> str | None:
+     """The first command that is a skill of the project (it has a folder under ``.claude/skills/``)."""
+     for name in command_names(lines):
+-        if SAFE_NAME.fullmatch(name) and (project / ".claude" / "skills" / name).is_dir():
++        if (project / ".claude" / "skills" / name).is_dir():
+             return name
+     return None
+ 
