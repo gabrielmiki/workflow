@@ -222,8 +222,8 @@ def record_folder(runs_dir: Path, base: str, session_id: str) -> Path:
 
 
 def identity(lines: list[dict], project: Path) -> tuple[str, str, str, datetime]:
-    """The skill, session id, date and start instant of the run; ValueError says what the transcript lacks, or that it calls more than
-    one skill (one record is one execution of one skill).
+    """The skill, session id, date and start instant of the run; ValueError says what the transcript lacks, or that it
+    calls more than one skill (one record is one execution of one skill).
 
     Each becomes a part of a folder name, so each is checked here: none can hold a separator.
     """
