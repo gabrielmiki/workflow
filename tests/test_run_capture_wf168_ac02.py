@@ -4,9 +4,10 @@ Seen from outside: the runs dir's tree with symlinks read as their link text (``
 top-level entries of the scratch folder. The project's ``.git/`` is not observed: ``git status`` refreshes its index.
 """
 
+import importlib.util
 import unittest
 
-from run_capture_support import SKILL, Case, assistant, command, said, tree
+from run_capture_support import SCRIPT, SKILL, Case, assistant, command, said, tree
 
 BASE = "2026-03-04-project-vision-pdemo"
 
@@ -77,6 +78,24 @@ class Contained(Case):
     def test_a_dangling_meta_json_symlink_is_refused_and_creates_nothing(self):
         """@ac(WF-168:AC-02)"""
         self.refused_file("meta.json", self.tmp / "nowhere.json")
+        self.assertFalse((self.tmp / "nowhere.json").exists())
+
+    def test_a_record_file_symlinked_after_the_check_is_not_followed(self):
+        """@ac(WF-168:AC-02)"""
+        # the check comes first and refuses every symlink it sees, so the write itself is pinned on its own
+        spec = importlib.util.spec_from_file_location("run_capture_wf168_ac02", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        folder = self.tmp / "record"
+        folder.mkdir()
+        outside = self.tmp / "outside.md"
+        outside.write_text("someone else's file\n")
+        (folder / "run.md").symlink_to(outside)
+        (folder / "meta.json").symlink_to(self.tmp / "nowhere.json")
+        for name in ("run.md", "meta.json"):
+            with self.subTest(name), self.assertRaises(OSError):
+                module.write_file(folder / name, "the record\n")
+        self.assertEqual(outside.read_text(), "someone else's file\n")
         self.assertFalse((self.tmp / "nowhere.json").exists())
 
     def test_a_runs_dir_that_is_a_symlink_is_captured_into_a_direct_child_of_its_target(self):

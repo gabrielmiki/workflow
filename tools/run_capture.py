@@ -286,8 +286,9 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
         if (folder / name).is_symlink():
             raise ValueError(f"{folder.name}/{name} in the runs dir is a symlink: remove it or pick another --runs-dir")
     folder.mkdir(parents=True, exist_ok=True)
-    write_file(folder / "meta.json", json.dumps(meta, indent=2) + "\n")
+    # meta.json last: it marks the session captured, so a write that fails before it leaves the run capturable
     write_file(folder / "run.md", redact(render_run(lines, skill, project)))
+    write_file(folder / "meta.json", json.dumps(meta, indent=2) + "\n")
     return folder
 
 
@@ -317,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
         folder = write_record(lines, project, args.runs_dir, args.variant_from, args.git_timeout, args.skill_owner)
     except ValueError as error:
         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
+        return 2
+    except OSError as error:  # a symlink planted after the check, a full disk: the error's text may name a home path
+        print(f"run_capture: {args.transcript} cannot write the record: {type(error).__name__}", file=sys.stderr)
         return 2
     except subprocess.TimeoutExpired as error:
         print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
