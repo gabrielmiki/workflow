@@ -56,6 +56,20 @@ class Once(Case):
         self.assertEqual(sessions["s-1"], self.first)
         self.assertEqual({name: (self.first / name).read_bytes() for name in FILES}, self.before)
 
+    def test_an_unreadable_meta_json_in_the_runs_dir_does_not_block_another_session(self):
+        """@ac(WF-170:AC-06)"""
+        for name, text in (("not-json", "{not json"), ("not-an-object", "[1]")):
+            (self.runs / name).mkdir()
+            (self.runs / name / "meta.json").write_text(text)
+        done = self.capture(self.transcript(self.lines(sid="s-2"), "other.jsonl"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.repeat_refused_among(self.t)
+
+    def repeat_refused_among(self, transcript):
+        done = self.capture(transcript)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("already captured", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
