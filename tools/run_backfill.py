@@ -28,6 +28,7 @@ import tempfile
 from pathlib import Path
 
 WRITER = Path(__file__).resolve().parent / "run_feedback.py"
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment, as in run_capture.py
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NOTES_NAME = re.compile(r"(.+)-run-notes\.md")
 SESSION = re.compile(r"Session id of the original run[^A-Za-z0-9_\n-]*([A-Za-z0-9_-]+)")
@@ -108,6 +109,8 @@ def parse_log(text: str) -> list:
         shape = HEADING.fullmatch(heading)
         if not shape:
             raise Refused(f"a heading is not shaped `<skill>, <what> (YYYY-MM-DD)`: {heading}")
+        if not SAFE_NAME.fullmatch(shape["skill"]):
+            raise Refused(f"the skill is not one safe name: {heading}")
         records.append((shape["skill"], shape["what"], shape["date"], paragraphs(body)))
     return records
 
@@ -126,8 +129,33 @@ def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> Non
         raise Refused(done.stderr.decode(errors="replace").strip() or f"run_feedback.py exited {done.returncode}")
 
 
+def check_project(project: str) -> None:
+    if not SAFE_NAME.fullmatch(project):
+        raise Refused(f"--project is not one safe name: {project}")
+
+
+def check_free(runs_dir: Path, records: list) -> None:
+    """Every target folder is free, before anything is written."""
+    for record in records:
+        if (runs_dir / record["name"]).exists():
+            raise Refused(f"{record['name']} already holds a record in {runs_dir}")
+
+
+def captured(runs_dir: Path, session: str):
+    """The record under ``runs_dir`` that holds this session, if any."""
+    for path in sorted(runs_dir.glob("*/meta.json")):
+        try:
+            if json.loads(path.read_text(encoding="utf-8")).get("session_id") == session:
+                return path.parent
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
 def build(runs_dir: Path, records: list) -> list:
-    """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders."""
+    """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders.
+    A refusal removes the stage, and ``runs_dir`` too when this call created it and placed nothing."""
+    created = not runs_dir.exists()
     runs_dir.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".run_backfill-", dir=runs_dir))
     placed = []
@@ -142,16 +170,34 @@ def build(runs_dir: Path, records: list) -> list:
                 write_item(stage, record["name"], tag, text, images)
         for record in records:
             target = runs_dir / record["name"]
-            os.rename(stage / record["name"], target)
+            # Another writer may have taken the name since check_free: the records already placed stay
+            already = f" (already placed: {', '.join(p.name for p in placed) or 'none'})"
+            if target.exists():
+                raise Refused(f"{record['name']} was taken during the import{already}")
+            try:
+                os.rename(stage / record["name"], target)
+            except OSError as error:
+                raise Refused(f"could not place {record['name']}: {error.strerror}{already}") from None
             placed.append(target)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+        if created and not placed:
+            shutil.rmtree(runs_dir, ignore_errors=True)
     return placed
 
 
 def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) -> Path:
+    check_project(project)
     data = path.read_bytes()
     notes = parse_notes(path, data.decode("utf-8"))
+    if notes["session"] is None:
+        raise Refused("no `Session id of the original run` line in the header")
+    if notes["date"] is None:
+        raise Refused("no YYYY-MM-DD date in the header")
+    if images and not notes["feedback"].strip():
+        raise Refused("--img needs the feedback section, which is absent or empty")
+    if (holder := captured(runs_dir, notes["session"])) is not None:
+        raise Refused(f"session {notes['session']} is already in {holder.name}")
     name = f"{notes['date']}-{notes['skill']}-{project}"
     found = []
     for image in images:
@@ -163,14 +209,17 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
     items = [("note", notes["feedback"], found)]
     record = {"name": name, "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes"),
               "notes": data, "items": items}
+    check_free(runs_dir, [record])
     return build(runs_dir, [record])[0]
 
 
 def import_log(path: Path, project: str, runs_dir: Path) -> list:
+    check_project(project)
     records = []
     for skill, what, date, texts in parse_log(path.read_bytes().decode("utf-8")):
         records.append({"name": f"{date}-{skill}-{project}", "meta": meta(None, skill, project, date, what, "log"),
                         "items": [(tag_for(text), text, []) for text in texts]})
+    check_free(runs_dir, records)
     return build(runs_dir, records)
 
 
