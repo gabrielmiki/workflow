@@ -1,0 +1,2 @@
+6 concurrent: [(253.9, 0), (254.3, 0), (253.6, 0), (254.4, 0), (251.6, 0), (254.0, 0)]
+load averages after run: 8.70 6.52 4.81 (uptime), 18 CPUs (sysctl hw.ncpu)

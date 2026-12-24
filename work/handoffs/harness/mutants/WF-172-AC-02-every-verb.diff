@@ -1,0 +1,13 @@
+diff --git a/tests/bench_harness_support.py b/tests/bench_harness_support.py
+index b33174b..211ede2 100644
+--- a/tests/bench_harness_support.py
++++ b/tests/bench_harness_support.py
+@@ -161,7 +161,7 @@ SELFTEST_TIMEOUT = 1800
+ 
+ def h(repo, *args):
+     """The installed ``h`` in ``repo``; the process."""
+-    timeout = SELFTEST_TIMEOUT if args[:1] == ("selftest",) else 300
++    timeout = SELFTEST_TIMEOUT
+     return subprocess.run([sys.executable, ".harness/bin/h", *args], cwd=repo, capture_output=True,
+                           text=True, timeout=timeout)
+ 
