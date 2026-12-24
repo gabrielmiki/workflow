@@ -1,0 +1,14 @@
+def save(folder: Path, tag: str, text: str, sources: list) -> dict:
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        feedback = folder / "feedback.md"
+123:def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> None:
+124-    """One item, by the writer; its refusal is this import's refusal."""
+125-    argv = [sys.executable, str(WRITER), "--tag", tag, "--run", name, "--runs-dir", str(stage), "--json"]
+126-    for image in images:
+--
+188:    stage = Path(tempfile.mkdtemp(prefix=".run_backfill-", dir=runs_dir))
+189-    placed = []
+190-    try:
+191-        for record in records:

@@ -1,0 +1,833 @@
+diff --git a/tests/run_backfill_support.py b/tests/run_backfill_support.py
+new file mode 100644
+index 0000000..78a4bc5
+--- /dev/null
++++ b/tests/run_backfill_support.py
+@@ -0,0 +1,145 @@
++"""Shared by the WF-167 tests (tools/run_backfill.py): made-up notes and logs, a scratch runs dir, a bytes runner.
++
++Not a test module (``unittest discover`` collects only ``test*.py``). The script is run as a subprocess with bytes on
++stdout and stderr, so the tests see what a user sees: the exit code, the two streams and the runs dir. Every name,
++session id and date here is made up.
++"""
++
++import ast
++import importlib.util
++import json
++import os
++import shutil
++import subprocess
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++
++from run_feedback_support import items, png  # noqa: F401  (re-exported for the AC tests)
++
++ROOT = Path(__file__).resolve().parents[1]
++SCRIPT = ROOT / "tools" / "run_backfill.py"
++CAPTURE = ROOT / "tools" / "run_capture.py"
++
++SESSION = "made-up-session-0001"
++DATE = "2026-02-14"
++FEEDBACK = "The skill asked one question too many. \n\nSecond paragraph of the feedback."
++
++# The header holds the session id and the run's date; a later section holds another date, which is not the run's.
++# A line with a trailing space and a final blank line, so a trimmed copy differs from the input.
++NOTES = (
++    "# demo run notes\n"
++    "\n"
++    f"Run on {DATE}, a made-up pilot.\n"
++    f"Session id of the original run: {SESSION}\n"
++    "\n"
++    "## 0. My feedback on the run\n"
++    "\n"
++    f"{FEEDBACK}\n"
++    "\n"
++    "## 1. What happened\n"
++    "\n"
++    "Rerun on 2026-02-20, nothing new. \n"
++    "\n"
++)
++
++IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "commit", "dirty", "skill_hash",
++            "input_tokens", "output_tokens", "variant_branch", "variant_commit")
++
++
++def capture_keys() -> set:
++    """The meta.json keys ``run_capture.write_record`` builds: its ``meta = {...}`` literal, with each ``**f(...)``
++    entry expanded to the keys of the dict literals ``f`` returns. Read with ``ast``, never imported."""
++    tree = ast.parse(CAPTURE.read_text(encoding="utf-8"))
++    funcs = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
++
++    def literal_keys(d: ast.Dict) -> set:
++        keys = set()
++        for key, value in zip(d.keys, d.values):
++            if key is not None:
++                keys.add(key.value)
++            elif isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
++                for ret in ast.walk(funcs[value.func.id]):
++                    if isinstance(ret, ast.Return) and isinstance(ret.value, ast.Dict):
++                        keys |= literal_keys(ret.value)
++        return keys
++
++    for node in ast.walk(funcs["write_record"]):
++        if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict)
++                and any(isinstance(t, ast.Name) and t.id == "meta" for t in node.targets)):
++            return literal_keys(node.value)
++    raise AssertionError("no `meta = {...}` literal in run_capture.write_record")
++
++
++class Case(unittest.TestCase):
++    """A scratch folder with an empty runs dir ``runs`` and an input folder ``src``."""
++
++    #: seconds one run of the script may take (it runs the writer once per item)
++    TIMEOUT = 120
++
++    def setUp(self):
++        self.tmp = Path(tempfile.mkdtemp(prefix="wf167-")).resolve()
++        self.addCleanup(shutil.rmtree, self.tmp, True)
++        self.runs = self.tmp / "runs"
++        self.runs.mkdir()
++        self.src = self.tmp / "src"
++        self.src.mkdir()
++
++    def write(self, name: str, data) -> Path:
++        path = self.src / name
++        path.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
++        return path
++
++    def notes_file(self, data: str = NOTES, name: str = "demo-run-notes.md") -> Path:
++        return self.write(name, data)
++
++    def log_file(self, data: str, name: str = "feedback-log.md") -> Path:
++        return self.write(name, data)
++
++    def backfill(self, *args, runs_dir: Path | None = None) -> subprocess.CompletedProcess:
++        """Run the script with these arguments and ``--runs-dir`` (the scratch one unless given); bytes out."""
++        argv = [str(a) for a in args] + ["--runs-dir", str(runs_dir or self.runs)]
++        return subprocess.run([sys.executable, str(SCRIPT), *argv], capture_output=True, cwd=self.tmp,
++                              timeout=self.TIMEOUT)
++
++    def run_ok(self, *args, **kw) -> list:
++        """Run it, require exit 0; return the printed folders, resolved from the run's working directory."""
++        done = self.backfill(*args, **kw)
++        self.assertEqual(done.returncode, 0, done.stderr.decode(errors="replace"))
++        return [(self.tmp / line).resolve() for line in done.stdout.decode().splitlines()]
++
++    def tree(self, root: Path | None = None):
++        """Every entry under ``root`` (dot-entries included) as ``{relative path: bytes, or "dir"}``; None if absent."""
++        root = root or self.runs
++        if not root.exists():
++            return None
++        found = {}
++        for top, dirs, files in os.walk(root):
++            for name in dirs:
++                found[str(Path(top, name).relative_to(root))] = "dir"
++            for name in files:
++                path = Path(top, name)
++                found[str(path.relative_to(root))] = path.read_bytes()
++        return found
++
++    def records(self) -> list:
++        return sorted(p.name for p in self.runs.iterdir())
++
++    def meta(self, folder: Path) -> dict:
++        return json.loads((folder / "meta.json").read_text(encoding="utf-8"))
++
++    def feedback(self, folder: Path) -> list:
++        return items((folder / "feedback.md").read_bytes())
++
++    def expected_meta(self, **fields) -> dict:
++        return {**dict.fromkeys(IDENTITY), **fields}
++
++    def load(self):
++        """The script as a module, for its functions (``tag_for``) and faults a subprocess cannot inject."""
++        if not SCRIPT.is_file():
++            self.fail(f"{SCRIPT.relative_to(ROOT)} does not exist")
++        spec = importlib.util.spec_from_file_location("run_backfill", SCRIPT)
++        module = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(module)
++        return module
+diff --git a/tests/test_run_backfill_ac01.py b/tests/test_run_backfill_ac01.py
+new file mode 100644
+index 0000000..9954ad2
+--- /dev/null
++++ b/tests/test_run_backfill_ac01.py
+@@ -0,0 +1,25 @@
++"""WF-167 AC-01: a notes file becomes a record with its feedback and the original text."""
++
++import unittest
++
++from run_backfill_support import DATE, FEEDBACK, NOTES, SESSION, Case, capture_keys
++
++
++class NotesImport(Case):
++    def test_notes_become_a_record_with_meta_notes_and_one_feedback_item(self):
++        """@ac(WF-167:AC-01)"""
++        source = self.notes_file()
++        printed = self.run_ok("notes", source, "--project", "pilot")
++        folder = self.runs / f"{DATE}-demo-pilot"
++        self.assertEqual(printed, [folder])
++        self.assertEqual(self.records(), [folder.name])
++        meta = self.meta(folder)
++        self.assertEqual(meta, self.expected_meta(session_id=SESSION, skill="demo", project="pilot", date=DATE,
++                                                  what=None, source="notes"))
++        self.assertEqual(set(meta), capture_keys() | {"what", "source"}, "meta keys drifted from run_capture.py")
++        self.assertEqual((folder / "notes.md").read_bytes(), NOTES.encode("utf-8"))
++        self.assertEqual(self.feedback(folder), [("FB-01", "note", [], FEEDBACK.encode("utf-8"))])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac02.py b/tests/test_run_backfill_ac02.py
+new file mode 100644
+index 0000000..06532bb
+--- /dev/null
++++ b/tests/test_run_backfill_ac02.py
+@@ -0,0 +1,44 @@
++"""WF-167 AC-02: each section of the feedback log becomes a run record."""
++
++import unittest
++
++from run_backfill_support import Case, capture_keys
++
++LOG = (
++    "# Feedback log\n"
++    "\n"
++    "Preamble, not imported.\n"
++    "\n"
++    "## alpha, first try, again (2026-03-01)\n"
++    "\n"
++    "The plan was clear.\n"
++    "\n"
++    "## beta, second try (2026-03-02)\n"
++    "\n"
++    "Slow, again.\n"
++)
++
++
++class LogImport(Case):
++    def test_each_section_is_one_record_with_its_own_meta(self):
++        """@ac(WF-167:AC-02)"""
++        printed = self.run_ok("log", self.log_file(LOG), "--project", "pilot")
++        alpha, beta = self.runs / "2026-03-01-alpha-pilot", self.runs / "2026-03-02-beta-pilot"
++        self.assertEqual(printed, [alpha, beta])
++        self.assertEqual(self.records(), [alpha.name, beta.name])
++        for folder, skill, date, what in ((alpha, "alpha", "2026-03-01", "first try, again"),
++                                          (beta, "beta", "2026-03-02", "second try")):
++            with self.subTest(folder=folder.name):
++                meta = self.meta(folder)
++                self.assertEqual(meta, self.expected_meta(session_id=None, skill=skill, project="pilot", date=date,
++                                                          what=what, source="log"))
++                self.assertEqual(set(meta), capture_keys() | {"what", "source"})
++        self.assertEqual(self.feedback(alpha), [("FB-01", "note", [], b"The plan was clear.")])
++        self.assertEqual(self.feedback(beta), [("FB-01", "note", [], b"Slow, again.")])
++        for path in self.runs.rglob("*"):
++            if path.is_file():
++                self.assertNotIn(b"Preamble", path.read_bytes(), path)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac03.py b/tests/test_run_backfill_ac03.py
+new file mode 100644
+index 0000000..7ec2dda
+--- /dev/null
++++ b/tests/test_run_backfill_ac03.py
+@@ -0,0 +1,40 @@
++"""WF-167 AC-03: paragraphs map to tags."""
++
++import unittest
++
++from run_backfill_support import Case
++
++ROWS = (
++    ("Liked: the questions were short.", "liked"),
++    ("Found by the skill: a stale ADR.", "liked"),
++    ("Rough spots in the second step.", "fault"),
++    ("Faults seen: two retries.", "fault"),
++    ("Test ideas: a run with no git.", "test-idea"),
++    ("Request: a dry run.", "request"),
++    ("Requested a shorter summary.", "request"),
++    ("liked: lower case is not the prefix.", "note"),
++    ("Anything else at all.", "note"),
++)
++
++
++class Tags(Case):
++    def test_tag_for_each_prefix(self):
++        """@ac(WF-167:AC-03)"""
++        tag_for = self.load().tag_for
++        for paragraph, tag in ROWS:
++            with self.subTest(paragraph=paragraph):
++                self.assertEqual(tag_for(paragraph), tag)
++
++    def test_each_paragraph_is_one_item_in_order_verbatim(self):
++        """@ac(WF-167:AC-03)"""
++        texts = [p for p, _ in ROWS] + ["Test ideas: one\n  spread over two lines. "]
++        log = "## alpha, tags (2026-03-01)\n\n" + "\n\n".join(texts) + "\n"
++        [folder] = self.run_ok("log", self.log_file(log), "--project", "pilot")
++        got = self.feedback(folder)
++        tags = [t for _, t in ROWS] + ["test-idea"]
++        self.assertEqual([(i, t, text) for i, t, _, text in got],
++                         [(f"FB-{n:02d}", tag, text.encode()) for n, (tag, text) in enumerate(zip(tags, texts), 1)])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac04.py b/tests/test_run_backfill_ac04.py
+new file mode 100644
+index 0000000..2f1d2e6
+--- /dev/null
++++ b/tests/test_run_backfill_ac04.py
+@@ -0,0 +1,25 @@
++"""WF-167 AC-04: an image that no longer exists is skipped with a warning."""
++
++import unittest
++
++from run_backfill_support import DATE, Case, png
++
++
++class MissingImage(Case):
++    def test_existing_image_is_copied_and_cited_and_the_missing_one_is_named(self):
++        """@ac(WF-167:AC-04)"""
++        shot = self.write("shot.png", png())
++        gone = "src/gone.png"  # relative to the run's working directory, as given on the command line
++        done = self.backfill("notes", self.notes_file(), "--project", "pilot", "--img", gone, "--img", shot)
++        self.assertEqual(done.returncode, 0, done.stderr.decode(errors="replace"))
++        self.assertIn(gone.encode(), done.stderr)
++        self.assertNotIn(str(self.tmp / gone).encode(), done.stderr, "the path is not as given")
++        folder = self.runs / f"{DATE}-demo-pilot"
++        self.assertEqual(sorted(p.name for p in (folder / "images").iterdir()), ["FB-01-1.png"])
++        self.assertEqual((folder / "images" / "FB-01-1.png").read_bytes(), png())
++        [(item_id, _, cites, _)] = self.feedback(folder)
++        self.assertEqual((item_id, cites), ("FB-01", [b"![FB-01-1](images/FB-01-1.png)"]))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac05.py b/tests/test_run_backfill_ac05.py
+new file mode 100644
+index 0000000..2d38fb7
+--- /dev/null
++++ b/tests/test_run_backfill_ac05.py
+@@ -0,0 +1,171 @@
++"""WF-167 AC-05: an input the import cannot place is refused and nothing is written."""
++
++import importlib.util
++import json
++import unittest
++from pathlib import Path
++
++from run_backfill_support import DATE, NOTES, SESSION, Case, png
++from run_feedback_support import png_bad_crc
++
++from run_backfill_support import CAPTURE
++
++
++def load_capture():
++    spec = importlib.util.spec_from_file_location("run_capture", CAPTURE)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
++
++NO_SESSION = NOTES.replace(f"Session id of the original run: {SESSION}\n", "")
++NO_DATE = NOTES.replace(f"Run on {DATE}, a made-up pilot.\n", "A made-up pilot.\n")
++EMPTY_FEEDBACK = NOTES[:NOTES.index("## 0.")] + "## 0. My feedback on the run\n\n\n" + NOTES[NOTES.index("## 1."):]
++NO_FEEDBACK = NOTES[:NOTES.index("## 0.")] + NOTES[NOTES.index("## 1."):]
++GOOD_LOG = "## alpha, first (2026-03-01)\n\nLiked: it.\n\n## beta, second (2026-03-02)\n\nRough spots: it.\n"
++MALFORMED = "## alpha first try 2026-03-01"
++UNSAFE = "## ../x, y (2026-03-01)"
++
++
++class Refusals(Case):
++    def record(self, name: str, session):
++        folder = self.runs / name
++        folder.mkdir()
++        (folder / "meta.json").write_text(json.dumps({"session_id": session, "skill": "made-up"}))
++
++    def refused(self, done, source, reason: str):
++        self.assertEqual(done.returncode, 2, done.stderr.decode(errors="replace"))
++        self.assertEqual(done.stdout, b"")
++        prefix = f"run_backfill: {source}: ".encode()
++        self.assertTrue(done.stderr.startswith(prefix), done.stderr)
++        self.assertEqual(done.stderr.count(b"\n"), 1, done.stderr)
++        self.assertIn(reason.lower(), done.stderr[len(prefix):].decode().lower())
++
++    def check(self, reason: str, *args, setup=None):
++        if setup:
++            setup()
++        before = self.tree()
++        done = self.backfill(*args)
++        self.refused(done, args[1], reason)
++        self.assertEqual(self.tree(), before, "the runs dir changed")
++
++    def test_each_input_is_refused_with_its_reason_and_writes_nothing(self):
++        """@ac(WF-167:AC-05)"""
++        rows = (
++            ("session id", lambda: ("notes", self.notes_file(NO_SESSION), "--project", "pilot"), None),
++            ("date", lambda: ("notes", self.notes_file(NO_DATE), "--project", "pilot"), None),
++            ("file name", lambda: ("notes", self.notes_file(name="demo-notes.md"), "--project", "pilot"), None),
++            ("feedback section", lambda: ("notes", self.notes_file(EMPTY_FEEDBACK), "--project", "pilot",
++                                          "--img", self.write("a.png", png())), None),
++            ("feedback section", lambda: ("notes", self.notes_file(NO_FEEDBACK), "--project", "pilot",
++                                          "--img", self.write("a.png", png())), None),
++            ("already", lambda: ("notes", self.notes_file(), "--project", "pilot"),
++             lambda: self.record("2026-01-01-other-elsewhere", SESSION)),
++            ("already holds a record", lambda: ("notes", self.notes_file(), "--project", "pilot"),
++             lambda: self.record(f"{DATE}-demo-pilot", "another-made-up-session")),
++            # a missing image warns only once the checks pass: a refusal is the one stderr line
++            ("already holds a record", lambda: ("notes", self.notes_file(), "--project", "pilot",
++                                                "--img", "src/gone.png"),
++             lambda: self.record(f"{DATE}-demo-pilot", "another-made-up-session")),
++            ("file name", lambda: ("notes", self.notes_file(name="a b-run-notes.md"), "--project", "pilot"), None),
++            (MALFORMED, lambda: ("log", self.log_file(GOOD_LOG + "\n" + MALFORMED + "\n\nNote.\n"), "--project",
++                                 "pilot"), None),
++            (UNSAFE, lambda: ("log", self.log_file(GOOD_LOG + "\n" + UNSAFE + "\n\nNote.\n"), "--project", "pilot"),
++             None),
++            ("already holds a record", lambda: ("log", self.log_file(GOOD_LOG), "--project", "pilot"),
++             lambda: self.record("2026-03-02-beta-pilot", None)),
++            ("project", lambda: ("notes", self.notes_file(), "--project", "a/b"), None),
++            ("project", lambda: ("log", self.log_file(GOOD_LOG), "--project", "a/b"), None),
++        )
++        for n, (reason, argv, setup) in enumerate(rows):
++            with self.subTest(row=n, reason=reason):
++                self.tearDown_runs()
++                self.check(reason, *argv(), setup=setup)
++
++    def tearDown_runs(self):
++        """A fresh, empty runs dir and input folder for the next row."""
++        for folder in (self.runs, self.src):
++            for path in sorted(folder.rglob("*"), reverse=True):
++                path.rmdir() if path.is_dir() else path.unlink()
++
++    def test_a_refusal_does_not_create_a_missing_runs_dir(self):
++        """@ac(WF-167:AC-05)"""
++        absent = self.tmp / "absent"
++        source = self.notes_file(NO_SESSION)
++        self.refused(self.backfill("notes", source, "--project", "pilot", runs_dir=absent), source, "session id")
++        self.assertIsNone(self.tree(absent))
++
++    def test_a_writer_refusal_does_not_create_a_missing_runs_dir_or_its_parents(self):
++        """@ac(WF-167:AC-05)"""
++        absent = self.tmp / "private" / "runs"
++        source = self.notes_file()
++        done = self.backfill("notes", source, "--project", "pilot", "--img", self.write("bad.png", png_bad_crc()),
++                             runs_dir=absent)
++        self.refused(done, source, "bad.png")
++        self.assertFalse((self.tmp / "private").exists(), "a parent of the runs dir was left behind")
++
++    def test_the_already_captured_rule_is_run_capture_s(self):
++        """@ac(WF-167:AC-05)"""
++        self.record("2026-01-01-a-x", SESSION)
++        self.record("2026-01-02-b-x", None)
++        (self.runs / "2026-01-03-c-x").mkdir()
++        (self.runs / "2026-01-03-c-x" / "meta.json").write_text("not json")
++        (self.runs / "2026-01-04-d-x").mkdir()
++        (self.runs / "2026-01-04-d-x" / "meta.json").write_text("[]")
++        capture = load_capture()
++        captured = self.load().captured
++        for session in (SESSION, "made-up-absent", None):
++            with self.subTest(session=session):
++                mine = captured(self.runs, session)
++                self.assertEqual(mine and mine.name, capture.already_captured(self.runs, session))
++
++    def test_an_empty_target_made_before_its_rename_is_refused_naming_the_placed_records(self):
++        """@ac(WF-167:AC-05)"""
++        module = self.load()
++        real = module.write_item
++        second = self.runs / "2026-03-02-beta-pilot"
++
++        def write_item(stage, name, *rest):
++            real(stage, name, *rest)
++            if name == second.name:  # another writer makes the folder, empty, after the checks
++                second.mkdir()
++
++        module.write_item = write_item
++        with self.assertRaises(module.Refused) as caught:
++            module.import_log(self.log_file(GOOD_LOG), "pilot", self.runs)
++        self.assertIn("2026-03-01-alpha-pilot", str(caught.exception))
++        self.assertEqual(self.records(), ["2026-03-01-alpha-pilot", second.name])
++        self.assertEqual(list(second.iterdir()), [], "the other writer's folder was replaced")
++
++    def test_a_writer_refusal_removes_the_stage(self):
++        """@ac(WF-167:AC-05)"""
++        source = self.notes_file()
++        before = self.tree()
++        done = self.backfill("notes", source, "--project", "pilot", "--img", self.write("bad.png", png_bad_crc()))
++        self.refused(done, source, "bad.png")
++        self.assertEqual(self.tree(), before, "the runs dir changed")
++
++    def test_a_target_taken_during_the_renames_is_refused_naming_the_placed_records(self):
++        """@ac(WF-167:AC-05)"""
++        module = self.load()
++        real = module.os.rename
++        calls = []
++
++        def rename(src, dst):
++            calls.append(dst)
++            if len(calls) == 2:  # another writer fills the second target between the check and the rename
++                self.record(Path(dst).name, "made-up-other")
++            return real(src, dst)
++
++        module.os.rename = rename
++        try:
++            with self.assertRaises(module.Refused) as caught:
++                module.import_log(self.log_file(GOOD_LOG), "pilot", self.runs)
++        finally:
++            module.os.rename = real
++        self.assertIn("2026-03-01-alpha-pilot", str(caught.exception))
++        self.assertEqual(self.records(), ["2026-03-01-alpha-pilot", "2026-03-02-beta-pilot"])
++        self.assertEqual(self.meta(self.runs / "2026-03-02-beta-pilot")["session_id"], "made-up-other")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac06.py b/tests/test_run_backfill_ac06.py
+new file mode 100644
+index 0000000..1c9fbc7
+--- /dev/null
++++ b/tests/test_run_backfill_ac06.py
+@@ -0,0 +1,24 @@
++"""WF-167 AC-06: two log sections with the same skill and date get distinct folders."""
++
++import unittest
++
++from run_backfill_support import Case
++
++LOG = "## alpha, morning (2026-03-01)\n\nEarly.\n\n## alpha, afternoon (2026-03-01)\n\nLate.\n"
++
++
++class SameDay(Case):
++    def test_the_second_section_gets_a_suffixed_folder(self):
++        """@ac(WF-167:AC-06)"""
++        printed = self.run_ok("log", self.log_file(LOG), "--project", "pilot")
++        first, second = self.runs / "2026-03-01-alpha-pilot", self.runs / "2026-03-01-alpha-pilot-2"
++        self.assertEqual(printed, [first, second])
++        self.assertEqual(self.records(), [first.name, second.name])
++        self.assertEqual(self.meta(first)["what"], "morning")
++        self.assertEqual(self.meta(second)["what"], "afternoon")
++        self.assertEqual(self.feedback(first), [("FB-01", "note", [], b"Early.")])
++        self.assertEqual(self.feedback(second), [("FB-01", "note", [], b"Late.")])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_run_backfill_ac07.py b/tests/test_run_backfill_ac07.py
+new file mode 100644
+index 0000000..6b5cd42
+--- /dev/null
++++ b/tests/test_run_backfill_ac07.py
+@@ -0,0 +1,36 @@
++"""WF-167 AC-07: a run with no feedback text gets a record and no feedback.md."""
++
++import unittest
++
++from run_backfill_support import DATE, NOTES, Case
++
++EMPTY = NOTES[:NOTES.index("## 0.")] + "## 0. My feedback on the run\n\n\n" + NOTES[NOTES.index("## 1."):]
++ABSENT = NOTES[:NOTES.index("## 0.")] + NOTES[NOTES.index("## 1."):]
++# alpha holds only a whitespace line; gamma has no line at all before the next heading.
++LOG = ("## alpha, quiet (2026-03-01)\n\n  \n\n## gamma, silent (2026-03-03)\n"
++       "## beta, said something (2026-03-02)\n\nNoted it.\n")
++
++
++class NoFeedback(Case):
++    def test_notes_with_an_empty_or_absent_feedback_section(self):
++        """@ac(WF-167:AC-07)"""
++        for label, text in (("empty", EMPTY), ("absent", ABSENT)):
++            with self.subTest(section=label):
++                for path in sorted(self.runs.rglob("*"), reverse=True):
++                    path.rmdir() if path.is_dir() else path.unlink()
++                source = self.notes_file(text)
++                [folder] = self.run_ok("notes", source, "--project", "pilot")
++                self.assertEqual(folder, self.runs / f"{DATE}-demo-pilot")
++                self.assertEqual(sorted(p.name for p in folder.iterdir()), ["meta.json", "notes.md"])
++                self.assertEqual((folder / "notes.md").read_bytes(), text.encode())
++
++    def test_a_log_section_with_no_paragraph(self):
++        """@ac(WF-167:AC-07)"""
++        quiet, silent, said = self.run_ok("log", self.log_file(LOG), "--project", "pilot")
++        for folder in (quiet, silent):
++            self.assertEqual(sorted(p.name for p in folder.iterdir()), ["meta.json"], folder.name)
++        self.assertEqual(self.feedback(said), [("FB-01", "note", [], b"Noted it.")])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+new file mode 100644
+index 0000000..2a89232
+--- /dev/null
++++ b/tools/run_backfill.py
+@@ -0,0 +1,269 @@
++#!/usr/bin/env python3
++"""Import the feedback of runs made before run capture existed into run records (WF-167, issue #161).
++
++    python3 tools/run_backfill.py notes <file> --project <name> [--runs-dir private/runs] [--img <file>]...
++    python3 tools/run_backfill.py log <file> --project <name> [--runs-dir private/runs]
++
++``notes`` takes one ``<skill>-run-notes.md``: its header (the lines before the first ``## ``) holds the session id and
++the run's date; the body of its ``## 0. My feedback`` section becomes one ``note`` item, with the ``--img`` files that
++still exist (a missing one is a warning), and the file is kept byte for byte as ``notes.md``. The record folder is ``<runs-dir>/<date>-<skill>-<project>/``, as ``tools/run_capture.py``
++names it; the identity fields a backfill cannot know are null, never guessed.
++
++``log`` takes a feedback log: each ``## <skill>, <what> (YYYY-MM-DD)`` section is one record (no session id, no
++``notes.md``), each of its paragraphs one item, tagged by how it starts (``STARTS``). Text before the first heading is not imported.
++
++Every item is written by ``tools/run_feedback.py`` itself, so there is one writer. Records are built in a staging
++folder under ``--runs-dir`` and renamed into place at the end. Exit 0 prints one record folder per line; a refusal
++exits 2 with ``run_backfill: <file>: <reason>`` and writes nothing. Stdlib only.
++"""
++
++import argparse
++import json
++import os
++import re
++import shutil
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++WRITER = Path(__file__).resolve().parent / "run_feedback.py"
++SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment, as in run_capture.py
++DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
++NOTES_NAME = re.compile(r"(.+)-run-notes\.md")
++SESSION = re.compile(r"Session id of the original run[^A-Za-z0-9_\n-]*([A-Za-z0-9_-]+)")
++FEEDBACK_HEADING = "## 0. My feedback"
++HEADING = re.compile(r"## (?P<skill>[^,]+), (?P<what>.*) \((?P<date>\d{4}-\d{2}-\d{2})\)")
++# A paragraph's tag: the first prefix it starts with (case-sensitive), else ``note``.
++STARTS = (("Liked:", "liked"), ("Found by the skill:", "liked"), ("Rough spots", "fault"), ("Faults seen", "fault"),
++          ("Test ideas:", "test-idea"), ("Request", "request"))
++# The run_capture.py keys a backfill cannot know; tests/run_backfill_support.py checks the set against write_record.
++IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "input_tokens", "output_tokens", "commit",
++            "dirty", "skill_hash", "variant_branch", "variant_commit")
++
++
++class Refused(Exception):
++    """An import that cannot happen; the message is the reason on stderr."""
++
++
++def sections(text: str) -> tuple:
++    """The header lines (before the first ``## ``), then ``(heading line, body lines)`` per ``## `` heading."""
++    header, found = [], []
++    for line in text.split("\n"):
++        if line.startswith("## "):
++            found.append((line, []))
++        elif found:
++            found[-1][1].append(line)
++        else:
++            header.append(line)
++    return header, found
++
++
++def trimmed(lines: list) -> str:
++    """The lines joined, blank lines at both ends removed."""
++    while lines and not lines[0].strip():
++        lines = lines[1:]
++    while lines and not lines[-1].strip():
++        lines = lines[:-1]
++    return "\n".join(lines)
++
++
++def tag_for(paragraph: str) -> str:
++    return next((tag for prefix, tag in STARTS if paragraph.startswith(prefix)), "note")
++
++
++def paragraphs(lines: list) -> list:
++    """The blocks between blank lines, each joined verbatim."""
++    found, block = [], []
++    for line in lines + [""]:
++        if line.strip():
++            block.append(line)
++        elif block:
++            found.append("\n".join(block))
++            block = []
++    return found
++
++
++def meta(session_id, skill: str, project: str, date: str, what, source: str) -> dict:
++    return {"session_id": session_id, "skill": skill, "project": project, "date": date, **dict.fromkeys(IDENTITY),
++            "what": what, "source": source}
++
++
++def parse_notes(path: Path, text: str) -> dict:
++    name = NOTES_NAME.fullmatch(path.name)
++    if not name or not SAFE_NAME.fullmatch(name.group(1)):
++        raise Refused("the file name is not <skill>-run-notes.md, with <skill> one safe name")
++    header, found = sections(text)
++    head = "\n".join(header)
++    session = SESSION.search(head)
++    date = DATE.search(head)
++    feedback = next((trimmed(body) for heading, body in found if heading.startswith(FEEDBACK_HEADING)), "")
++    return {"skill": name.group(1), "session": session and session.group(1), "date": date and date.group(0),
++            "feedback": feedback}
++
++
++def parse_log(text: str) -> list:
++    """One ``(skill, what, date, paragraphs)`` per section."""
++    records = []
++    for heading, body in sections(text)[1]:
++        shape = HEADING.fullmatch(heading)
++        if not shape:
++            raise Refused(f"a heading is not shaped `<skill>, <what> (YYYY-MM-DD)`: {heading}")
++        if not SAFE_NAME.fullmatch(shape["skill"]):
++            raise Refused(f"the skill is not one safe name: {heading}")
++        records.append((shape["skill"], shape["what"], shape["date"], paragraphs(body)))
++    return records
++
++
++def warn(path: Path, message: str) -> None:
++    print(f"run_backfill: {path}: {message}", file=sys.stderr)
++
++
++def write_item(stage: Path, name: str, tag: str, text: str, images: list) -> None:
++    """One item, by the writer; its refusal is this import's refusal."""
++    argv = [sys.executable, str(WRITER), "--tag", tag, "--run", name, "--runs-dir", str(stage), "--json"]
++    for image in images:
++        argv += ["--img", image]
++    done = subprocess.run([*argv, "--", text], capture_output=True)
++    if done.returncode:
++        raise Refused(done.stderr.decode(errors="replace").strip() or f"run_feedback.py exited {done.returncode}")
++
++
++def unique_name(base: str, taken: set) -> str:
++    """``base``, or ``base-2``, ``base-3``... when an earlier record of the same import took it."""
++    name, n = base, 1
++    while name in taken:
++        n += 1
++        name = f"{base}-{n}"
++    return name
++
++
++def check_project(project: str) -> None:
++    if not SAFE_NAME.fullmatch(project):
++        raise Refused(f"--project is not one safe name: {project}")
++
++
++def check_free(runs_dir: Path, records: list) -> None:
++    """Every target folder is free, before anything is written."""
++    for record in records:
++        if (runs_dir / record["name"]).exists():
++            raise Refused(f"{record['name']} already holds a record in {runs_dir}")
++
++
++def captured(runs_dir: Path, session: str):
++    """The record under ``runs_dir`` that holds this session, if any: the rule of ``run_capture.already_captured``,
++    which owns it (tests/test_run_backfill_ac05.py compares the two)."""
++    for path in sorted(runs_dir.glob("*/meta.json")):
++        try:
++            if json.loads(path.read_text(encoding="utf-8")).get("session_id") == session:
++                return path.parent
++        except (OSError, ValueError, AttributeError):
++            continue
++    return None
++
++
++def build(runs_dir: Path, records: list) -> list:
++    """Write every record in a stage under ``runs_dir``, then rename each into place; returns the placed folders.
++    A refusal removes the stage, and every folder of ``runs_dir`` this call created when it placed nothing."""
++    created, missing = [], runs_dir
++    while not missing.exists():
++        created.append(missing)
++        missing = missing.parent
++    runs_dir.mkdir(parents=True, exist_ok=True)
++    stage = Path(tempfile.mkdtemp(prefix=".run_backfill-", dir=runs_dir))
++    placed = []
++    try:
++        for record in records:
++            folder = stage / record["name"]
++            folder.mkdir()
++            (folder / "meta.json").write_text(json.dumps(record["meta"], indent=2) + "\n", encoding="utf-8")
++            if record.get("notes") is not None:
++                (folder / "notes.md").write_bytes(record["notes"])
++            for tag, text, images in record["items"]:
++                if text.strip():  # the writer's own rule: no item for an empty text, and the record still stands
++                    write_item(stage, record["name"], tag, text, images)
++        for record in records:
++            target = runs_dir / record["name"]
++            # Another writer may have taken the name since check_free: the records already placed stay
++            already = f" (already placed: {', '.join(p.name for p in placed) or 'none'})"
++            if target.exists():
++                raise Refused(f"{record['name']} was taken during the import{already}")
++            try:
++                os.rename(stage / record["name"], target)
++            except OSError as error:
++                raise Refused(f"could not place {record['name']}: {error.strerror}{already}") from None
++            placed.append(target)
++    finally:
++        shutil.rmtree(stage, ignore_errors=True)
++        for folder in created if not placed else ():
++            try:
++                folder.rmdir()  # deepest first, and only while empty: never what another writer put there meanwhile
++            except OSError:
++                break
++    return placed
++
++
++def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) -> Path:
++    check_project(project)
++    data = path.read_bytes()
++    notes = parse_notes(path, data.decode("utf-8"))
++    if notes["session"] is None:
++        raise Refused("no `Session id of the original run` line in the header")
++    if notes["date"] is None:
++        raise Refused("no YYYY-MM-DD date in the header")
++    if images and not notes["feedback"].strip():
++        raise Refused("--img needs the feedback section, which is absent or empty")
++    if (holder := captured(runs_dir, notes["session"])) is not None:
++        raise Refused(f"session {notes['session']} is already in {holder.name}")
++    record = {"name": f"{notes['date']}-{notes['skill']}-{project}", "notes": data,
++              "meta": meta(notes["session"], notes["skill"], project, notes["date"], None, "notes")}
++    check_free(runs_dir, [record])
++    found = []
++    for image in images:
++        if not Path(image).is_file():
++            # A screenshot of an old run may be gone: the record is still worth having
++            warn(path, f"no image {image}, skipped")
++            continue
++        found.append(image)
++    record["items"] = [("note", notes["feedback"], found)]
++    return build(runs_dir, [record])[0]
++
++
++def import_log(path: Path, project: str, runs_dir: Path) -> list:
++    check_project(project)
++    records = []
++    for skill, what, date, texts in parse_log(path.read_bytes().decode("utf-8")):
++        name = unique_name(f"{date}-{skill}-{project}", {record["name"] for record in records})
++        records.append({"name": name, "meta": meta(None, skill, project, date, what, "log"),
++                        "items": [(tag_for(text), text, []) for text in texts]})
++    check_free(runs_dir, records)
++    return build(runs_dir, records)
++
++
++def main(argv: list | None = None) -> int:
++    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
++    commands = parser.add_subparsers(dest="command", required=True)
++    notes = commands.add_parser("notes", help="one <skill>-run-notes.md")
++    notes.add_argument("file")
++    notes.add_argument("--img", action="append", default=[], help="an image for the feedback item (repeatable)")
++    log = commands.add_parser("log", help="a feedback log, one section per run")
++    log.add_argument("file")
++    for command in (notes, log):
++        command.add_argument("--project", required=True)
++        command.add_argument("--runs-dir", default="private/runs")
++    args = parser.parse_args(argv)
++    try:
++        if args.command == "notes":
++            placed = [import_notes(Path(args.file), args.project, Path(args.runs_dir), args.img)]
++        else:
++            placed = import_log(Path(args.file), args.project, Path(args.runs_dir))
++    except (Refused, OSError, UnicodeDecodeError) as error:
++        print(f"run_backfill: {args.file}: {error}", file=sys.stderr)
++        return 2
++    for folder in placed:
++        print(folder)
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())

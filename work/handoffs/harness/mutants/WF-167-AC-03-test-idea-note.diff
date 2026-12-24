@@ -1,0 +1,13 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 9ea2d23..8e27e50 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -36,7 +36,7 @@ FEEDBACK_HEADING = "## 0. My feedback"
+ HEADING = re.compile(r"## (?P<skill>[^,]+), (?P<what>.*) \((?P<date>\d{4}-\d{2}-\d{2})\)")
+ # A paragraph's tag: the first prefix it starts with (case-sensitive), else ``note``.
+ STARTS = (("Liked:", "liked"), ("Found by the skill:", "liked"), ("Rough spots", "fault"), ("Faults seen", "fault"),
+-          ("Test ideas:", "test-idea"), ("Request", "request"))
++          ("Test ideas:", "note"), ("Request", "request"))
+ # The run_capture.py keys a backfill cannot know; tests/run_backfill_support.py checks the set against write_record.
+ IDENTITY = ("repository_root", "repository_key", "skill_owner_root", "input_tokens", "output_tokens", "commit",
+             "dirty", "skill_hash", "variant_branch", "variant_commit")

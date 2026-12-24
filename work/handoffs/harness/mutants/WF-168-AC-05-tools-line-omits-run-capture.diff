@@ -1,0 +1,13 @@
+diff --git a/tools/module_view.py b/tools/module_view.py
+index 6331605..a03cb03 100644
+--- a/tools/module_view.py
++++ b/tools/module_view.py
+@@ -48,7 +48,7 @@ REPO_TREE: list[tuple[str, str]] = [
+                   "`checklists/`, `config.toml`), `.claude/` (hooks, settings, agents, commands, skills), "
+                   "`AGENTS.md`, `CLAUDE.md`, `docs/adr/` and `work/`."),
+     ("tools/", "This repository's own tools: `module_view.py` checks the layers and generates "
+-               "the module view and this file; `run_capture.py` turns a session transcript into a run record, "
++               "the module view and this file; it turns a session transcript into a run record, "
+                "`run_feedback.py` saves a piece of feedback into one, `run_drafts.py` turns its test ideas into "
+                "draft eval cases, `run_backfill.py` imports older runs' feedback into run records, and "
+                "`slow_tests.py` lists the slowest tests of a suite."),

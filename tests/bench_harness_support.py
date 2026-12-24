@@ -154,10 +154,16 @@ def scratch_install(case, ref="HEAD", config=TASK / "harness.toml", variant=None
     return repo
 
 
+# The installed selftest takes ~130 s alone and ~475 s with a dozen at once under /fleet (WF-172
+# diagnosis), past the 300 s every other verb gets; a hung selftest still fails, after 30 minutes.
+SELFTEST_TIMEOUT = 1800
+
+
 def h(repo, *args):
     """The installed ``h`` in ``repo``; the process."""
+    timeout = SELFTEST_TIMEOUT if args[:1] == ("selftest",) else 300
     return subprocess.run([sys.executable, ".harness/bin/h", *args], cwd=repo, capture_output=True,
-                          text=True, timeout=300)
+                          text=True, timeout=timeout)
 
 
 REVIEW_PROBE = r"""

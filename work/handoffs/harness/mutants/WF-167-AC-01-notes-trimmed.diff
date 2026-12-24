@@ -1,0 +1,13 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 9ea2d23..d48c58c 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -174,7 +174,7 @@ def build(runs_dir: Path, records: list) -> list:
+             folder.mkdir()
+             (folder / "meta.json").write_text(json.dumps(record["meta"], indent=2) + "\n", encoding="utf-8")
+             if record.get("notes") is not None:
+-                (folder / "notes.md").write_bytes(record["notes"])
++                (folder / "notes.md").write_bytes(record["notes"].strip())
+             for tag, text, images in record["items"]:
+                 if text.strip():  # the writer's own rule: no item for an empty text, and the record still stands
+                     write_item(stage, record["name"], tag, text, images)

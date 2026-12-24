@@ -1,0 +1,14 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 1eab2e1..e7dc0ae 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -287,8 +287,8 @@ def write_record(lines: list[dict], project: Path, runs_dir: Path, variant_from:
+             raise ValueError(f"{folder.name}/{name} in the runs dir is a symlink: remove it or pick another --runs-dir")
+     folder.mkdir(parents=True, exist_ok=True)
+     # meta.json last: it marks the session captured, so a write that fails before it leaves the run capturable
+-    write_file(folder / "run.md", redact(render_run(lines, skill, project)))
+     write_file(folder / "meta.json", json.dumps(meta, indent=2) + "\n")
++    write_file(folder / "run.md", redact(render_run(lines, skill, project)))
+     return folder
+ 
+ 

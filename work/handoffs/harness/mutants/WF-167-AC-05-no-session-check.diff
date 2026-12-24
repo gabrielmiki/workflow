@@ -1,0 +1,13 @@
+diff --git a/tools/run_backfill.py b/tools/run_backfill.py
+index 9ea2d23..baf990b 100644
+--- a/tools/run_backfill.py
++++ b/tools/run_backfill.py
+@@ -203,8 +203,6 @@ def import_notes(path: Path, project: str, runs_dir: Path, images: list = ()) ->
+     check_project(project)
+     data = path.read_bytes()
+     notes = parse_notes(path, data.decode("utf-8"))
+-    if notes["session"] is None:
+-        raise Refused("no `Session id of the original run` line in the header")
+     if notes["date"] is None:
+         raise Refused("no YYYY-MM-DD date in the header")
+     if images and not notes["feedback"].strip():

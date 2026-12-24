@@ -1,0 +1,14 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 1eab2e1..36db096 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -319,9 +319,6 @@ def main(argv: list[str] | None = None) -> int:
+     except ValueError as error:
+         print(f"run_capture: {args.transcript} {error}", file=sys.stderr)
+         return 2
+-    except OSError as error:  # a symlink planted after the check, a full disk: the error's text may name a home path
+-        print(f"run_capture: {args.transcript} cannot write the record: {type(error).__name__}", file=sys.stderr)
+-        return 2
+     except subprocess.TimeoutExpired as error:
+         print(f"run_capture: {args.transcript}: git did not answer in {error.timeout:g} s", file=sys.stderr)
+         return 2
