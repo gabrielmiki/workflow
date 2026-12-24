@@ -1,0 +1,13 @@
+diff --git a/tests/bench_harness_support.py b/tests/bench_harness_support.py
+index b33174b..f612c1a 100644
+--- a/tests/bench_harness_support.py
++++ b/tests/bench_harness_support.py
+@@ -156,7 +156,7 @@ def scratch_install(case, ref="HEAD", config=TASK / "harness.toml", variant=None
+ 
+ # The installed selftest takes ~130 s alone and ~475 s with a dozen at once under /fleet (WF-172
+ # diagnosis), past the 300 s every other verb gets; a hung selftest still fails, after 30 minutes.
+-SELFTEST_TIMEOUT = 1800
++SELFTEST_TIMEOUT = 300
+ 
+ 
+ def h(repo, *args):

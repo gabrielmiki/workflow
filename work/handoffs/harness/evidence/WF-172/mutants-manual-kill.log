@@ -1,0 +1,24 @@
+# WF-172 manual mutant runs: detached worktree of HEAD 4e4e7de; h mutant refuses breaks in **/tests/** (test_globs).
+# For each: baseline test run, git apply <diff>, test run, git checkout -- the file.
+## AC-01 back-to-300
+OK
+baseline exit 0
+applied WF-172-AC-01-back-to-300.diff
+AssertionError: 300 != 1800
+FAILED (failures=1)
+mutant exit 1
+## AC-02 every-verb
+OK
+baseline exit 0
+applied WF-172-AC-02-every-verb.diff
+AssertionError: 1800 != 300
+AssertionError: 1800 != 300
+FAILED (failures=2)
+mutant exit 1
+## AC-03 no-timeout
+OK
+baseline exit 0
+applied WF-172-AC-03-no-timeout.diff
+AssertionError: TimeoutExpired not raised
+FAILED (failures=1)
+mutant exit 1
