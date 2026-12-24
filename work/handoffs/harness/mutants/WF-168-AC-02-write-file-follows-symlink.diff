@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 5522421..8b373cc 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -298,7 +298,7 @@ def write_file(path: Path, text: str) -> None:
+     nofollow = getattr(os, "O_NOFOLLOW", 0)
+     folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow)
+     try:
+-        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o644, dir_fd=folder)
++        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644, dir_fd=folder)
+     finally:
+         os.close(folder)
+     with open(fd, "w", encoding="utf-8") as file:

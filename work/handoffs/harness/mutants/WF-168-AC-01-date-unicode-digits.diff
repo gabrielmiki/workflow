@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 1eab2e1..5dd1833 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -20,7 +20,7 @@ from pathlib import Path
+ COMMAND = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+ SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # one path segment: no separator, never ``..``
+ SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
+-DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # ASCII digits: `\d` also matches other scripts' digits
++DATE = re.compile(r"\d{4}-\d{2}-\d{2}")  # ASCII digits: `\d` also matches other scripts' digits
+ GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor must not hold the capture forever
+ # A home directory, by pattern, so the result does not depend on the machine that runs it: ``/Users/<name>``,
+ # ``/home/<name>`` and ``C:\Users\<name>`` in any case, and ``/root``. A name may hold spaces, so the words up to the next

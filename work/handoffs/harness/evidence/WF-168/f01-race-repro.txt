@@ -1,0 +1,16 @@
+F-01 reproduction (PR #176 review 6488433632, head e986af7), run from the WF-168 checkout:
+
+python3 - <scratch>/race1 <<'P'
+import importlib.util, sys, os
+from pathlib import Path
+spec=importlib.util.spec_from_file_location("rc","tools/run_capture.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+r=Path(sys.argv[1]); (r/"runs").mkdir(parents=True); (r/"outside").mkdir()
+(r/"runs"/"rec").symlink_to(r/"outside")  # the record folder swapped for a symlink after the containment check
+m.write_file(r/"runs"/"rec"/"run.md","x\n")
+print("files written in the outside folder:", sorted(os.listdir(r/"outside")))
+P
+
+Output:
+files written in the outside folder: ['run.md']
+
+O_NOFOLLOW covers only the last path component (run.md), not the record folder above it.
