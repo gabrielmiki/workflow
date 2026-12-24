@@ -1,0 +1,13 @@
+diff --git a/tools/run_drafts.py b/tools/run_drafts.py
+index 6af87cf..142bc74 100644
+--- a/tools/run_drafts.py
++++ b/tools/run_drafts.py
+@@ -140,7 +140,7 @@ def author_messages(run_md: str) -> list:
+ def case_yaml(skill: str, run: str, item_id: str) -> str:
+     # A JSON string is a YAML double-quoted scalar
+     return (f"status: draft\nskill: {json.dumps(skill)}\nsource_run: {json.dumps(run)}\n"
+-            f"source_item: {json.dumps(item_id)}\n")
++            "")
+ 
+ 
+ def write_case(case: Path, skill: str, run: str, item_id: str, messages: list, text: str) -> None:

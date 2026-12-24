@@ -1,0 +1,16 @@
+diff --git a/tools/run_drafts.py b/tools/run_drafts.py
+index 6af87cf..9f73199 100644
+--- a/tools/run_drafts.py
++++ b/tools/run_drafts.py
+@@ -207,11 +207,6 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
+             write_used(folder, {**used, item_id: case.name})
+             write_case(case, skill, run, item_id, messages, text)
+         except BaseException:
+-            shutil.rmtree(case, ignore_errors=True)
+-            if old is None:
+-                used_path.unlink(missing_ok=True)
+-            else:
+-                write_used_bytes(folder, old)
+             raise
+     finally:
+         os.close(fd)

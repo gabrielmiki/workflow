@@ -1,0 +1,13 @@
+diff --git a/tools/run_drafts.py b/tools/run_drafts.py
+index 6af87cf..d6662d0 100644
+--- a/tools/run_drafts.py
++++ b/tools/run_drafts.py
+@@ -178,8 +178,6 @@ def make_case(runs_dir: Path, skill: str, run: str, item_id: str, evals_dir: Pat
+     meta = read_meta(folder)
+     if meta is None:
+         raise Refused(f"--run {run}: no run record with a readable meta.json in {runs_dir}")
+-    if meta.get("skill") != skill:
+-        raise Refused(f"--run {run}: its skill {meta.get('skill')} is not {skill}")
+     if not evals_dir.is_dir():
+         raise Refused(f"no evals dir {evals_dir}")
+     fd = os.open(folder, os.O_RDONLY)

@@ -1,0 +1,18 @@
+======================================================================
+FAIL: test_prints_one_line_per_unused_test_idea_of_the_skill (test_run_drafts_ac01.ListUnused.test_prints_one_line_per_unused_test_idea_of_the_skill)
+@ac(WF-166:AC-01)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "[PRIVATE]/Downloads/03_GitHub/01_Personal/workflow/.harness/run/fleet/slots/WF-166/tests/test_run_drafts_ac01.py", line 34, in test_prints_one_line_per_unused_test_idea_of_the_skill
+    self.assertEqual(self.listed(done), [
+                     ~~~~~~~~~~~^^^^^^
+  File "[PRIVATE]/Downloads/03_GitHub/01_Personal/workflow/.harness/run/fleet/slots/WF-166/tests/run_drafts_support.py", line 92, in listed
+    self.assertEqual(done.returncode, 0, done.stderr.decode(errors="replace"))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : /opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '[PRIVATE]/Downloads/03_GitHub/01_Personal/workflow/.harness/run/fleet/slots/WF-166/tools/run_drafts.py': [Errno 2] No such file or directory
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.357s
+
+FAILED (failures=1)
