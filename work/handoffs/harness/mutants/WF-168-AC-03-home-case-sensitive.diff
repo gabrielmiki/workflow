@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 1eab2e1..2d1b5a7 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -27,7 +27,7 @@ GIT_TIMEOUT = 30.0  # seconds a git call may take; a blocking filesystem monitor
+ # separator are taken as the name (``see /Users/bob and src/x`` loses ``and src``: losing words is the safe side);
+ # with no separator after them, the name ends at the first space.
+ HOME = re.compile(r"""(?:/(?:users|home)/|[a-z]:\\{1,2}users\\{1,2})(?:[^/\\\n"'`<>]*[^/\\\s"'`<>](?=[/\\])|[^/\\\s]+)"""
+-                  r"""|/root(?![^/\\\s"'`<>])""", re.IGNORECASE)
++                  r"""|/root(?![^/\\\s"'`<>])""")
+ # a home folder (POSIX or Windows): its basename, spaces too, is its owner's name
+ HOME_FOLDER = re.compile(r"(?:/(?:users|home)/[^/]+|[a-z]:\\users\\[^\\]+)$", re.IGNORECASE)
+ RECORD_FILES = ("meta.json", "run.md")

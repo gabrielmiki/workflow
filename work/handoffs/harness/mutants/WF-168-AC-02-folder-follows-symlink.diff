@@ -1,0 +1,13 @@
+diff --git a/tools/run_capture.py b/tools/run_capture.py
+index 5522421..d9ba17e 100644
+--- a/tools/run_capture.py
++++ b/tools/run_capture.py
+@@ -296,7 +296,7 @@ def write_file(path: Path, text: str) -> None:
+     """Write ``text`` to ``path`` without following a symlink there or in place of its folder (one planted after the
+     check is refused, not used): the file is opened relative to its folder, itself opened without following."""
+     nofollow = getattr(os, "O_NOFOLLOW", 0)
+-    folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow)
++    folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+     try:
+         fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | nofollow, 0o644, dir_fd=folder)
+     finally:
