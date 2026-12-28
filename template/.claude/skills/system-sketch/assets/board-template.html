@@ -1,0 +1,174 @@
+<!doctype html>
+<!--
+  /system-sketch review board TEMPLATE.
+
+  Agent instructions:
+  1. Copy this file, mermaid.min.js and usecase.js into the scratch folder, never into the
+     target repo. Name the copy <nn>-<view>-r<round>.html; every round is a new
+     file, because an edited whiteboard keeps showing its saved copy.
+  2. Fill ONLY the two slots:
+       MERMAID - the view's Mermaid source inside <pre class="mermaid">; leave
+                 it empty for the use case view (drawn from DATA.usecaseDiagram)
+                 and the quality view (no diagram).
+       DATA    - the JSON object in <script id="data">; fields below.
+  3. Change nothing else.
+
+  DATA fields:
+    project, view, round        strings / number for the header
+    note                        one line: what this round changed
+    elements   [{ id, name, role, source, mark }]   mark: "guess" | "changed" | ""
+    usecaseDiagram  { system, primary, secondary, cases, links, generalizations, relations }
+                    use case view only; drawn by usecase.js (see its header)
+    cards      [{ id, title, lines: [[label, text], ...] }]   use case descriptions or quality scenarios;
+               a label containing "flow" (or text over 90 characters) is shown as a paragraph
+    why        ["...", ...]     why the view looks this way, citing vision IDs
+    visionChanges ["...", ...]  vision lines the answers contradict
+    openForPrd ["...", ...]     what the PRD has to settle
+    questions  [{ id, title, question, rec, options, reopened }]
+               rec: recommended answer, omitted for facts only the author knows
+               options: [labels]; the first is the recommendation; omitted = yes / change
+               tradeoffs: [{ option, easier, harder }] shown as a table under the question
+               evidence: one line naming the research behind the options (stage and finding ids)
+               empty array = approval round
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System sketch</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root { --ink:#111; --muted:#666; --rule:#ddd; --paper:#fff; --soft:#f6f6f4; --guess:#a35a00; --changed:#1d5fa8; }
+  html, body { background: var(--paper); color: var(--ink); margin: 0; }
+  body { font: 16px/1.55 Georgia, "Iowan Old Style", serif; }
+  header { padding: 20px 28px 12px; border-bottom: 1px solid var(--rule); }
+  header h1 { font-size: 22px; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--muted); font-style: italic; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  main > section { padding: 20px 28px; min-width: 0; }
+  main > section + section { border-left: 1px solid var(--rule); background: var(--soft); }
+  h2 { font-size: 17px; margin: 22px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .mermaid { background: var(--paper); border: 1px solid var(--rule); padding: 12px; margin: 0; overflow-x: auto; }
+  .mermaid:empty { display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+  th { font-weight: 600; }
+  .id { font-family: ui-monospace, Menlo, monospace; font-size: 13px; white-space: nowrap; }
+  .mark { font: 12px ui-monospace, Menlo, monospace; margin-left: 4px; }
+  .mark.guess { color: var(--guess); }
+  .mark.changed { color: var(--changed); }
+  .card { background: var(--paper); border: 1px solid #888; padding: 10px 16px; margin: 0 0 14px; font: 14px/1.45 Helvetica, Arial, sans-serif; }
+  .card p { margin: 0 0 4px; }
+  .card i { color: #333; }
+  .card .para { margin: 0 0 8px; }
+  #ucd svg { max-width: 100%; height: auto; display: block; }
+  ul { padding-left: 20px; margin: 6px 0; }
+  .q { background: var(--paper); border: 1px solid var(--rule); padding: 12px 14px; margin: 0 0 12px; }
+  .q p { margin: 0 0 6px; }
+  .q .rec { color: var(--muted); font-size: 14px; }
+  .q label { display: block; font-size: 14px; }
+  .q table { margin: 6px 0 8px; font-size: 13px; background: var(--soft); }
+  .q .ev { color: var(--muted); font-size: 12px; font-style: italic; }
+  .q textarea { width: 100%; min-height: 44px; margin-top: 6px; font: 14px/1.4 Georgia, serif; padding: 6px; border: 1px solid var(--rule); }
+  button { font: 15px Georgia, serif; padding: 8px 16px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; }
+  #status { margin-left: 10px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } main > section + section { border-left: 0; border-top: 1px solid var(--rule); } }
+</style>
+<script src="usecase.js"></script>
+<script type="application/json" id="data">
+{{DATA}}
+</script>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p id="note"></p>
+</header>
+<main>
+  <section>
+    <h2 id="diagram-h">Diagram</h2>
+    <pre class="mermaid">{{MERMAID}}</pre>
+    <div id="ucd"></div>
+    <div id="left"></div>
+  </section>
+  <section>
+    <form id="round" onsubmit="event.preventDefault(); sendRound(this);"></form>
+  </section>
+</main>
+
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const list = (h, items) => items?.length ? `<h2>${h}</h2><ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+
+document.title = `${D.project} - ${D.view}`;
+document.getElementById('title').textContent = `${D.project} - ${D.view}, round ${D.round}${D.questions?.length ? '' : ': approval'}`;
+document.getElementById('note').textContent = D.note || '';
+if (D.usecaseDiagram && window.renderUseCaseSvg) document.getElementById('ucd').innerHTML = renderUseCaseSvg(D.usecaseDiagram);
+if (!document.querySelector('.mermaid').textContent.trim() && !D.usecaseDiagram) document.getElementById('diagram-h').remove();
+
+let left = '';
+if (D.elements?.length) {
+  left += `<h2>Elements</h2><table><thead><tr><th>ID</th><th>Element</th><th>Role</th><th>Source</th></tr></thead><tbody>` +
+    D.elements.map(e => `<tr><td class="id">${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.role)}${e.mark ? `<span class="mark ${esc(e.mark)}">${esc(e.mark)}</span>` : ''}</td><td>${esc(e.source)}</td></tr>`).join('') +
+    `</tbody></table>`;
+}
+if (D.cards?.length) {
+  const line = ([k, v]) => (/flow/i.test(k) || String(v).length > 90)
+    ? `<p><i>${esc(k)}</i>:</p><p class="para">${esc(v)}</p>`
+    : `<p><i>${esc(k)}</i>: ${esc(v)}</p>`;
+  left += `<h2>${D.usecaseDiagram ? 'Use case descriptions' : 'Cards'}</h2>` +
+    D.cards.map(c => `<div class="card" data-id="${esc(c.id)}"><p><i>Name</i>: ${esc(c.id)} ${esc(c.title)}</p>${(c.lines || []).map(line).join('')}</div>`).join('');
+}
+left += list('Why it looks this way', D.why) + list('Vision changes this needs', D.visionChanges) + list('Open for the PRD', D.openForPrd);
+document.getElementById('left').innerHTML = left;
+
+const form = document.getElementById('round');
+const qs = D.questions || [];
+form.setAttribute('data-lavish-question', `${D.view}-round-${D.round}`);
+if (qs.length) {
+  form.innerHTML = '<h2>Questions</h2>' + qs.map(q => {
+    const opts = q.options?.length ? q.options : ['yes', 'change'];
+    return `<div class="q"><p><b>${esc(q.id)}</b>${q.reopened ? ' (reopened)' : ''} <b>${esc(q.title)}</b>: ${esc(q.question)}</p>` +
+      (q.tradeoffs?.length ? `<table><thead><tr><th>Option</th><th>Makes easier</th><th>Makes harder</th></tr></thead><tbody>${q.tradeoffs.map(r => `<tr><td>${esc(r.option)}</td><td>${esc(r.easier)}</td><td>${esc(r.harder)}</td></tr>`).join('')}</tbody></table>` : '') +
+      (q.evidence ? `<p class="ev">${esc(q.evidence)}</p>` : '') +
+      (q.rec ? `<p class="rec">➡️ ${esc(q.rec)}</p>` : '') +
+      opts.map((o, i) => `<label><input type="radio" name="${esc(q.id)}" value="${esc(o)}"${q.rec && i === 0 ? ' checked' : ''}> ${esc(o)}</label>`).join('') +
+      `<textarea name="${esc(q.id)}-note" placeholder="note (optional)"></textarea></div>`;
+  }).join('') + '<button type="submit">Send round</button><span id="status" role="status"></span>';
+} else {
+  form.innerHTML = `<h2>Approve</h2><div class="q"><p>Is this ${esc(D.view)} right as it stands?</p>` +
+    `<p class="rec">Approving writes the view file and moves on to the next view.</p>` +
+    `<label><input type="radio" name="approval" value="approve"> approve</label><label><input type="radio" name="approval" value="change"> change</label>` +
+    `<textarea name="approval-note" placeholder="note (optional)"></textarea></div><button type="submit">Send</button><span id="status" role="status"></span>`;
+}
+
+function sendRound(f) {
+  const fd = new FormData(f);
+  const ids = qs.length ? qs.map(q => q.id) : ['approval'];
+  const items = ids.map(id => ({ id, answer: fd.get(id) || '(no answer)', note: (fd.get(id + '-note') || '').trim() }));
+  const text = items.map(i => `${i.id}: ${i.answer}${i.note ? ' - ' + i.note : ''}`).join('\n');
+  const head = qs.length
+    ? `${D.view} round ${D.round} answers. Apply every answer and comment, account for every id, then build the next round.`
+    : `${D.view} approval answer. Approve only on an explicit "approve".`;
+  const status = document.getElementById('status');
+  if (window.lavish?.queuePrompt) {
+    window.lavish.queuePrompt(head + '\n' + text,
+      { tag: 'sketch-round', queueKey: `${D.view}-round-${D.round}`, text: `${D.view} round ${D.round}: ${items.length} answers`, element: f, data: { view: D.view, round: D.round, items } });
+    window.lavish.sendQueuedPrompts?.();
+    status.textContent = 'Sent.';
+  } else {
+    navigator.clipboard?.writeText(head + '\n' + text);
+    status.textContent = 'Lavish is not running: answers copied to the clipboard.';
+  }
+}
+</script>
+<script src="mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' });
+  const runMermaid = () => mermaid.run({ nodes: [...document.querySelectorAll('.mermaid')].filter(n => n.textContent.trim()) }).catch(e => console.error('Mermaid render failed:', e));
+  if (document.readyState === 'complete') runMermaid(); else window.addEventListener('load', runMermaid, { once: true });
+</script>
+</body>
+</html>

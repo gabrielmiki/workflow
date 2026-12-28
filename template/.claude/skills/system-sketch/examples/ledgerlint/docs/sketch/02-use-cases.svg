@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 380" width="790" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<defs>
+  <marker id="uc-hollow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 L11 6 L1 11 z" fill="#fff" stroke="#000"/></marker>
+  <marker id="uc-open" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L11 6 L1 10.5" fill="none" stroke="#000" stroke-width="1.2"/></marker>
+</defs>
+<rect x="150" y="70" width="360" height="208" fill="#efefef" stroke="#000"/>
+<text x="330" y="92" text-anchor="middle">ledgerlint</text>
+<line x1="86" y1="168" x2="255.65605545789654" y2="127.67192124361475" stroke="#000"/>
+<line x1="86" y1="168" x2="242.5506309242776" y2="184.68162460668532" stroke="#000"/>
+<g class="uc-case" data-id="UC-01"><ellipse cx="330" cy="110" rx="92" ry="30" fill="#fff" stroke="#000"/><text x="330" y="115" text-anchor="middle">Check an extract</text></g>
+<g class="uc-case" data-id="UC-02"><ellipse cx="330" cy="194" rx="92" ry="30" fill="#fff" stroke="#000"/><text x="330" y="199" text-anchor="middle">Maintain rules</text></g>
+<g class="uc-actor" data-id="A1">
+      <circle cx="70" cy="152" r="7" fill="#fff" stroke="#000"/>
+      <line x1="70" y1="159" x2="70" y2="182" stroke="#000"/>
+      <line x1="56" y1="166" x2="84" y2="166" stroke="#000"/>
+      <line x1="70" y1="182" x2="59" y2="200" stroke="#000"/>
+      <line x1="70" y1="182" x2="81" y2="200" stroke="#000"/>
+      <text x="70" y="218" text-anchor="middle">Finance</text><text x="70" y="233" text-anchor="middle">analyst</text></g>
+<path d="M 560 80 h 198 l 12 12 v 212 h -210 z" fill="#fff" stroke="#000"/><path d="M 758 80 v 12 h 12" fill="none" stroke="#000"/>
+<text x="572" y="104"><tspan font-weight="bold">Key</tspan> (UML)</text>
+<ellipse cx="600" cy="136" rx="26" ry="11" fill="#fff" stroke="#000"/><text x="642" y="140">Use case</text>
+<g transform="translate(0,182) scale(1)">
+      <circle cx="600" cy="-22" r="7" fill="#fff" stroke="#000"/>
+      <line x1="600" y1="-15" x2="600" y2="8" stroke="#000"/>
+      <line x1="586" y1="-8" x2="614" y2="-8" stroke="#000"/>
+      <line x1="600" y1="8" x2="589" y2="26" stroke="#000"/>
+      <line x1="600" y1="8" x2="611" y2="26" stroke="#000"/>
+      </g><text x="642" y="186">Actor</text>
+<line x1="574" y1="228" x2="626" y2="228" stroke="#000"/><text x="642" y="232">Association</text>
+<rect x="588" y="260" width="24" height="30" fill="#efefef" stroke="#000"/><text x="642" y="278">System boundary</text>
+</svg>

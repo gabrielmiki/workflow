@@ -1,0 +1,129 @@
+<!doctype html>
+<!--
+  /architecture prototype TEMPLATE: sees, does, observes.
+
+  Agent instructions:
+  1. Copy this file into the scratch folder as PT-NN-<slug>.html, never into the target
+     repo's code paths.
+  2. Fill ONLY the DATA slot: the JSON object in the script element with id data. Change nothing else.
+
+  DATA fields:
+    project        string
+    prototype      "PT-NN <title>"
+    question       one paragraph: the question, the ST and SEQ ids, the FR ids
+    machine        { initial: "<state>",
+                     transitions: [{ from, event, to, observes }] }
+                   state and event names copied from the ST diagram;
+                   observes: what the user or a probe sees after the transition
+    events         { "<event>": "<what the user does, in their words>" }
+    screens        { "<variant>": { "<state>": ["line the user sees", ...] } }
+                   one variant, or 2-3 when the look is the question
+    walkthroughs   [{ id, title, description, steps: ["<event>", ...] }]
+                   id: the SEQ id it replays, or "refused" for the illegal attempt
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root { --ink:#111; --muted:#666; --rule:#ddd; --paper:#fff; --soft:#f6f6f4; --accent:#1d5fa8; --bad:#a3261d; }
+  html, body { background: var(--paper); color: var(--ink); margin: 0; }
+  body { font: 16px/1.5 Helvetica, Arial, sans-serif; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--rule); }
+  header h1 { font-size: 20px; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); max-width: 70ch; }
+  .banner { font: 12px ui-monospace, Menlo, monospace; color: var(--bad); margin-bottom: 6px; }
+  nav { padding: 10px 24px; border-bottom: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  nav button, .ev button { font: 14px Helvetica, Arial, sans-serif; padding: 6px 12px; border: 1px solid var(--ink); background: var(--paper); cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  main > section { padding: 16px 24px; min-width: 0; }
+  main > section + section { border-left: 1px solid var(--rule); }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  .screen { border: 2px solid var(--ink); padding: 12px; min-height: 160px; background: var(--soft); }
+  .screen p { margin: 0 0 6px; }
+  .state { font: 13px ui-monospace, Menlo, monospace; color: var(--accent); margin-top: 8px; }
+  .ev button { display: block; width: 100%; text-align: left; margin: 0 0 6px; }
+  .ev button.illegal { color: var(--muted); border-style: dashed; }
+  .ev button.next { border-color: var(--accent); border-width: 2px; }
+  ol.log { padding-left: 20px; margin: 0; font-size: 14px; }
+  ol.log li { margin: 0 0 6px; }
+  .refused { color: var(--bad); }
+  .walk { padding: 10px 24px; border-bottom: 1px solid var(--rule); color: var(--muted); font-size: 14px; }
+  .walk:empty { display: none; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } main > section + section { border-left: 0; border-top: 1px solid var(--rule); } }
+</style>
+<script type="application/json" id="data">
+{{DATA}}
+</script>
+</head>
+<body>
+<header>
+  <div class="banner">PROTOTYPE: evidence, not product code</div>
+  <h1 id="title"></h1>
+  <p id="question"></p>
+</header>
+<nav id="tabs"></nav>
+<div class="walk" id="walk"></div>
+<main>
+  <section><h2>Sees</h2><div class="screen" id="screen"></div><div class="state" id="state"></div></section>
+  <section><h2>Does</h2><div class="ev" id="events"></div></section>
+  <section><h2>Observes</h2><ol class="log" id="log"></ol></section>
+</main>
+
+<script>
+// Pure module: no DOM. step(state, event) returns the next state and what is observed, or a refusal.
+function createMachine(def) {
+  const key = (s, e) => s + '\u0000' + e;
+  const table = new Map(def.transitions.map(t => [key(t.from, t.event), t]));
+  return {
+    initial: def.initial,
+    can: (state, event) => table.has(key(state, event)),
+    step(state, event) {
+      const t = table.get(key(state, event));
+      return t ? { ok: true, state: t.to, observes: t.observes || '' } : { ok: false, state, observes: '' };
+    }
+  };
+}
+
+// Page shell.
+const D = JSON.parse(document.getElementById('data').textContent);
+const M = createMachine(D.machine);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const variants = Object.keys(D.screens || {});
+let state = M.initial, variant = variants[0], walk = null, stepIx = 0, log = [];
+
+document.title = D.prototype;
+document.getElementById('title').textContent = `${D.project} - ${D.prototype}`;
+document.getElementById('question').textContent = D.question;
+
+function reset() { state = M.initial; log = [`Start in ${state}.`]; stepIx = 0; }
+function fire(event) {
+  const r = M.step(state, event);
+  const label = D.events[event] || event;
+  if (r.ok) { log.push(`${esc(label)} -> ${esc(r.state)}${r.observes ? ': ' + esc(r.observes) : ''}`); state = r.state; }
+  else log.push(`<span class="refused">${esc(label)}: refused in ${esc(state)}${walk && walk.id !== 'refused' ? ` (mismatch: ${esc(walk.id)} expects it here)` : ''}</span>`);
+  if (walk && walk.steps[stepIx] === event) stepIx++;
+  render();
+}
+function render() {
+  const tabs = [`<button aria-pressed="${!walk}" onclick="walk=null;reset();render()">Free play</button>`]
+    .concat((D.walkthroughs || []).map((w, i) => `<button aria-pressed="${walk === D.walkthroughs[i]}" onclick="walk=D.walkthroughs[${i}];reset();render()">${esc(w.id)} ${esc(w.title)}</button>`));
+  if (variants.length > 1) tabs.push(' Variant: ' + variants.map(v => `<button aria-pressed="${v === variant}" onclick="variant='${esc(v)}';render()">${esc(v)}</button>`).join(''));
+  document.getElementById('tabs').innerHTML = tabs.join('');
+  document.getElementById('walk').innerHTML = walk ? `${esc(walk.description)} Step ${Math.min(stepIx + 1, walk.steps.length)} of ${walk.steps.length}${stepIx >= walk.steps.length ? ': done.' : '.'}` : '';
+  const lines = (D.screens[variant] || {})[state] || ['(no screen drawn for this state)'];
+  document.getElementById('screen').innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join('');
+  document.getElementById('state').textContent = `state: ${state}`;
+  const next = walk ? walk.steps[stepIx] : null;
+  const evs = walk ? (next ? [next] : []) : Object.keys(D.events);
+  document.getElementById('events').innerHTML = evs.map(e =>
+    `<button class="${M.can(state, e) ? '' : 'illegal'}${e === next ? ' next' : ''}" onclick="fire('${esc(e)}')">${esc(D.events[e] || e)}</button>`).join('') || '<p>Walkthrough finished.</p>';
+  document.getElementById('log').innerHTML = log.map(l => `<li>${l}</li>`).join('');
+}
+reset(); render();
+</script>
+</body>
+</html>
