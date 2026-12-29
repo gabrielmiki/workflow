@@ -21,7 +21,7 @@ class ToolsLine(unittest.TestCase):
         listed = subprocess.run(["git", "ls-files", "-z", "tools/*.py"], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(listed.returncode, 0, listed.stderr)
         tools = [Path(name).name for name in listed.stdout.split("\0") if name]
-        self.assertIn("run_capture.py", tools)
+        self.assertIn("module_view.py", tools)
         line = dict(module_view.REPO_TREE)["tools/"]
         for name in tools:
             with self.subTest(name):
