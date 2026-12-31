@@ -54,6 +54,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import shlex
 import sys
 import tempfile
@@ -607,18 +608,23 @@ def _handoff_for_arbiter(cfg, handoff: str | None) -> str:
 
 def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, question: str) -> dict:
     """The arbiter's answer to one question: a reviewer session on ``arbiter-prompt.md``.
-    Raises ``ReviewBlockedError`` when it gives none, or one that fails the scan."""
+    Raises ``ReviewBlockedError`` when it gives none, or one that fails the scan.
+
+    The question goes in a packet file that ends with a fresh nonce, the read receipt the answer
+    must echo, as the lenses do. It is written raw: ``proc.fill`` would mangle its braces."""
     text = (lenses_mod.review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
-    prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
-                       handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
-                       escalate_categories=", ".join(settings(cfg)["always_escalate"]))
-    prompt = prompt.replace("{question}", question)
+    nonce = secrets.token_hex(16)
     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
+        packet = Path(tmp) / "question.md"
+        packet.write_text(question.rstrip("\n") + f"\n\npacket-nonce: {nonce}\n", encoding="utf-8")
+        prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
+                           handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
+                           escalate_categories=", ".join(settings(cfg)["always_escalate"]), packet=str(packet))
         answer = lenses_mod.run_session(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
-                                        validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
-                                        tag="arbiter")
+                                        validate=lambda d, _: _arbiter_problems(cfg, d, nonce), out_dir=Path(tmp),
+                                        tag="arbiter", extra={"packet": proc.quote([packet])})
     refuse_leaks(cfg, "arbiter output", answer, publishing=False)
-    return answer
+    return {k: v for k, v in answer.items() if k != "packet_nonce"}
 
 
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
@@ -650,8 +656,14 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
     return EXIT_OK
 
 
-def _arbiter_problems(cfg, data) -> list[str]:
+def _arbiter_problems(cfg, data, nonce: str) -> list[str]:
+    """The receipt first, so the reason ``ask.ask`` records (cut at 300 characters) names it."""
     problems: list[str] = []
+    if not isinstance(data, dict) or not data.get("packet_nonce"):
+        problems.append("no packet_nonce: the arbiter did not read its packet")
+    elif data["packet_nonce"] != nonce:
+        problems.append("packet_nonce does not match the end of the question packet: "
+                        "the arbiter did not read its packet")
     lenses_mod.check(data, lenses_mod.schema_file(cfg, "arbiter-schema.json"), "$", problems)
     return problems
 
