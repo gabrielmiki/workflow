@@ -1,0 +1,35 @@
+== AC-01-no-write (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-02-mode-always-install (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-03-always-write (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-03-blocks-only-no-stamp (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-04-dry-run-writes (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-05-whole-repo (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-06-any-toplevel (head 895bdb3)
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0

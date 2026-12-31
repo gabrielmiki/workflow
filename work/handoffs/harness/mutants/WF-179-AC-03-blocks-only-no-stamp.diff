@@ -1,0 +1,11 @@
+--- a/install.py
++++ b/install.py
+@@ -337,7 +337,7 @@
+         out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store, comments: merge=union)")
+         if not dry_run:
+             (target / ".gitattributes").write_text(attributes)
+-    writes = bool(new or replace or delete) or ignore is not None or attributes is not None
++    writes = bool(new or replace or delete)
+     if writes:
+         stamp = target / STAMP
+         out(f"  {'would write' if dry_run else 'update' if stamp.is_file() else 'add'} {STAMP}")

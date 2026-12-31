@@ -1,0 +1,11 @@
+--- a/install.py
++++ b/install.py
+@@ -203,7 +203,7 @@
+     another repository would otherwise stamp that repository's commit.
+     """
+     rc, top = _git(HERE, "rev-parse", "--show-toplevel")
+-    if rc != 0 or Path(top).resolve() != HERE:
++    if rc != 0:
+         return {"branch": "", "commit": ""}
+     rc, commit = _git(HERE, "rev-parse", "HEAD")
+     facts = {"commit": commit if rc == 0 else ""}

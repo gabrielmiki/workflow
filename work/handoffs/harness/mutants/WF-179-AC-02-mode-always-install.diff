@@ -1,0 +1,13 @@
+diff --git a/install.py b/install.py
+index 7fad01c..af2139e 100755
+--- a/install.py
++++ b/install.py
+@@ -350,7 +350,7 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
+         if not dry_run:
+             if stamp.is_symlink():
+                 stamp.unlink()  # replace the link; following it would write outside the target
+-            stamp.write_text(stamp_text("upgrade" if upgrade else "install", source_facts(),
++            stamp.write_text(stamp_text("install", source_facts(),
+                                         datetime.now(timezone.utc)), encoding="utf-8")
+     if not writes and not conflicts:
+         out("Nothing to do: the harness is already installed and unchanged.")
