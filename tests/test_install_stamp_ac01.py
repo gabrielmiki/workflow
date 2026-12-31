@@ -38,6 +38,21 @@ class InstallWritesStamp(StampCase):
         self.assertEqual((target / "AGENTS.md").read_text(), "ours\n")
         self.assertInstallStamp(src, target, out, low, high)
 
+    def test_symlinked_stamp_is_replaced_not_followed(self):
+        """@ac(WF-179:AC-01)"""
+        src = self.make_source()
+        target = self.make_target()
+        outside = self.tmp / "outside.txt"
+        outside.write_text("precious\n")
+        link = self.stamp_path(target)
+        link.parent.mkdir(parents=True)
+        link.symlink_to(outside)
+        code, out, low, high = self.timed_install(src, target)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(outside.read_text(), "precious\n")
+        self.assertFalse(link.is_symlink())
+        self.assertEqual(self.read_stamp(target, out)["mode"], "install")
+
     def test_stamp_of_a_non_ascii_branch_is_valid_toml(self):
         """@ac(WF-179:AC-01)"""
         src = self.make_source()

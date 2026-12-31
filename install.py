@@ -348,6 +348,8 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         stamp = target / STAMP
         out(f"  {'would write' if dry_run else 'update' if stamp.is_file() else 'add'} {STAMP}")
         if not dry_run:
+            if stamp.is_symlink():
+                stamp.unlink()  # replace the link; following it would write outside the target
             stamp.write_text(stamp_text("upgrade" if upgrade else "install", source_facts(),
                                         datetime.now(timezone.utc)), encoding="utf-8")
     if not writes and not conflicts:
