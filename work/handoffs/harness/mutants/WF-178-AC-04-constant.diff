@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/review/review.py b/template/.harness/bin/commands/review/review.py
+index e7e13b3..7a303f1 100644
+--- a/template/.harness/bin/commands/review/review.py
++++ b/template/.harness/bin/commands/review/review.py
+@@ -613,7 +613,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
+     The question goes in a packet file that ends with a fresh nonce, the read receipt the answer
+     must echo, as the lenses do. It is written raw: ``proc.fill`` would mangle its braces."""
+     text = (lenses_mod.review_dir(cfg) / "arbiter-prompt.md").read_text(encoding="utf-8")
+-    nonce = secrets.token_hex(16)
++    nonce = "0" * 32
+     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
+         packet = Path(tmp) / "question.md"
+         packet.write_text(question.rstrip("\n") + f"\n\npacket-nonce: {nonce}\n", encoding="utf-8")

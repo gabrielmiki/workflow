@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/review/review.py b/template/.harness/bin/commands/review/review.py
+index e7e13b3..a5c9881 100644
+--- a/template/.harness/bin/commands/review/review.py
++++ b/template/.harness/bin/commands/review/review.py
+@@ -659,7 +659,7 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
+ def _arbiter_problems(cfg, data, nonce: str) -> list[str]:
+     """The receipt first, so the reason ``ask.ask`` records (cut at 300 characters) names it."""
+     problems: list[str] = []
+-    if not isinstance(data, dict) or not data.get("packet_nonce"):
++    if False:
+         problems.append("no packet_nonce: the arbiter did not read its packet")
+     elif data["packet_nonce"] != nonce:
+         problems.append("packet_nonce does not match the end of the question packet: "

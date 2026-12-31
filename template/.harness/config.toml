@@ -42,6 +42,7 @@ full        = "<full local gate, the same as CI>"
 # command  = "codex exec -m {model} -s read-only --ephemeral --output-schema {schema} -o {output} -C {worktree} -"
 # organiser_command = "codex exec -m {model} -s read-only --ephemeral --skip-git-repo-check --output-schema {schema} -o {output} -C {worktree} -"
 #                                 # default = command; it runs in an empty, non-git directory
+#                                 # codex: 0.180.0 or later (h preflight checks it)
 # model    = "<a model from another family>"
 # forge    = "github"             # github (through gh) | none (local branch, printed, never posted)
 # always_escalate = ["security", "data_loss"]    # schema categories that always go to the human

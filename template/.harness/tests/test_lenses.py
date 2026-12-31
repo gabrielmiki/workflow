@@ -88,9 +88,29 @@ if prompt.startswith("# Second opinion"):
     open(ctl + ".arbiter", "w").write(prompt)
     if ctrl.get("arbiter_exit"):
         sys.exit(ctrl["arbiter_exit"])
-    out({"schema_version": "1", "decision": "decide", "answer": "AC-01 settles it", "recommendation": "take A",
-         "smallest_compliant_alternative": "A as written", "consequences": "none beyond the AC",
-         "confidence": 80, "option": "A"})
+    if len(sys.argv) > 2:
+        open(ctl + ".arbiter.argv", "w").write(sys.argv[2])
+    if "arbiter_raw" in ctrl:
+        out(ctrl["arbiter_raw"])
+        sys.exit(0)
+    answer = {"schema_version": "1", "decision": "decide", "answer": "AC-01 settles it", "recommendation": "take A",
+              "smallest_compliant_alternative": "A as written", "consequences": "none beyond the AC",
+              "confidence": 80, "option": "A"}
+    receipt = ctrl.get("arbiter_receipt", "echo")
+    found = re.search(r"Your question packet: `([^`]+)`", prompt)
+    if found and receipt != "none":
+        text = open(found.group(1)).read()
+        open(ctl + ".arbiter.packets", "a").write(json.dumps({"path": found.group(1), "text": text}) + "\n")
+        nonce = text.strip().splitlines()[-1].split(": ")[-1]
+        first = ctl + ".arbiter.first"
+        if not os.path.exists(first):
+            open(first, "w").write(nonce)
+        if receipt == "wrong":
+            nonce = "f" * 32
+        elif receipt == "replay":
+            nonce = open(first).read()
+        answer["packet_nonce"] = nonce
+    out(answer)
     sys.exit(0)
 sys.exit(9)
 '''
@@ -415,7 +435,9 @@ class EscalatedThenDecided(LensCase):
         self.assertIn("h review final T-1", out)
 
 
-class Arbiter(LensCase):
+class ArbiterHelpers:
+    """Asks through `h review arbitrate`; mixed into a LensCase (the per-AC files of WF-178 use it too)."""
+
     def enable(self, extra="enabled = true\n"):
         self.write(".harness/config.toml", self.config_text + "\n[review.arbiter]\n" + extra)
         self.cfg = config.load(self.root)
@@ -427,6 +449,22 @@ class Arbiter(LensCase):
     def pause(self):
         return [r for r in signals.load(self.cfg) if r["type"] == "human_pause"][-1]
 
+    def packets(self):
+        """Every question packet the fake arbiter read, in order: the temp folder is gone by now."""
+        path = Path(str(self.lctrl) + ".arbiter.packets")
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+    def assert_unavailable(self, code, out):
+        self.assertEqual(code, 0, out)
+        detail = self.pause()["detail"]
+        self.assertNotIn("arbiter", detail)
+        self.assertEqual(detail["arbiter_status"], "unavailable")
+        self.assertIn("did not read its packet", detail["arbiter_reason"])
+        self.assertNotIn("advice only", out)
+        self.assertIn("No arbiter answer (unavailable). Ask the human without one.", out)
+
+
+class Arbiter(ArbiterHelpers, LensCase):
     def test_off_by_default_still_records_the_pause(self):
         code, out = self.ask()
         self.assertEqual(code, 0, out)
@@ -459,9 +497,24 @@ class Arbiter(LensCase):
         self.assertIn("advice only", out)
         self.assertIn("The human still decides", out)
         prompt = Path(str(self.lctrl) + ".arbiter").read_text()
-        self.assertIn("Take {lens} A or B?", prompt)
+        self.assertEqual(len(self.packets()), 1)
+        self.assertIn("Take {lens} A or B?", self.packets()[0]["text"])
         self.assertFalse(re.findall(r"\{(?!lens\})[a-z_]+\}", prompt))
         self.assertIn("security, data_loss, isolation", prompt)
+
+    def test_a_non_object_answer_is_unavailable(self):
+        self.enable()
+        self.lens_control(arbiter_raw=[])
+        code, out = self.ask()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.pause()["detail"]["arbiter_status"], "unavailable")
+
+    def test_a_packet_placeholder_gets_the_packet_path(self):
+        self.enable('enabled = true\ncommand = "python3 \\"$LENS_TOOL\\" {output} {packet}"\n')
+        code, out = self.ask()
+        self.assertEqual(code, 0, out)
+        self.assertIn("advice only", out)
+        self.assertEqual(Path(str(self.lctrl) + ".arbiter.argv").read_text(), self.packets()[-1]["path"])
 
     def test_human_only_classes_and_failures(self):
         self.enable()

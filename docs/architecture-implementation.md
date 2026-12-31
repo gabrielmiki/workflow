@@ -81,6 +81,11 @@ tests to run first. `support.py` is the shared fixture.
 |---|---|---|
 | `support.py` | Records, Tools | `config`, `proc`, `signals` |
 | `test_acrun.py` | Tools | `acrun` |
+| `test_arbiter_receipt_ac01.py` | – | – |
+| `test_arbiter_receipt_ac02.py` | – | – |
+| `test_arbiter_receipt_ac03.py` | – | – |
+| `test_arbiter_receipt_ac04.py` | – | – |
+| `test_arbiter_receipt_ac05.py` | – | – |
 | `test_audit.py` | Run a ticket, Review and close, Records | `audit`, `retro`, `signals`, `state`, `status`, `verdict` |
 | `test_clock.py` | Tools | `clock` |
 | `test_commit_scope.py` | Gates, Records, Tools | `commit`, `proc`, `runs`, `scopecheck`, `signals`, `state` |

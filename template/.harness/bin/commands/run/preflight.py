@@ -16,11 +16,18 @@ The workspace trust check is a warning too, and read-only (``sessions.py``'s
 checkout, a headless ``claude -p`` ignores the project's ``permissions.allow``. ``h cycle`` works
 around it with ``--settings``; any other headless invocation needs the same flag or a one-time
 interactive ``claude`` in the checkout.
+
+An installed ``codex`` that a review runs is asked its version (``codex --version``): below
+``CODEX_MIN_VERSION`` it is a failure, since an older Codex refuses every read under a managed
+``approval_policy = "on-request"`` and the review would block only at the end of the ticket
+(defect #184, ADR-0008). A version that cannot be read fails too.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
+from pathlib import Path
 
 from core.records import config
 from core.tools import globs
@@ -31,6 +38,29 @@ from core.ports import sessions
 from core.records import state as state_mod
 
 REQUIRED_TOOLS = ("git", "python3")
+CODEX_MIN_VERSION = (0, 180, 0)  # the first Codex seen reading under an on-request policy (#184)
+CODEX_VERSION_TIMEOUT = 10  # seconds for `codex --version`
+_VERSION_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def _codex_version(program: str, purpose: str, lines: list[str]) -> bool:
+    """Fail an installed codex older than ``CODEX_MIN_VERSION``, or whose version cannot be read."""
+    minimum = ".".join(map(str, CODEX_MIN_VERSION))
+    res = proc.run([program, "--version"], timeout=CODEX_VERSION_TIMEOUT, input="")
+    match = _VERSION_RE.search(res.out) if res.rc == 0 else None
+    if match is None:
+        first = (res.out.strip().splitlines() or ["no output"])[0]
+        lines.append(f"  FAIL could not read the codex version (rc={res.rc}): {first}: "
+                     f"{purpose} need(s) codex >= {minimum}")
+        return False
+    version = tuple(int(part) for part in match.groups())
+    found = ".".join(map(str, version))
+    if version < CODEX_MIN_VERSION:
+        lines.append(f"  FAIL codex {found} is older than {minimum}, the first that can read under an "
+                     f"on-request approval policy: {purpose} will block; upgrade codex")
+        return False
+    lines.append(f"  ok   codex {found} (>= {minimum}, for {purpose})")
+    return True
 
 
 def _trust(cfg, lines: list[str]) -> None:
@@ -118,6 +148,8 @@ def run(cfg, section_errors: list[str]) -> tuple[bool, list[str]]:
     for program, purpose in needed:
         if shutil.which(program) is None:
             lines.append(f"  warn {program!r} is not installed: {purpose} will block the cross-family review")
+        elif Path(program).name == "codex":
+            ok = _codex_version(program, purpose, lines) and ok
 
     _trust(cfg, lines)
     ok = _worktree(cfg, lines) and ok
