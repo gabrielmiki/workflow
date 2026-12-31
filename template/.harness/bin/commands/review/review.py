@@ -621,7 +621,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
                            handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
                            escalate_categories=", ".join(settings(cfg)["always_escalate"]), packet=str(packet))
         answer = lenses_mod.run_session(cfg, cfg.root, prompt, "", conf=conf, schema_name="arbiter-schema.json",
-                                        validate=lambda d, _: _arbiter_problems(cfg, d), out_dir=Path(tmp),
+                                        validate=lambda d, _: _arbiter_problems(cfg, d, nonce), out_dir=Path(tmp),
                                         tag="arbiter", extra={"packet": proc.quote([packet])})
     refuse_leaks(cfg, "arbiter output", answer, publishing=False)
     return answer
@@ -656,11 +656,14 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
     return EXIT_OK
 
 
-def _arbiter_problems(cfg, data) -> list[str]:
+def _arbiter_problems(cfg, data, nonce: str) -> list[str]:
     """The receipt first, so the reason ``ask.ask`` records (cut at 300 characters) names it."""
     problems: list[str] = []
     if not isinstance(data, dict) or not data.get("packet_nonce"):
         problems.append("no packet_nonce: the arbiter did not read its packet")
+    elif data["packet_nonce"] != nonce:
+        problems.append("packet_nonce does not match the end of the question packet: "
+                        "the arbiter did not read its packet")
     lenses_mod.check(data, lenses_mod.schema_file(cfg, "arbiter-schema.json"), "$", problems)
     return problems
 
