@@ -624,7 +624,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
                                         validate=lambda d, _: _arbiter_problems(cfg, d, nonce), out_dir=Path(tmp),
                                         tag="arbiter", extra={"packet": proc.quote([packet])})
     refuse_leaks(cfg, "arbiter output", answer, publishing=False)
-    return answer
+    return {k: v for k, v in answer.items() if k != "packet_nonce"}
 
 
 def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
