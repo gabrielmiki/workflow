@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/run/preflight.py b/template/.harness/bin/commands/run/preflight.py
+index 3d07e03..bfd09ec 100644
+--- a/template/.harness/bin/commands/run/preflight.py
++++ b/template/.harness/bin/commands/run/preflight.py
+@@ -148,7 +148,7 @@ def run(cfg, section_errors: list[str]) -> tuple[bool, list[str]]:
+     for program, purpose in needed:
+         if shutil.which(program) is None:
+             lines.append(f"  warn {program!r} is not installed: {purpose} will block the cross-family review")
+-        elif Path(program).name == "codex":
++        elif Path(program).name == "codex" and program == review.settings(cfg)["command"].split()[0]:
+             ok = _codex_version(program, purpose, lines) and ok
+ 
+     _trust(cfg, lines)

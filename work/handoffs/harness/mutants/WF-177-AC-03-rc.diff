@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/run/preflight.py b/template/.harness/bin/commands/run/preflight.py
+index 3d07e03..0b8c595 100644
+--- a/template/.harness/bin/commands/run/preflight.py
++++ b/template/.harness/bin/commands/run/preflight.py
+@@ -47,7 +47,7 @@ def _codex_version(program: str, purpose: str, lines: list[str]) -> bool:
+     """Fail an installed codex older than ``CODEX_MIN_VERSION``, or whose version cannot be read."""
+     minimum = ".".join(map(str, CODEX_MIN_VERSION))
+     res = proc.run([program, "--version"], timeout=CODEX_VERSION_TIMEOUT, input="")
+-    match = _VERSION_RE.search(res.out) if res.rc == 0 else None
++    match = _VERSION_RE.search(res.out)
+     if match is None:
+         first = (res.out.strip().splitlines() or ["no output"])[0]
+         lines.append(f"  FAIL could not read the codex version (rc={res.rc}): {first}: "

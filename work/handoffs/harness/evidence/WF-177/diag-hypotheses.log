@@ -1,0 +1,5 @@
+$ codex --version 2>/dev/null   # stdout
+codex-cli 0.180.0
+$ codex --version 2>&1 1>/dev/null   # stderr
+$ grep -n version template/.harness/bin/commands/run/preflight.py
+grep rc=1

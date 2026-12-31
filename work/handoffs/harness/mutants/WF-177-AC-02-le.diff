@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/run/preflight.py b/template/.harness/bin/commands/run/preflight.py
+index 3d07e03..c265dcc 100644
+--- a/template/.harness/bin/commands/run/preflight.py
++++ b/template/.harness/bin/commands/run/preflight.py
+@@ -55,7 +55,7 @@ def _codex_version(program: str, purpose: str, lines: list[str]) -> bool:
+         return False
+     version = tuple(int(part) for part in match.groups())
+     found = ".".join(map(str, version))
+-    if version < CODEX_MIN_VERSION:
++    if version <= CODEX_MIN_VERSION:
+         lines.append(f"  FAIL codex {found} is older than {minimum}, the first that can read under an "
+                      f"on-request approval policy: {purpose} will block; upgrade codex")
+         return False

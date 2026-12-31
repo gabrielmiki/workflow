@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/run/preflight.py b/template/.harness/bin/commands/run/preflight.py
+index 3d07e03..d88d7ba 100644
+--- a/template/.harness/bin/commands/run/preflight.py
++++ b/template/.harness/bin/commands/run/preflight.py
+@@ -38,7 +38,7 @@ from core.ports import sessions
+ from core.records import state as state_mod
+ 
+ REQUIRED_TOOLS = ("git", "python3")
+-CODEX_MIN_VERSION = (0, 180, 0)  # the first Codex seen reading under an on-request policy (#184)
++CODEX_MIN_VERSION = (0, 165, 0)  # the first Codex seen reading under an on-request policy (#184)
+ CODEX_VERSION_TIMEOUT = 10  # seconds for `codex --version`
+ _VERSION_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+ 

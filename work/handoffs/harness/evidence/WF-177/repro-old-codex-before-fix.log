@@ -1,0 +1,22 @@
+F
+======================================================================
+FAIL: test_old_codex (__main__.Repro.test_old_codex)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/jaboticahouse-repos/workflow/workflow/.harness/run/fleet/slots/WF-177/template/.harness/tests/../../../work/handoffs/harness/evidence/WF-177/repro_old_codex.py", line 26, in test_old_codex
+    self.assertFalse(ok, "preflight passed with codex 0.165.0")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : preflight passed with codex 0.165.0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.972s
+
+FAILED (failures=1)
+
+ok = True
+  warn fleet.drafts 'work/drafts/' is not under paths.always_allow: a fleet worker cannot write its drafts for the human there
+  warn this checkout is not a trusted Claude Code workspace: headless `claude -p` ignores .claude/settings.json allow rules (h cycle passes --settings; otherwise run `claude` here once and accept the trust dialog)
+  ok   worktree clean (evidence files and the signal store exempt)
+  ok   no active ticket (a fresh run arms one)
+  ok   true
+rc=1
