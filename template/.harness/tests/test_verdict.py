@@ -320,6 +320,7 @@ class CodexVersionPreflight(GitRepoCase):
         """@ac(WF-177:AC-03)"""
         cases = [
             ("rc", 'echo boom; exit 3', ("rc=3", "boom")),
+            ("rc with a version", 'echo "codex-cli 0.181.0"; exit 2', ("rc=2", "codex-cli 0.181.0")),
             ("no version", 'echo "codex-cli dev"', ("codex-cli dev",)),
             ("timeout", 'sleep 5; echo "codex-cli 0.180.0"', ("timed out",)),
         ]
