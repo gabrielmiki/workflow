@@ -32,6 +32,22 @@ class NoOpRerunKeepsStamp(StampCase):
         """@ac(WF-179:AC-03)"""
         self.check_rerun("--skip-existing")
 
+    def test_rerun_that_only_restores_the_gitignore_block_writes_the_stamp(self):
+        """@ac(WF-179:AC-03)"""
+        src = self.make_source()
+        target = self.make_target()
+        code, out = self.run_install(src, target)
+        self.assertEqual(code, 0, out)
+        (target / ".gitignore").unlink()
+        self.commit(target, "install, without the .gitignore block")
+        sentinel = self.write_sentinel(target)
+        code, out = self.run_install(src, target)
+        self.assertEqual(code, 0, out)
+        self.assertIn("  update .gitignore (harness block)", out.splitlines())
+        self.assertIn(f"  update {STAMP}", out.splitlines())
+        self.assertNotEqual(self.stamp_path(target).read_bytes(), sentinel)
+        self.assertEqual(self.read_stamp(target, out)["mode"], "install")
+
 
 if __name__ == "__main__":
     unittest.main()
