@@ -88,6 +88,11 @@ if prompt.startswith("# Second opinion"):
     open(ctl + ".arbiter", "w").write(prompt)
     if ctrl.get("arbiter_exit"):
         sys.exit(ctrl["arbiter_exit"])
+    if len(sys.argv) > 2:
+        open(ctl + ".arbiter.argv", "w").write(sys.argv[2])
+    if "arbiter_raw" in ctrl:
+        out(ctrl["arbiter_raw"])
+        sys.exit(0)
     answer = {"schema_version": "1", "decision": "decide", "answer": "AC-01 settles it", "recommendation": "take A",
               "smallest_compliant_alternative": "A as written", "consequences": "none beyond the AC",
               "confidence": 80, "option": "A"}
@@ -496,6 +501,20 @@ class Arbiter(ArbiterHelpers, LensCase):
         self.assertIn("Take {lens} A or B?", self.packets()[0]["text"])
         self.assertFalse(re.findall(r"\{(?!lens\})[a-z_]+\}", prompt))
         self.assertIn("security, data_loss, isolation", prompt)
+
+    def test_a_non_object_answer_is_unavailable(self):
+        self.enable()
+        self.lens_control(arbiter_raw=[])
+        code, out = self.ask()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.pause()["detail"]["arbiter_status"], "unavailable")
+
+    def test_a_packet_placeholder_gets_the_packet_path(self):
+        self.enable('enabled = true\ncommand = "python3 \\"$LENS_TOOL\\" {output} {packet}"\n')
+        code, out = self.ask()
+        self.assertEqual(code, 0, out)
+        self.assertIn("advice only", out)
+        self.assertEqual(Path(str(self.lctrl) + ".arbiter.argv").read_text(), self.packets()[-1]["path"])
 
     def test_human_only_classes_and_failures(self):
         self.enable()
