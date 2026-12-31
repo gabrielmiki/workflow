@@ -1,0 +1,37 @@
+== AC-01
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-02
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-03
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-04
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+== AC-05
+    "rc": 0,
+    "rc": 1,
+      "    self.assertIs(self.dirty_after(lambda src: (src / \"notes.md\").write_text(\"changed\\n\")), False)",
+  "result": "killed",
+exit 0
+== AC-06
+    "rc": 0,
+    "rc": 1,
+  "result": "killed",
+exit 0
+
+[exited with code 0]
+    "rc": 0,
+    "rc": 1,
+      "  File \"/private/var/folders/6_/x7l49g110h51s64xnskwx5hm0000gn/T/h-mutant-qpr6kwd0/wt/tests/test_install_stamp_ac03.py\", line 47, in test_rerun_that_only_restores_the_gitignore_block_writes_the_stamp",
+  "result": "killed",

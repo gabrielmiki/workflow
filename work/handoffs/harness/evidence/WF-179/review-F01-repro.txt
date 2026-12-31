@@ -1,0 +1,6 @@
+$ python3 work/handoffs/harness/evidence/WF-179/review-F01-repro.py "$PWD/install.py"   (at a233a33)
+stamp: rc=0; outside file now starts: ['# Written by install.py; do not edit. Names the harness source of the last install or upgrade.']; link still a symlink: True
+gitignore: rc=0; outside file now starts: ['precious']; link still a symlink: True
+$ python3 work/handoffs/harness/evidence/WF-179/review-F01-repro.py "$PWD/install.py"   (after the fix, 895bdb3)
+stamp: rc=0; outside file now starts: ['precious']; link still a symlink: False
+gitignore: rc=0; outside file now starts: ['precious']; link still a symlink: True

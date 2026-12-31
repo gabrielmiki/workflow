@@ -1,0 +1,11 @@
+--- a/install.py
++++ b/install.py
+@@ -209,7 +209,7 @@
+     facts = {"commit": commit if rc == 0 else ""}
+     rc, branch = _git(HERE, "symbolic-ref", "--quiet", "--short", "HEAD")
+     facts["branch"] = branch if rc == 0 else ""  # a detached HEAD has no branch
+-    rc, out = _git(HERE, "status", "--porcelain", "--untracked-files=all", "--", *STAMP_SOURCES)
++    rc, out = _git(HERE, "status", "--porcelain", "--untracked-files=all")
+     if rc == 0:
+         facts["dirty"] = any(line.strip() and "__pycache__" not in line and not line.endswith(".pyc")
+                              for line in out.splitlines())
