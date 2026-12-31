@@ -1,0 +1,39 @@
+"""WF-179 AC-01: an install writes the stamp naming the harness source."""
+
+import unittest
+
+from install_stamp_support import HEADER, STAMP, StampCase
+
+
+class InstallWritesStamp(StampCase):
+    def test_install_writes_the_stamp(self):
+        """@ac(WF-179:AC-01)"""
+        src = self.make_source()
+        commit = self.git(src, "rev-parse", "HEAD").stdout.strip()
+        target = self.make_target()
+        code, out, low, high = self.timed_install(src, target)
+        self.assertEqual(code, 0, out)
+        stamp = self.read_stamp(target, out)
+        self.assertTrue(self.stamp_path(target).read_text().startswith(HEADER))
+        self.assertEqual(set(stamp), {"mode", "branch", "commit", "dirty", "installed"})
+        self.assertEqual(stamp["mode"], "install")
+        self.assertEqual(stamp["branch"], "main")
+        self.assertEqual(stamp["commit"], commit)
+        self.assertIs(stamp["dirty"], False)
+        self.assertInstalledIn(stamp["installed"], low, high)
+        self.assertIn(f"  add {STAMP}", out.splitlines())
+
+    def test_skip_existing_keeps_own_files_and_writes_the_stamp(self):
+        """@ac(WF-179:AC-01)"""
+        src = self.make_source()
+        target = self.make_target()
+        (target / "AGENTS.md").write_text("ours\n")
+        code, out = self.run_install(src, target, "--skip-existing")
+        self.assertEqual(code, 0, out)
+        self.assertIn("keep AGENTS.md", out)
+        self.assertEqual((target / "AGENTS.md").read_text(), "ours\n")
+        self.assertEqual(self.read_stamp(target, out)["mode"], "install")
+
+
+if __name__ == "__main__":
+    unittest.main()

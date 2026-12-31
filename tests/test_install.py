@@ -357,7 +357,7 @@ class InstallTable(unittest.TestCase):
     def test_every_installed_path_has_a_row_with_its_owner(self):
         rows = self.rows()
         installed = [rel.as_posix() for rel in install.template_files()]
-        installed += [install.CI_TARGET, ".gitignore", ".gitattributes"]
+        installed += [install.CI_TARGET, ".gitignore", ".gitattributes", install.STAMP]
         for path in installed:
             with self.subTest(path):
                 row = self.row_of(rows, path)

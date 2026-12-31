@@ -24,6 +24,9 @@ It also:
   CI (``--ci none``);
 * fills ``[project] name`` and ``default_branch`` in the copied template config from the target
   (not when ``--config`` supplies a config);
+* writes ``.harness/install-stamp.toml`` (``STAMP``) whenever it writes anything else: the mode, and
+  the harness source's branch, commit and whether what an install copies has uncommitted changes,
+  so a project can tell which harness it runs (never in a dry run, never on a no-op re-run);
 * validates the result with the installed ``h config`` and prints the next steps.
 
 Exit codes: 0 installed (or nothing to do) · 1 conflicts or a refused upgrade, nothing written ·
@@ -41,6 +44,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -81,6 +85,11 @@ LEGACY_FLAT = (
     "review", "runs", "scan", "scope", "scopecheck", "sessions", "signalcmd", "signals", "state",
     "statecmd", "status", "ticket", "tracker", "verbs", "verdict",
 )
+# Names the harness source of the last install or upgrade; generated, never in plan(), where an upgrade
+# would keep it as a conflict.
+STAMP = ".harness/install-stamp.toml"
+STAMP_HEADER = "# Written by install.py; do not edit. Names the harness source of the last install or upgrade."
+STAMP_SOURCES = ("template", "ci", "install.py")  # what an install copies: a change here makes the source dirty
 ARMED_STATUSES = ("in_progress", "in_review")  # the harness's scope.ARMED_STATUSES
 CI_COMMANDS = ("python3 .harness/bin/h config", "python3 .harness/bin/h render --check",
                "python3 .harness/bin/h selftest -q")
@@ -185,6 +194,36 @@ def upgrade_blockers(target: Path) -> list[str]:
         if status in ARMED_STATUSES:
             blockers.append(f"ticket {path.stem} is armed ({status}): finish or release it first")
     return blockers
+
+
+def source_facts() -> dict:
+    """The harness source's ``branch`` and ``commit``, and ``dirty``: uncommitted changes in what it copies.
+
+    ``""`` for both, and no ``dirty``, when ``HERE`` is not its own git checkout: an export nested in
+    another repository would otherwise stamp that repository's commit.
+    """
+    rc, top = _git(HERE, "rev-parse", "--show-toplevel")
+    if rc != 0 or Path(top).resolve() != HERE:
+        return {"branch": "", "commit": ""}
+    rc, commit = _git(HERE, "rev-parse", "HEAD")
+    facts = {"commit": commit if rc == 0 else ""}
+    rc, branch = _git(HERE, "symbolic-ref", "--quiet", "--short", "HEAD")
+    facts["branch"] = branch if rc == 0 else ""  # a detached HEAD has no branch
+    rc, out = _git(HERE, "status", "--porcelain", "--untracked-files=all", "--", *STAMP_SOURCES)
+    if rc == 0:
+        facts["dirty"] = any(line.strip() and "__pycache__" not in line and not line.endswith(".pyc")
+                             for line in out.splitlines())
+    return facts
+
+
+def stamp_text(mode: str, facts: dict, now: datetime) -> str:
+    """The stamp's TOML: ``mode`` (install or upgrade), the source's facts, the UTC time to the second."""
+    lines = [STAMP_HEADER, f"mode      = {json.dumps(mode)}", f"branch    = {json.dumps(facts['branch'])}",
+             f"commit    = {json.dumps(facts['commit'])}"]
+    if "dirty" in facts:
+        lines.append(f"dirty     = {'true' if facts['dirty'] else 'false'}")
+    lines.append(f'installed = "{now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}"')
+    return "\n".join(lines) + "\n"
 
 
 def check_target(target: Path) -> None:
@@ -298,7 +337,14 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         out(f"  {'would update' if dry_run else 'update'} .gitattributes (signal store, comments: merge=union)")
         if not dry_run:
             (target / ".gitattributes").write_text(attributes)
-    if not new and not replace and not delete and ignore is None and attributes is None and not conflicts:
+    writes = bool(new or replace or delete) or ignore is not None or attributes is not None
+    if writes:
+        stamp = target / STAMP
+        out(f"  {'would write' if dry_run else 'update' if stamp.is_file() else 'add'} {STAMP}")
+        if not dry_run:
+            stamp.write_text(stamp_text("upgrade" if upgrade else "install", source_facts(),
+                                        datetime.now(timezone.utc)))
+    if not writes and not conflicts:
         out("Nothing to do: the harness is already installed and unchanged.")
     if dry_run:
         upgraded = f", {len(replace)} to replace, {len(delete)} to delete" if upgrade else ""
