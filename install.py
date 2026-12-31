@@ -217,9 +217,15 @@ def source_facts() -> dict:
 
 
 def stamp_text(mode: str, facts: dict, now: datetime) -> str:
-    """The stamp's TOML: ``mode`` (install or upgrade), the source's facts, the UTC time to the second."""
-    lines = [STAMP_HEADER, f"mode      = {json.dumps(mode)}", f"branch    = {json.dumps(facts['branch'])}",
-             f"commit    = {json.dumps(facts['commit'])}"]
+    """The stamp's TOML: ``mode`` (install or upgrade), the source's facts, the UTC time to the second.
+
+    Strings are JSON-quoted with ``ensure_ascii=False``: TOML refuses the surrogate pairs that JSON
+    writes for a character outside the BMP (a branch named with an emoji).
+    """
+    def q(value: str) -> str:
+        return json.dumps(value, ensure_ascii=False)
+    lines = [STAMP_HEADER, f"mode      = {q(mode)}", f"branch    = {q(facts['branch'])}",
+             f"commit    = {q(facts['commit'])}"]
     if "dirty" in facts:
         lines.append(f"dirty     = {'true' if facts['dirty'] else 'false'}")
     lines.append(f'installed = "{now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}"')
@@ -343,7 +349,7 @@ def install(target: Path, *, config: Path | None = None, ci: str = "auto", skip_
         out(f"  {'would write' if dry_run else 'update' if stamp.is_file() else 'add'} {STAMP}")
         if not dry_run:
             stamp.write_text(stamp_text("upgrade" if upgrade else "install", source_facts(),
-                                        datetime.now(timezone.utc)))
+                                        datetime.now(timezone.utc)), encoding="utf-8")
     if not writes and not conflicts:
         out("Nothing to do: the harness is already installed and unchanged.")
     if dry_run:

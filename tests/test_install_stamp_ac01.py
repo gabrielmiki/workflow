@@ -34,6 +34,15 @@ class InstallWritesStamp(StampCase):
         self.assertEqual((target / "AGENTS.md").read_text(), "ours\n")
         self.assertEqual(self.read_stamp(target, out)["mode"], "install")
 
+    def test_stamp_of_a_non_ascii_branch_is_valid_toml(self):
+        """@ac(WF-179:AC-01)"""
+        src = self.make_source()
+        self.git(src, "switch", "-q", "-c", "feature/caf\u00e9-\U0001F680")
+        target = self.make_target()
+        code, out = self.run_install(src, target)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read_stamp(target, out)["branch"], "feature/caf\u00e9-\U0001F680")
+
 
 if __name__ == "__main__":
     unittest.main()
