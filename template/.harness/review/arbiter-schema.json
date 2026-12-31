@@ -11,9 +11,15 @@
     "smallest_compliant_alternative",
     "consequences",
     "confidence",
-    "option"
+    "option",
+    "packet_nonce"
   ],
   "properties": {
+    "packet_nonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "Read receipt: the 32-hex value on the LAST line of your question packet (`packet-nonce: ...`), copied exactly."
+    },
     "schema_version": {
       "type": "string",
       "enum": [
