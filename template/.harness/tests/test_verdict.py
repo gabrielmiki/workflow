@@ -3,8 +3,11 @@ import datetime
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
+import tempfile
+from unittest import mock
 
 from support import GitRepoCase, RepoCase
 
@@ -239,3 +242,116 @@ class SettingsAndPreflight(GitRepoCase):
             state_file.write_text(json.dumps(
                 {"projects": {str(self.root.resolve()): {"hasTrustDialogAccepted": True}}}))
             self.assertNotIn("trusted", "\n".join(run_preflight(self.cfg)[1]))
+
+
+class CodexVersionPreflight(GitRepoCase):
+    """Preflight asks an installed codex its version (WF-177, defect #184)."""
+
+    def setUp(self):
+        super().setUp()
+        claude_dir = tempfile.mkdtemp(prefix="wf177-claude-")
+        self.addCleanup(shutil.rmtree, claude_dir, True)
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": claude_dir})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # outside self.root: a file inside it makes preflight report the worktree dirty
+        self.bindir = tempfile.mkdtemp(prefix="wf177-bin-")
+        self.addCleanup(shutil.rmtree, self.bindir, True)
+
+    def _fake(self, name, script):
+        """An executable shell script ``name`` in the fake bin dir; returns its path."""
+        path = os.path.join(self.bindir, name)
+        with open(path, "w") as handle:
+            handle.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def _preflight(self, config_extra, path=None):
+        """``(ok, lines)`` of preflight with ``config_extra`` appended and PATH set for the call."""
+        from core.records import config
+
+        text = self.config_text + "\n" + config_extra
+        if (self.root / ".harness/config.toml").read_text() != text:  # subtests repeat a config
+            self.write(".harness/config.toml", text)
+            self.commit_all()
+        path = path if path is not None else self.bindir + os.pathsep + os.environ.get("PATH", "")
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            return run_preflight(config.load(self.root))
+
+    def _fails(self, lines):
+        return [line for line in lines if line.startswith("  FAIL")]
+
+    def test_an_old_codex_fails_preflight(self):
+        """@ac(WF-177:AC-01)"""
+        rows = [
+            ("codex-cli 0.165.0", '[review]\ncommand = "codex exec -"\n', "0.165.0", "the reviewer sessions"),
+            ("codex-cli 0.99.0", '[review]\ncommand = "codex exec -"\n', "0.99.0", "the reviewer sessions"),
+            ("codex-cli 0.165.0", None, "0.165.0", "the reviewer sessions"),
+            ("codex-cli 0.165.0", '[review]\ncommand = "claude -p"\norganiser_command = "codex exec -"\n',
+             "0.165.0", "the organiser"),
+        ]
+        for printed, extra, version, purpose in rows:
+            with self.subTest(printed=printed, config=extra or "codex named by path"):
+                codex = self._fake("codex", f'echo "{printed}"')
+                self._fake("claude", 'echo "2.0.0 (Claude Code)"')
+                if extra is None:
+                    command = json.dumps(f"{shlex.quote(codex)} exec -")
+                    extra = f"[review]\ncommand = {command}\n"
+                ok, lines = self._preflight(extra)
+                self.assertFalse(ok, lines)
+                fails = self._fails(lines)
+                self.assertEqual(len(fails), 1, lines)
+                for part in ("codex", version, "0.180.0", purpose):
+                    self.assertIn(part, fails[0])
+
+    def test_a_codex_at_or_above_the_minimum_passes(self):
+        """@ac(WF-177:AC-02)"""
+        for version in ("0.180.0", "0.181.2"):
+            with self.subTest(version=version):
+                self._fake("codex", f'echo "codex-cli {version}"')
+                ok, lines = self._preflight('[review]\ncommand = "codex exec -"\n')
+                self.assertTrue(ok, lines)
+                oks = [line for line in lines
+                       if line.startswith("  ok   ") and "codex" in line and version in line]
+                self.assertEqual(len(oks), 1, lines)
+                self.assertEqual([line for line in self._fails(lines) if "codex" in line], [])
+
+    def test_an_unreadable_codex_version_fails_naming_why(self):
+        """@ac(WF-177:AC-03)"""
+        cases = [
+            ("rc", 'echo boom; exit 3', ("rc=3", "boom")),
+            ("rc with a version", 'echo "codex-cli 0.181.0"; exit 2', ("rc=2", "codex-cli 0.181.0")),
+            ("no version", 'echo "codex-cli dev"', ("codex-cli dev",)),
+            ("timeout", 'sleep 5; echo "codex-cli 0.180.0"', ("timed out",)),
+        ]
+        for name, script, parts in cases:
+            with self.subTest(case=name), mock.patch.object(preflight, "CODEX_VERSION_TIMEOUT", 1, create=True):
+                self._fake("codex", script)
+                ok, lines = self._preflight('[review]\ncommand = "codex exec -"\n')
+                self.assertFalse(ok, lines)
+                fails = self._fails(lines)
+                self.assertEqual(len(fails), 1, lines)
+                self.assertIn("could not read the codex version", fails[0])
+                for part in parts:
+                    self.assertIn(part, fails[0])
+
+    def test_a_review_without_codex_is_not_version_checked(self):
+        """@ac(WF-177:AC-04)"""
+        marker = os.path.join(self.bindir, "claude-asked-its-version")
+        self._fake("claude", f'[ "$1" = --version ] && touch {shlex.quote(marker)}; echo "nothing parseable"')
+        ok, lines = self._preflight('[review]\ncommand = "claude -p"\n')
+        self.assertTrue(ok, lines)
+        self.assertFalse(os.path.exists(marker), "preflight ran claude --version")
+        self.assertEqual([line for line in lines if "version" in line or "codex" in line], [], lines)
+
+    def test_a_missing_codex_keeps_the_warning_only(self):
+        """@ac(WF-177:AC-05)"""
+        for tool in ("git", "python3"):
+            os.symlink(os.path.realpath(shutil.which(tool)), os.path.join(self.bindir, tool))
+        path = self.bindir + os.pathsep + "/bin"
+        self.assertIsNone(shutil.which("codex", path=path))
+        ok, lines = self._preflight('[review]\ncommand = "codex exec -"\n', path=path)
+        self.assertIn("  warn 'codex' is not installed: the reviewer sessions will block the cross-family review",
+                      lines)
+        self.assertTrue(ok, lines)
+        self.assertEqual([line for line in lines if "version" in line], [], lines)
