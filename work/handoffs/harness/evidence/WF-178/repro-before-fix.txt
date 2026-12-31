@@ -1,0 +1,18 @@
+F
+======================================================================
+FAIL: test_blind_arbiter_is_not_advice (__main__.Repro.test_blind_arbiter_is_not_advice)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mikigabriel/Downloads/03_GitHub/01_Personal/jaboticahouse-repos/workflow/workflow/.harness/run/fleet/slots/WF-178/template/.harness/tests/_r.py", line 12, in test_blind_arbiter_is_not_advice
+    self.assertNotIn("arbiter", detail)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 'arbiter' unexpectedly found in {'arbiter': {'answer': 'AC-01 settles it', 'confidence': 80, 'consequences': 'none beyond the AC', 'decision': 'decide', 'option': 'A', 'recommendation': 'take A', 'smallest_compliant_alternative': 'A as written'}, 'asked_at': '2026-12-31T15:09:53+00:00', 'class': 'technical', 'question': 'Take A or B?\nA: keep the guard\nB: drop it'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.510s
+
+FAILED (failures=1)
+
+exit 0 | recorded keys: ['arbiter', 'asked_at', 'class', 'question'] | status: None
+printed: ['Arbiter (other-family-1, advice only): decide · confidence 80 · option A']
+exit=1
