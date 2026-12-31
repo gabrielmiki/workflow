@@ -1,6 +1,6 @@
 # ADR-0008: The Codex reviewer under a managed approval policy
 
-Status: proposed, 2026-12-31. Defect #184; carried out by WF-177 and WF-178.
+Status: accepted, 2026-12-31. Defect #184; carried out by WF-177 and WF-178.
 
 ## Context
 The cross-family review runs `codex exec -s read-only` sessions with no human attached: six
