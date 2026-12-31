@@ -657,7 +657,10 @@ def arbitrate(cfg, ticket: str, pause_class: str, question: str) -> int:
 
 
 def _arbiter_problems(cfg, data) -> list[str]:
+    """The receipt first, so the reason ``ask.ask`` records (cut at 300 characters) names it."""
     problems: list[str] = []
+    if not isinstance(data, dict) or not data.get("packet_nonce"):
+        problems.append("no packet_nonce: the arbiter did not read its packet")
     lenses_mod.check(data, lenses_mod.schema_file(cfg, "arbiter-schema.json"), "$", problems)
     return problems
 
