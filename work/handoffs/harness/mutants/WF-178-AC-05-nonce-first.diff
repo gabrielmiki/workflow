@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/review/review.py b/template/.harness/bin/commands/review/review.py
+index e7e13b3..e2e9fab 100644
+--- a/template/.harness/bin/commands/review/review.py
++++ b/template/.harness/bin/commands/review/review.py
+@@ -616,7 +616,7 @@ def _consult_arbiter(cfg, conf: dict, ticket: str, pause_class: str, st: dict, q
+     nonce = secrets.token_hex(16)
+     with tempfile.TemporaryDirectory(prefix="harness-arbiter-") as tmp:
+         packet = Path(tmp) / "question.md"
+-        packet.write_text(question.rstrip("\n") + f"\n\npacket-nonce: {nonce}\n", encoding="utf-8")
++        packet.write_text(f"packet-nonce: {nonce}\n\n{question}\n", encoding="utf-8")
+         prompt = proc.fill(text, ticket=ticket, project=cfg.name, phase=str(st.get("phase") or "?"),
+                            handoff=_handoff_for_arbiter(cfg, st.get("handoff")), pause_class=pause_class,
+                            escalate_categories=", ".join(settings(cfg)["always_escalate"]), packet=str(packet))
