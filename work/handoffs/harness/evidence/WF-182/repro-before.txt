@@ -1,0 +1,6 @@
+# python3 work/handoffs/harness/evidence/WF-182/repro.py <empty scratch dir> template/.harness/bin   (at origin/main 66ce47b), exit 0
+['src/pkg/storage/x.py'] -> ([], [])
+['src/pkg/storage/x.py', 'tests/storage/test_x.py'] -> ([], [])
+['tests/storage/test_x.py'] -> ([], [])
+['lib/billing/x.py'] -> (['lib/billing/tests'], [])
+glob tests/storage -> ['tests/storage']

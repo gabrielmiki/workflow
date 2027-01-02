@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/gates/gate.py b/template/.harness/bin/commands/gates/gate.py
+index 0df476c..7257f02 100644
+--- a/template/.harness/bin/commands/gates/gate.py
++++ b/template/.harness/bin/commands/gates/gate.py
+@@ -98,7 +98,7 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
+                 rel = candidate.relative_to(cfg.root).as_posix()
+                 parent = candidate.parent.relative_to(cfg.root).as_posix()
+                 prefix = "" if parent == "." else parent + "/"
+-                if own or any(f.startswith(prefix) for f in files):
++                if True:
+                     dirs.add(rel)
+     section = cfg.raw.get("gates") or {}
+     for extra in section.get("area_always", []):

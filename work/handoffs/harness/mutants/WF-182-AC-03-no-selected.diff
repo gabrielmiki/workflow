@@ -1,0 +1,13 @@
+diff --git a/template/.harness/bin/commands/gates/gate.py b/template/.harness/bin/commands/gates/gate.py
+index 0df476c..ce2e2b5 100644
+--- a/template/.harness/bin/commands/gates/gate.py
++++ b/template/.harness/bin/commands/gates/gate.py
+@@ -264,7 +264,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
+     selection = None
+     if scope == "g0b" and (cfg.raw.get("gates") or {}).get("area"):
+         selection = _g0b_selection(cfg, base)
+-    picked = {} if selection is None else {"selected": len(selection[0]), "dirs": selection[0]}
++    picked = {} if selection is None else {"dirs": selection[0]}
+     checks, notes = commands(cfg, scope, ticket, base, selection=selection)
+     for note in notes:
+         print(f"  note {note}")
