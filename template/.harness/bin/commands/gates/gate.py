@@ -149,7 +149,7 @@ def commands(cfg, scope: str, ticket: str, base: str | None, *,
         template = section.get("area")
         if not template:
             return [], ["[gates] area is not configured"]
-        dirs, notes = selection or _g0b_selection(cfg, base)
+        dirs, notes = _g0b_selection(cfg, base) if selection is None else selection
         if not dirs:
             return [], notes + ["no test directory selected"]
         absolute = proc.quote(cfg.root / d for d in dirs)
@@ -273,8 +273,10 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         if scope == "full" and not configured:
             raise ValueError("[gates] full is required: it is the gate CI runs")
         label = {"security": "no scanner configured", "prepare": "nothing to prepare"}.get(scope, "nothing to run")
+        if picked:
+            label = f"selected 0 test directories, {label}"
         print(f"==> {RECORD[scope]}: {label}")
-        result = {"ok": True, "ran": [], "note": label}
+        result = {"ok": True, "ran": [], "note": label, **picked}
         state_mod.record_gate(cfg, ticket, RECORD[scope], result)
         return result
     if scope == "security":
