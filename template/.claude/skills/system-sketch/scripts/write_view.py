@@ -1,10 +1,10 @@
 # write_view.py <approved board.html> <out.md> <view-slug> <title> <lead sentence> [image]
 # Writes a view file in the shape of assets/view-template.md from the approved board.
-import datetime,json,re,sys
+import datetime,html,json,re,sys
 board,out,slug,title,lead=sys.argv[1:6]; img=sys.argv[6] if len(sys.argv)>6 else None
 t=open(board).read()
 d=json.loads(re.search(r'<script type="application/json" id="data">\n(.*?)\n</script>',t,re.S).group(1))
-mer=t.split('<pre class="mermaid">')[-1].split('</pre>')[0].strip()
+mer=html.unescape(t.split('<pre class="mermaid">')[-1].split('</pre>')[0]).strip()
 L=["---",f"view: {slug}","status: approved",f"date: {datetime.date.today()}","vision: VISION.md","---","",f"# {title}: {d['project']}","",lead,""]
 if img: L+=[f"![{title}]({img})",""]
 elif mer: L+=["```mermaid",mer,"```",""]
