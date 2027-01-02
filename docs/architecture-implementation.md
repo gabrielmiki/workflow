@@ -79,6 +79,7 @@ tests to run first. `support.py` is the shared fixture.
 
 | Test file | Groups | Modules |
 |---|---|---|
+| `g0b_selection_support.py` | Gates, Records | `gate`, `state` |
 | `support.py` | Records, Tools | `config`, `proc`, `signals` |
 | `test_acrun.py` | Tools | `acrun` |
 | `test_arbiter_receipt_ac01.py` | – | – |
@@ -93,6 +94,9 @@ tests to run first. `support.py` is the shared fixture.
 | `test_draft.py` | Run a ticket, Review and close, Records, Rules | `scope`, `signals`, `state`, `statecmd`, `status`, `verdict` |
 | `test_fleet.py` | Many tickets, Run a ticket, Review and close, Gates, Records, Ports, Tools | `clock`, `config`, `fleet`, `gate`, `quiet`, `sessions`, `signalcmd`, `signals`, `state`, `status` |
 | `test_flow.py` | Run a ticket, Review and close, Gates, Records | `actrace`, `commit`, `gate`, `scopecheck`, `state`, `status`, `ticket`, `verdict` |
+| `test_g0b_selection_ac01.py` | – | – |
+| `test_g0b_selection_ac02.py` | – | – |
+| `test_g0b_selection_ac03.py` | – | – |
 | `test_gates.py` | Records, Rules, Tools | `clock`, `gates`, `state` |
 | `test_guard.py` | Review and close, Hooks, Records, Rules, Tools | `globs`, `guard`, `scope`, `signals`, `state`, `status` |
 | `test_handoff.py` | Records | `handoff` |
