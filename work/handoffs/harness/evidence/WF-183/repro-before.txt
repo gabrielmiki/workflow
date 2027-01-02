@@ -1,0 +1,30 @@
+$ python3 template/.claude/skills/system-sketch/scripts/write_view.py repro-board.html out.md context Context "Lead."
+exit 0
+--- out.md ---
+---
+view: context
+status: approved
+date: 2027-01-02
+vision: VISION.md
+---
+
+# Context: Demo
+
+Lead.
+
+```mermaid
+flowchart LR
+  A --&gt; B
+  C -- "x &amp; y" --&gt; D
+```
+
+## Why it looks this way
+
+
+## Vision changes this needs
+
+- none
+
+## Open for the PRD
+
+- none
