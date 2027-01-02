@@ -1,0 +1,13 @@
+diff --git a/template/.claude/skills/system-sketch/scripts/write_view.py b/template/.claude/skills/system-sketch/scripts/write_view.py
+index 566cf59..a6ec867 100644
+--- a/template/.claude/skills/system-sketch/scripts/write_view.py
++++ b/template/.claude/skills/system-sketch/scripts/write_view.py
+@@ -4,7 +4,7 @@ import datetime,html,json,re,sys
+ board,out,slug,title,lead=sys.argv[1:6]; img=sys.argv[6] if len(sys.argv)>6 else None
+ t=open(board).read()
+ d=json.loads(re.search(r'<script type="application/json" id="data">\n(.*?)\n</script>',t,re.S).group(1))
+-mer=html.unescape(t.split('<pre class="mermaid">')[-1].split('</pre>')[0]).strip()
++mer=html.unescape(html.unescape(t.split('<pre class="mermaid">')[-1].split('</pre>')[0])).strip()
+ L=["---",f"view: {slug}","status: approved",f"date: {datetime.date.today()}","vision: VISION.md","---","",f"# {title}: {d['project']}","",lead,""]
+ if img: L+=[f"![{title}]({img})",""]
+ elif mer: L+=["```mermaid",mer,"```",""]

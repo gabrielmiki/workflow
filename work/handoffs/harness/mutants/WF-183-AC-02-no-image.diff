@@ -1,0 +1,13 @@
+diff --git a/template/.claude/skills/system-sketch/scripts/write_view.py b/template/.claude/skills/system-sketch/scripts/write_view.py
+index 566cf59..81d5fe7 100644
+--- a/template/.claude/skills/system-sketch/scripts/write_view.py
++++ b/template/.claude/skills/system-sketch/scripts/write_view.py
+@@ -6,7 +6,7 @@ t=open(board).read()
+ d=json.loads(re.search(r'<script type="application/json" id="data">\n(.*?)\n</script>',t,re.S).group(1))
+ mer=html.unescape(t.split('<pre class="mermaid">')[-1].split('</pre>')[0]).strip()
+ L=["---",f"view: {slug}","status: approved",f"date: {datetime.date.today()}","vision: VISION.md","---","",f"# {title}: {d['project']}","",lead,""]
+-if img: L+=[f"![{title}]({img})",""]
++if False: L+=[f"![{title}]({img})",""]
+ elif mer: L+=["```mermaid",mer,"```",""]
+ if d.get('elements'):
+     L+=["## Elements","","| ID | Element | Role | Source |","|---|---|---|---|"]+[f"| {e['id']} | {e['name']} | {e['role']} | {e['source']} |" for e in d['elements']]+[""]
