@@ -20,11 +20,13 @@ gate fails the ticket that is about to rely on it. Inside ``h selftest`` that st
 (``HARNESS_SELFTEST`` is set), so the gate tests do not recurse.
 
 **G0b** exists because G0 runs only this ticket's own tests and can never see a break in another
-ticket's tests. Its directories: for each area a changed file belongs to, every directory matching
-that area's ``test_dirs`` globs whose parent contains a changed file (``src/*/tests`` and a change
-in ``src/billing/x.py`` select ``src/billing/tests``), plus ``[gates] area_always``. They fill
-``{area_dirs}`` as absolute paths, so the command may ``cd`` first. A ``verify-only`` area has no
-G0b. With no directory selected, G0b passes and says so.
+ticket's tests. Its directories: for each area a changed file belongs to, every directory its
+``test_dirs`` entries match, plus ``[gates] area_always``. A glob entry (``src/*/tests``) keeps only
+the matches whose parent contains a changed file (a change in ``src/billing/x.py`` selects
+``src/billing/tests``); an entry with no glob character (``tests/storage``) is the area's own test
+folder, selected whenever the area is touched. They fill ``{area_dirs}`` as absolute paths, so the
+command may ``cd`` first. A ``verify-only`` area has no G0b. The G0b record keeps ``selected`` (how
+many directories) and ``dirs``; with none selected, G0b passes and says so.
 
 Exit 0 green, 1 red, 2 usage or config error.
 """
@@ -48,6 +50,7 @@ from core.records import state as state_mod
 SCOPES = ("g0b", "full", "security", "prepare")
 RECORD = {"g0b": gates.G0B, "full": gates.G2, "security": gates.SECURITY, "prepare": gates.G1_PREPARE}
 TAIL = 2000
+GLOB_CHARS = "*?["  # a test_dirs entry without one names the area's own test folder
 SELFTEST_ENV = "HARNESS_SELFTEST"
 
 
@@ -88,13 +91,14 @@ def area_dirs(cfg, changed: list[str]) -> tuple[list[str], list[str]]:
             notes.append(f"area {name}: no test_dirs configured")
             continue
         for pattern in globs:
+            own = not any(ch in pattern for ch in GLOB_CHARS)
             for candidate in cfg.root.glob(pattern):
                 if not candidate.is_dir():
                     continue
                 rel = candidate.relative_to(cfg.root).as_posix()
                 parent = candidate.parent.relative_to(cfg.root).as_posix()
                 prefix = "" if parent == "." else parent + "/"
-                if any(f.startswith(prefix) for f in files):
+                if own or any(f.startswith(prefix) for f in files):
                     dirs.add(rel)
     section = cfg.raw.get("gates") or {}
     for extra in section.get("area_always", []):
@@ -135,14 +139,17 @@ def entries(raw, where: str) -> list[dict]:
     return out
 
 
-def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple[str, str, str]], list[str]]:
-    """``(name, command, cause)`` per check of ``scope``, in run order, and notes to print."""
+def commands(cfg, scope: str, ticket: str, base: str | None, *,
+             selection: tuple[list[str], list[str]] | None = None) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """``(name, command, cause)`` per check of ``scope``, in run order, and notes to print.
+
+    For G0b, ``selection`` is a ready ``area_dirs`` result; without it the changed files pick it."""
     section = cfg.raw.get("gates") or {}
     if scope == "g0b":
         template = section.get("area")
         if not template:
             return [], ["[gates] area is not configured"]
-        dirs, notes = area_dirs(cfg, scopecheck.changed_files(cfg, base or proc.default_base(cfg)))
+        dirs, notes = selection or _g0b_selection(cfg, base)
         if not dirs:
             return [], notes + ["no test directory selected"]
         absolute = proc.quote(cfg.root / d for d in dirs)
@@ -167,6 +174,10 @@ def commands(cfg, scope: str, ticket: str, base: str | None) -> tuple[list[tuple
     if key == "full" and _selftest_on(section):
         checks.insert(0, ("selftest", selftest_command(), DEFAULT_CAUSE["selftest"]))
     return checks, []
+
+
+def _g0b_selection(cfg, base: str | None) -> tuple[list[str], list[str]]:
+    return area_dirs(cfg, scopecheck.changed_files(cfg, base or proc.default_base(cfg)))
 
 
 def _require_earlier_gates(cfg, st: dict, ticket: str, base: str | None) -> None:
@@ -250,7 +261,11 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
         raise ValueError(f"no state for {ticket}: arm it with `h state init` first")
     if scope == "full":
         _require_earlier_gates(cfg, st, ticket, base)
-    checks, notes = commands(cfg, scope, ticket, base)
+    selection = None
+    if scope == "g0b" and (cfg.raw.get("gates") or {}).get("area"):
+        selection = _g0b_selection(cfg, base)
+    picked = {} if selection is None else {"selected": len(selection[0]), "dirs": selection[0]}
+    checks, notes = commands(cfg, scope, ticket, base, selection=selection)
     for note in notes:
         print(f"  note {note}")
     if not checks:
@@ -267,7 +282,7 @@ def run(cfg, scope: str, ticket: str, base: str | None = None) -> dict:
     else:
         red = run_checks(cfg, ticket, st.get("phase"), checks, marker=scope, source="h gate",
                          check_prefix=f"{scope}:")
-    result = {"ok": not red, "ran": [n for n, *_ in checks], "red": red}
+    result = {"ok": not red, "ran": [n for n, *_ in checks], "red": red, **picked}
     state_mod.record_gate(cfg, ticket, RECORD[scope], result)
     print(f"{RECORD[scope]}: {'GREEN' if not red else 'RED: ' + ', '.join(red)}")
     return result

@@ -14,7 +14,8 @@ dir  = "work/tickets"
 [areas.core]
 paths = ["src/**"]
 loop  = "tdd"                     # tdd | verify-only
-# test_dirs = ["src/*/tests"]     # G0b runs each matching dir whose parent holds a changed file
+# test_dirs = ["src/*/tests"]     # G0b: a glob runs each match whose parent holds a changed file;
+#                                 # a plain folder ("tests/core") runs whenever the area is touched
 
 [paths]
 foundation   = ["AGENTS.md", "CLAUDE.md", "docs/adr/**"]
